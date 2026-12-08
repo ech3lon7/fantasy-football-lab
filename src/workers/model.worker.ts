@@ -30,7 +30,7 @@ function projectedTrade(
   return result;
 }
 self.onmessage = (e: MessageEvent) => {
-  const { id, dataset, settings, draft, type, filters } = e.data;
+  const { id, dataset, settings, draft, type, filters, lines } = e.data;
   try {
     // Supplemental references participate in cache identity but do not alter the imported workbook contract.
     const evidence = filters?.[evidenceKey];
@@ -39,10 +39,11 @@ self.onmessage = (e: MessageEvent) => {
       dataset.hash +
       JSON.stringify(settings) +
       (evidence ?? "") +
-      (roleWeight ?? "0");
+      (roleWeight ?? "0") +
+      (lines ?? "");
     // Automatic screening depends on player data and model settings, never manual Gem approval or review expiry.
     if (next !== key) {
-      model = evaluate(dataset, settings, { evidence, roleWeight });
+      model = evaluate(dataset, settings, { evidence, roleWeight, lines });
       key = next;
     }
     // Starter selections are request-specific analysis state; pass them through without changing cached player valuations.

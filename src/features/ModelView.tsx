@@ -1,3 +1,5 @@
+import { formatLinesTime, LINES_CREDIT } from "../domain/betting-lines";
+import { lastLinesError } from "../storage/betting-lines";
 import { useMemo, useState } from "react";
 import type { Model } from "../domain/valuation";
 import { settingsSchema, tableNames, type Settings } from "../domain/contracts";
@@ -424,6 +426,7 @@ export function ModelView({
                 {matchupAudit.results.map((row) => <tr key={row.label}><td>{row.label}{row.best && <strong> · Best average miss</strong>}</td><td>{row.averageMiss.toFixed(2)}</td><td>{row.hitRate === null ? "—" : `${(row.hitRate * 100).toFixed(1)}%`}</td></tr>)}
               </tbody></table>
             </> : <p>{matchupAudit?.message}</p>}
+            <p>{m.lines ? `Betting lines: ${m.lines.season}, ${m.lines.games.length} games, as of ${formatLinesTime(m.lines.fetchedUTC)}` : `Betting lines: unavailable${lastLinesError ? " (last attempt " + formatLinesTime(lastLinesError) + ")" : ""}`} · {LINES_CREDIT}</p>
             <p>Uses points per game to date in place of Expected PPG, and only data available before each week. Settings change only on the owner's request.</p>
             <p>Defense totals include only players present in the imported dataset.</p>
           </section>

@@ -11,7 +11,7 @@ test("formation optimize, copy and undo", async ({ page }) => {
     "Your ESPN lineup · MPPG",
   );
   await expect(bar.locator(".gd-fm-hint")).toHaveText(
-    "Optimizing gains +2.6 MPPG with 1 change.",
+    "Optimizing gains +1.9 MPPG with 1 change.",
   );
   const optimize = bar.getByRole("button", { name: /Optimize lineup/ });
   await expect(optimize).toBeEnabled();
@@ -25,7 +25,7 @@ test("formation optimize, copy and undo", async ({ page }) => {
   );
   console.log("result:", await bar.locator(".gd-fm-res").innerText());
   await expect(bar.locator(".gd-fm-res b")).toContainText(
-    "+2.6 MPPG this week · 115.9 → 118.5",
+    "+1.9 MPPG this week · 107.8 → 109.7",
   );
   // The displayed gain must equal the difference between the displayed rounded totals.
   const line = await bar.locator(".gd-fm-res b").innerText();

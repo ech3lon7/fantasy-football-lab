@@ -11,6 +11,7 @@ export interface PartRequest {
   dataset: Parameters<typeof evaluate>[0];
   settings: Parameters<typeof evaluate>[1];
   evidence: string;
+  lines?: string;
   roleWeight: string;
   scenario?: Parameters<typeof applyRosterScenario>[1];
   lineupsRaw?: string;

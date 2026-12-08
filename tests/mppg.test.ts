@@ -6,18 +6,24 @@ import type { DefensePositionStat } from "../src/domain/matchups";
 import {
   calculateMppg,
   MPPG_CAP,
+  MPPG_METHOD_NOTE,
   MPPG_EARLY_GAMES,
   MPPG_EFFECT_CAP,
   MPPG_EARLY_RELIABILITY,
   MPPG_ESPN_SHARE,
-  MPPG_MATCHUP_THRESHOLD,
-  MPPG_MATCHUP_WEIGHT,
-  MPPG_SCORING_LEVEL_BASE,
-  MPPG_SCORING_LEVEL_POWER,
   MPPG_STREAK_FADE,
   MPPG_STREAK_THRESHOLD,
 } from "../src/domain/mppg";
 
+import type { LinesSnapshot } from "../src/domain/betting-lines";
+const fetchedUTC = "2026-12-08T20:05:00.000Z";
+const withLines = (m: Model, p: Player, spread = 7, total = 48) => {
+  const snapshot: LinesSnapshot = { version: 1, season: 2026, fetchedUTC, games: [
+    { week: m.current, home: p.nfl, away: "CLE", spread, total, kickoffET: "2026-11-22 13:00" },
+    { week: m.current, home: "LA", away: "SEA", spread: 0, total: 44, kickoffET: null },
+    { week: m.current, home: "WAS", away: "DAL", spread: -4, total: 40, kickoffET: null },
+  ] }; m.lines = snapshot; m.linesRaw = JSON.stringify(snapshot);
+};
 const round1 = (x: number) => Math.round(x * 10) / 10;
 // The fixture's opponent is "OTHER". A defence that allows (1 + raw) times the league average over `games` games.
 const defence = (pos: string, raw: number, games = 8) =>
@@ -34,23 +40,24 @@ async function setup(inputs: { pos: string; eppg: number; weekly: number | null;
 
 // MPPG by Design T (docs/mppg-threshold-proposal.md): the ESPN rule, the position mix, the hot-streak fade, the thresholded matchup
 // and the scoring level.
-describe("MPPG formula (Design T)", () => {
+describe("MPPG formula (betting lines)", () => {
   it("uses the approved named constants", () => {
     expect([MPPG_CAP, MPPG_EARLY_GAMES, MPPG_EARLY_RELIABILITY]).toEqual([0.5, 3, 0.5]);
     expect(MPPG_ESPN_SHARE).toEqual({ QB: 0.75, RB: 0.45, WR: 0.55, TE: 0, K: 1, "D/ST": 0.6 });
-    expect(MPPG_MATCHUP_WEIGHT).toEqual({ QB: 0.75, RB: 0.35, WR: 0.7, TE: 1.85, K: 0, "D/ST": 2.35 });
     expect(MPPG_EFFECT_CAP).toBe(0.5);
-    expect([MPPG_MATCHUP_THRESHOLD, MPPG_STREAK_THRESHOLD, MPPG_STREAK_FADE, MPPG_SCORING_LEVEL_BASE, MPPG_SCORING_LEVEL_POWER]).toEqual([0.12, 2, 0.55, 12, 5]);
+    expect([MPPG_STREAK_THRESHOLD, MPPG_STREAK_FADE]).toEqual([2, 0.55]);
   });
 
   // a. ESPN zero.
   it("ESPN projecting 0 gives MPPG 0 and says so, with the matchup effect 0 when matchup data is usable and null otherwise", async () => {
     const { m, p } = await setup({ pos: "WR", eppg: 18, weekly: 0 });
+    withLines(m, p);
     const usable = calculateMppg(m, p, m.current, defence("WR", 0.3));
     expect(usable).toMatchObject({ value: 0, espnZero: true, matchupEffect: 0, source: "matchup", reason: "" });
     expect(usable.buildLine).toBe("ESPN projects 0 this week");
+    m.lines = null;
     const none = calculateMppg(m, p, m.current, noMatchup);
-    expect(none).toMatchObject({ value: 0, espnZero: true, matchupEffect: null, source: "eppg-only", reason: "Matchup data unavailable" });
+    expect(none).toMatchObject({ value: 0, espnZero: true, matchupEffect: null, source: "eppg-only", reason: "Betting lines unavailable" });
     expect(none.buildLine).toBe("ESPN projects 0 this week");
     expect(calculateMppg(m, p, m.current, defence("WR", 0.3)).base).toBeCloseTo(0.45 * 18, 5);
   });
@@ -68,11 +75,12 @@ describe("MPPG formula (Design T)", () => {
     p.recent = 22; p.actual = 15;
     expect(calculateMppg(m, p, m.current, noMatchup).value).toBeCloseTo(round1(15 - 0.55 * (22 - 15 - 2)), 5);
   });
-  it("a position that is not in the tables has no ESPN share and no matchup weight", async () => {
+  it("a position that is not in the tables has no ESPN share and still uses lines", async () => {
     const { m, p } = await setup({ pos: "XX", eppg: 15, weekly: 10, recent: 20, actual: 15 });
+    withLines(m, p);
     const result = calculateMppg(m, p, m.current, defence("XX", 0.4));
-    expect(result).toMatchObject({ espnShare: 0, matchupEffect: 0 });
-    expect(result.value).toBeCloseTo(round1(15 - 0.55 * 3), 5);
+    expect(result).toMatchObject({ espnShare: 0, matchupEffect: 0.125 });
+    expect(result.value).toBeCloseTo(round1((15 - 0.55 * 3) * 1.125), 5);
   });
 
   // c. The hot-streak fade.
@@ -84,80 +92,56 @@ describe("MPPG formula (Design T)", () => {
     p.recent = 21; p.actual = 20; expect(calculateMppg(m, p, m.current, noMatchup).streakFade).toBe(0);
   });
 
-  // d. The 12% threshold.
-  it("ignores a matchup under 12% and uses one of 12% or more", async () => {
+  it("keeps informational defence fields without using them for MPPG", async () => {
     const { m, p } = await setup({ pos: "TE", eppg: 14, weekly: 14 });
-    const under = calculateMppg(m, p, m.current, defence("TE", 0.119));
-    expect(under).toMatchObject({ matchupIgnored: true, matchupEffect: 0, source: "matchup" });
-    expect(under.buildLine).toContain("matchup +12% ignored (under 12%)");
-    const atLeast = calculateMppg(m, p, m.current, defence("TE", 0.12));
-    expect(atLeast.matchupIgnored).toBe(false);
-    expect(atLeast.matchupEffect).toBeGreaterThan(0);
-    expect(calculateMppg(m, p, m.current, defence("TE", -0.119)).matchupIgnored).toBe(true);
-    expect(calculateMppg(m, p, m.current, defence("TE", -0.12)).matchupEffect).toBeLessThan(0);
-  });
-  it("keeps matchupPct and rawMatchupPct as the matchup after the early-game halving and the 50% cap, before the threshold and the weight", async () => {
-    const { m, p } = await setup({ pos: "TE", eppg: 14, weekly: 14 });
-    expect(calculateMppg(m, p, m.current, defence("TE", 0.8))).toMatchObject({ matchupPct: 0.5, capped: true });
+    expect(calculateMppg(m, p, m.current, defence("TE", 0.8))).toMatchObject({ matchupPct: 0.5, capped: true, value: 14, matchupEffect: null, scoringLevel: 1, matchupIgnored: false, matchupUnweighted: false });
     expect(calculateMppg(m, p, m.current, defence("TE", 0.8)).rawMatchupPct).toBeCloseTo(0.8, 6);
-    const early = calculateMppg(m, p, m.current, defence("TE", 0.1, 3));
-    expect(early.matchupPct).toBeCloseTo(0.05, 10);
-    expect(early.matchupIgnored).toBe(true);
+    expect(calculateMppg(m, p, m.current, defence("TE", 0.1, 3)).matchupPct).toBeCloseTo(0.05, 10);
   });
-
-  // e. The scoring level.
-  it("scales the matchup by (EPPG / 12)^5, at most 1", async () => {
-    const full = await setup({ pos: "TE", eppg: 12, weekly: 12 });
-    expect(calculateMppg(full.m, full.p, full.m.current, defence("TE", 0.3)).scoringLevel).toBe(1);
-    const low = await setup({ pos: "TE", eppg: 8, weekly: 8 });
-    const result = calculateMppg(low.m, low.p, low.m.current, defence("TE", 0.3));
-    expect(result.scoringLevel).toBeCloseTo(Math.pow(8 / 12, 5), 6);
-    expect(result.scoringLevel).toBeCloseTo(0.1317, 4);
-    const high = await setup({ pos: "TE", eppg: 20, weekly: 20 });
-    expect(calculateMppg(high.m, high.p, high.m.current, defence("TE", 0.3)).scoringLevel).toBe(1);
+  it("uses half-strength lines and explains the exact base and implied points", async () => {
+    const { m, p } = await setup({ pos: "WR", eppg: 14, weekly: 15.8 }); withLines(m, p);
+    const result = calculateMppg(m, p);
+    expect(result).toMatchObject({ value: 16.9, lineTeam: p.nfl, lineImplied: 27.5, lineAverage: 22, linePct: 0.25, linesUTC: fetchedUTC, matchupEffect: 0.125, source: "matchup", reason: "" });
+    expect(result.buildLine).toMatch(new RegExp("^Base 15\\.0 = 45% EPPG 14\\.0 [+] 55% ESPN 15\\.8 · × \\(1 \\+ 13%\\) · " + p.nfl + " expected 27\\.5 pts vs 22\\.0 average \\(lines as of \\d{1,2}:\\d{2} (AM|PM)\\)$"));
   });
-
-  // f. The weights, with the Week 10 Isaiah Likely inputs: 1.85 x 37.58% = 69.5%, limited to 50% since 2026-11-25.
-  it("weights a tight end's matchup by 1.85 and limits the effect to 50%: EPPG 14.59, a +37.58% matchup and ESPN 12.45 give 21.9", async () => {
-    const { m, p } = await setup({ pos: "TE", eppg: 14.59, weekly: 12.45 });
-    const result = calculateMppg(m, p, m.current, defence("TE", 0.3758));
-    expect(result.value).toBe(21.9);
-    expect(result).toMatchObject({ matchupEffect: 0.5, effectCapped: true, matchupUnweighted: false });
-    expect(result.buildLine).toMatch(/^Base 14\.6 = EPPG 14\.6 · × \(1 \+ 50%, limited\) · OTHER allows 38% more points to TEs than average \(8 games\)$/);
-    const small = calculateMppg(m, p, m.current, defence("TE", 0.2));
-    expect(small.matchupEffect).toBeCloseTo(1.85 * 0.2, 6);
-    expect(small.effectCapped).toBe(false);
-    expect(small.buildLine).not.toContain("limited");
+  it("uses and reverses the opponent's implied points for D/ST", async () => {
+    const { m, p } = await setup({ pos: "D/ST", eppg: 12, weekly: 6 }); withLines(m, p);
+    const result = calculateMppg(m, p);
+    expect(result.lineTeam).toBe("CLE"); expect(result.lineImplied).toBe(20.5);
+    expect(result.linePct).toBeCloseTo(-(20.5 / 22 - 1), 10);
+    expect(result.value).toBe(round1(8.4 * (1 + 0.5 * -(20.5 / 22 - 1))));
+    expect(result.buildLine).toMatch(/^Base 8\.4 = 40% EPPG 12\.0 \+ 60% ESPN 6\.0 · × \(1 \+ 3%\) · opponent CLE expected 20\.5 pts vs 22\.0 average \(lines as of \d{1,2}:\d{2} (AM|PM)\)$/);
   });
-
-  // g. The final ±50% limit.
-  it("limits the weighted adjustment to -50%: a defence with a -50% matchup halves its base", async () => {
-    const { m, p } = await setup({ pos: "D/ST", eppg: 12, weekly: 6 });
-    const result = calculateMppg(m, p, m.current, defence("D/ST", -0.5));
-    expect(result).toMatchObject({ matchupEffect: -0.5, effectCapped: true });
-    expect(result.value).toBeCloseTo(round1((0.4 * 12 + 0.6 * 6) * 0.5), 5);
+  it("limits a line effect beyond 50% and labels the limit", async () => {
+    const { m, p } = await setup({ pos: "TE", eppg: 14, weekly: 12 }); withLines(m, p, 150);
+    const result = calculateMppg(m, p);
+    expect(result).toMatchObject({ value: 21, matchupEffect: 0.5, effectCapped: true });
+    expect(result.buildLine).toMatch(/^Base 14\.0 = EPPG 14\.0 · × \(1 \+ 50%, limited\) · .+ expected 99\.0 pts vs 22\.0 average \(lines as of \d{1,2}:\d{2} (AM|PM)\)$/);
+    withLines(m, p, -150);
+    expect(calculateMppg(m, p)).toMatchObject({ value: 7, matchupEffect: -0.5, effectCapped: true });
   });
-
-  // h. Kickers get no matchup adjustment.
-  it("does not apply a kicker's matchup and says so", async () => {
-    const { m, p } = await setup({ pos: "K", eppg: 9, weekly: 10.9 });
-    const result = calculateMppg(m, p, m.current, defence("K", -0.4));
-    expect(result).toMatchObject({ matchupEffect: 0, matchupUnweighted: true, matchupIgnored: false, effectCapped: false, source: "matchup", value: 10.9 });
-    expect(result.buildLine).toBe("Base 10.9 = ESPN 10.9 · matchup not used for kickers");
-    expect(calculateMppg(m, p, m.current, defence("K", 0.05)).matchupIgnored).toBe(true);
+  it("applies lines to kickers", async () => {
+    const { m, p } = await setup({ pos: "K", eppg: 9, weekly: 10.9 }); withLines(m, p);
+    expect(calculateMppg(m, p)).toMatchObject({ value: 12.3, matchupEffect: 0.125, matchupUnweighted: false });
   });
-
-  // The explanation lines.
-  it("explains the base, a hot streak and a missing ESPN projection", async () => {
+  it("explains a hot streak and unavailable lines without a defence fallback", async () => {
     const { m, p } = await setup({ pos: "WR", eppg: 20.26, weekly: 16.16, recent: 28.19, actual: 20 });
-    expect(calculateMppg(m, p, m.current, defence("WR", -0.024)).buildLine).toBe("Base 14.6 = 45% EPPG 20.3 + 55% ESPN 16.2 − hot streak 3.4 · OTHER matchup −2% ignored (under 12%)");
+    expect(calculateMppg(m, p, m.current, defence("WR", -0.024)).buildLine).toBe("Base 14.6 = 45% EPPG 20.3 + 55% ESPN 16.2 − hot streak 3.4 · betting lines unavailable");
     p.weekly = null; p.recent = null;
-    expect(calculateMppg(m, p, m.current, noMatchup).buildLine).toBe("Base 20.3 = EPPG 20.3 (no ESPN projection) · matchup data unavailable");
+    expect(calculateMppg(m, p).buildLine).toBe("Base 20.3 = EPPG 20.3 (no ESPN projection) · betting lines unavailable");
+    expect(calculateMppg(m, p)).toMatchObject({ value: 20.3, source: "eppg-only", reason: "Betting lines unavailable", lineTeam: null, linePct: null, lineImplied: null, lineAverage: null, linesUTC: null });
     const kicker = await setup({ pos: "K", eppg: 8, weekly: 9 });
-    expect(calculateMppg(kicker.m, kicker.p, kicker.m.current, noMatchup).buildLine).toBe("Base 9.0 = ESPN 9.0 · matchup data unavailable");
-    const counted = await setup({ pos: "TE", eppg: 14, weekly: null });
-    expect(calculateMppg(counted.m, counted.p, counted.m.current, defence("TE", 0.8, 2)).buildLine).toContain("(2 games, counted at 50%)");
-    expect(calculateMppg(counted.m, counted.p, counted.m.current, defence("TE", 0.8)).buildLine).toContain("(8 games, capped)");
+    expect(calculateMppg(kicker.m, kicker.p).buildLine).toBe("Base 9.0 = ESPN 9.0 · betting lines unavailable");
+  });
+  it("uses the exact method note", () => {
+    expect(MPPG_METHOD_NOTE).toBe("MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Betting lines and schedules: nflverse (CC-BY 4.0).");
+  });
+  it("validates the snapshot and preserves its raw input on evaluate", async () => {
+    const d = await fixture([20, 20]); const m = evaluate(d, defaults); withLines(m, m.players[0]);
+    expect(evaluate(d, defaults, { lines: m.linesRaw }).lines).toEqual(m.lines);
+    for (const lines of ["", "not json", JSON.stringify({ version: 2 })]) {
+      expect(evaluate(d, defaults, { lines })).toMatchObject({ linesRaw: lines, lines: null });
+    }
   });
 
   // h. The unavailable cases are unchanged.

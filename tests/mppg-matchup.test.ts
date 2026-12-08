@@ -8,12 +8,12 @@ import type { DefensePositionStat } from "../src/domain/matchups";
 // Exercise the approved multiplier against unrounded, explicitly supplied defense data.
 describe("matchup-adjusted MPPG", () => {
   it.each([
-    [25, 0.6, 9, 17.5, "Base 25.0 = EPPG 25.0 (no ESPN projection) · × (1 − 30%) · MIN allows 40% fewer points to QBs than average (9 games)"],
-    [14.6, 1.47, 9, 19.7, "Base 14.6 = EPPG 14.6 (no ESPN projection) · × (1 + 35%) · MIN allows 47% more points to QBs than average (9 games)"],
-    [10, 1.8, 9, 11.5, "Base 10.0 = EPPG 10.0 (no ESPN projection) · × (1 + 15%) · MIN allows 80% more points to QBs than average (9 games, capped)"],
-    [10, 0.3, 9, 8.5, "Base 10.0 = EPPG 10.0 (no ESPN projection) · × (1 − 15%) · MIN allows 70% fewer points to QBs than average (9 games, capped)"],
-    [14.6, 1.2, 2, 14.6, "Base 14.6 = EPPG 14.6 (no ESPN projection) · MIN matchup +10% ignored (under 12%)"],
-    [10, 1.02, 9, 10, "Base 10.0 = EPPG 10.0 (no ESPN projection) · MIN matchup +2% ignored (under 12%)"],
+    [25, 0.6, 9, 25, "Base 25.0 = EPPG 25.0 (no ESPN projection) · betting lines unavailable"],
+    [14.6, 1.47, 9, 14.6, "Base 14.6 = EPPG 14.6 (no ESPN projection) · betting lines unavailable"],
+    [10, 1.8, 9, 10, "Base 10.0 = EPPG 10.0 (no ESPN projection) · betting lines unavailable"],
+    [10, 0.3, 9, 10, "Base 10.0 = EPPG 10.0 (no ESPN projection) · betting lines unavailable"],
+    [14.6, 1.2, 2, 14.6, "Base 14.6 = EPPG 14.6 (no ESPN projection) · betting lines unavailable"],
+    [10, 1.02, 9, 10, "Base 10.0 = EPPG 10.0 (no ESPN projection) · betting lines unavailable"],
   ])("uses EPPG %s and opponent ratio %s", async (eppg, ratio, games, expected, line) => {
     const d = await fixture([20, 20, 20]);
     const m = evaluate(d, defaults);
@@ -25,7 +25,7 @@ describe("matchup-adjusted MPPG", () => {
     const result = calculateMppg(m, p, m.current, new Map([["MIN/QB", stat]]));
     expect(result.value).toBe(expected);
     expect(result.buildLine).toBe(line);
-    expect(result.source).toBe("matchup");
+    expect(result.source).toBe("eppg-only");
   });
 
   it("uses EPPG alone when matchup data is missing, and never uses ESPN when EPPG is missing", async () => {
@@ -33,8 +33,8 @@ describe("matchup-adjusted MPPG", () => {
     const p = m.players[0]; p.blendedExpected = 12.1; p.weekly = null;
     const unavailable = calculateMppg(m, p, m.current, new Map());
     expect(unavailable.value).toBe(12.1);
-    expect(unavailable.reason).toBe("Matchup data unavailable");
-    expect(unavailable.buildLine).toBe("Base 12.1 = EPPG 12.1 (no ESPN projection) · matchup data unavailable");
+    expect(unavailable.reason).toBe("Betting lines unavailable");
+    expect(unavailable.buildLine).toBe("Base 12.1 = EPPG 12.1 (no ESPN projection) · betting lines unavailable");
     p.blendedExpected = null; p.weekly = 20;
     expect(calculateMppg(m, p).reason).toBe("No Expected PPG");
     expect(calculateMppg(m, p).value).toBeNull();
@@ -51,6 +51,6 @@ describe("matchup-adjusted MPPG", () => {
     const stat = { gamesPlayed: condition === "no defense games" ? 0 : 4, allowedPerGameRaw: 12, leagueAverageRaw: condition === "zero league average" ? 0 : 10 } as DefensePositionStat;
     const result = calculateMppg(m, p, m.current, new Map([["MIN/QB", stat]]));
     expect(result.value).toBe(12.1);
-    expect(result.reason).toBe("Matchup data unavailable");
+    expect(result.reason).toBe("Betting lines unavailable");
   });
 });

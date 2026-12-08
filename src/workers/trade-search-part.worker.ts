@@ -15,6 +15,7 @@ self.onmessage = async (event: MessageEvent<PartRequest>) => {
     const model = applyRosterScenario(
       evaluate(request.dataset, request.settings, {
         evidence: request.evidence,
+        lines: request.lines,
         roleWeight: request.roleWeight,
       }),
       request.scenario,

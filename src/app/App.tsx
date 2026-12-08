@@ -1,3 +1,4 @@
+import { refreshLines } from "../storage/betting-lines";
 import { NegotiationsProvider, TradeJournal } from "../features/Negotiations";
 import { starterLineupsKey } from "../domain/starter-lineups";
 import { lineupBasisKey } from "../domain/trade-impact";
@@ -177,6 +178,7 @@ export default function App() {
     [w, setW] = useState<Workspace | null>(null),
     wRef = useRef<Workspace | null>(null),
     [ready, setReady] = useState(false),
+    [linesRaw, setLinesRaw] = useState(""),
     [realModel, setModel] = useState<Model | null>(null),
     [grades, setGrades] = useState<Map<string, PositionGrade[]>>(new Map()),
     [error, setError] = useState(""),
@@ -312,6 +314,7 @@ export default function App() {
       .then((x) => {
         if (alive) {
           if (!wRef.current) commit(x);
+          if (wRef.current?.dataset) void refreshLines(num(wRef.current.dataset.tables.ModelContext[0].Season)).then((snapshot) => { if (alive) setLinesRaw(snapshot ? JSON.stringify(snapshot) : ""); });
           setReady(true);
         }
       })
@@ -425,12 +428,14 @@ export default function App() {
     worker.postMessage({
       id,
       type: "model",
+      lines: linesRaw,
       dataset: w.dataset,
       settings: w.state.settings,
       filters: w.state.filters,
     });
     return () => worker.terminate();
   }, [
+    linesRaw,
     w?.owner,
     w?.dataset?.hash,
     JSON.stringify(w?.state.settings),
@@ -1088,6 +1093,7 @@ export default function App() {
       requestId: crypto.randomUUID(),
       stateRequestId: crypto.randomUUID(),
     });
+    void saveQueue.current.then(() => refreshLines(num(dataset.tables.ModelContext[0].Season))).then((snapshot) => setLinesRaw(snapshot ? JSON.stringify(snapshot) : ""));
     setPreview(null);
     setSyncStatus(
       wRef.current?.owner === "local" ? "Local only" : "Changes pending",

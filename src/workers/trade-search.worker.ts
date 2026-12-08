@@ -424,6 +424,7 @@ self.onmessage = async (event: MessageEvent<SearchRequest>) => {
     const model = applyRosterScenario(
       evaluate(request.dataset, request.settings, {
         evidence: request.evidence,
+        lines: request.lines,
         roleWeight: request.roleWeight,
       }),
       request.scenario,
@@ -513,6 +514,7 @@ self.onmessage = async (event: MessageEvent<SearchRequest>) => {
               dataset: request.dataset,
               settings: request.settings,
               evidence: request.evidence,
+        lines: request.lines,
               roleWeight: request.roleWeight,
               scenario: request.scenario,
               lineupsRaw: request.lineupsRaw,

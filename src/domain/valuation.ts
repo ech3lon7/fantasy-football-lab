@@ -1,3 +1,4 @@
+import { linesSnapshotSchema, type LinesSnapshot } from "./betting-lines";
 import {
   type Dataset,
   type Settings,
@@ -135,6 +136,8 @@ export interface Model {
   supplementalInput: EvidenceInput;
   evidenceIssue: string;
   evidenceRaw: string;
+  linesRaw: string;
+  lines: LinesSnapshot | null;
   roleScenarioWeight: number;
 }
 // Keep the primary classification and independent supporting signals available on every screen.
@@ -146,11 +149,14 @@ export function evaluate(
   d: Dataset,
   s: Settings,
   options: {
+    lines?: string;
     workbookMode?: boolean;
     evidence?: string;
     roleWeight?: string;
   } = {},
 ): Model {
+  let lines: LinesSnapshot | null = null;
+  try { const parsed = linesSnapshotSchema.safeParse(JSON.parse(options.lines ?? "")); if (parsed.success) lines = parsed.data; } catch { /* Empty or invalid snapshots have no matchup. */ }
   const ctx = d.tables.ModelContext[0],
     current = num(ctx.CurrentWeek),
     final = num(ctx.FinalWeek),
@@ -695,6 +701,8 @@ export function evaluate(
     supplementalInput: supplemental.input,
     evidenceIssue: supplemental.issue,
     evidenceRaw: options.evidence ?? "",
+    linesRaw: options.lines ?? "",
+    lines,
     roleScenarioWeight,
   };
   // Reuse one defense snapshot for every player's current-week MPPG.

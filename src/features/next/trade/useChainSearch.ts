@@ -500,6 +500,7 @@ export function useChainSearch({
         dataset: sourceDataset(m),
         settings: m.settings,
         evidence: m.evidenceRaw,
+        lines: m.linesRaw,
         roleWeight: String(m.roleScenarioWeight),
         scenario: m.simulation?.scenario,
         lineupsRaw,

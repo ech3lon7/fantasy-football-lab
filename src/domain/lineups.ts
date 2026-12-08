@@ -976,16 +976,12 @@ export function weeklyLineup(m: Model, team: string): WeeklyLineup {
     const currMatchup = matchupList.find((mu) => mu.week === week);
     const chipText = currMatchup ? currMatchup.text : "";
 
-    // Explain each available player's MPPG matchup as Design T used it: ESPN zero, no data, ignored under 12%, or the effect applied.
+    // Explain the betting-line matchup used by the weekly forecast.
     const matchupReason = (result: MppgResult, player: Player) => result.espnZero
       ? "ESPN projects 0"
-      : result.matchupPct === null
-        ? "matchup data unavailable"
-        : result.matchupIgnored
-          ? `vs ${result.opponent} matchup ignored (under 12%)`
-          : result.matchupUnweighted
-            ? `matchup not used for ${{ QB: "QBs", RB: "RBs", WR: "WRs", TE: "TEs", K: "kickers", "D/ST": "defences" }[player.pos] ?? player.pos}`
-            : `vs ${result.opponent} ${(result.matchupEffect ?? 0) < 0 ? "−" : "+"}${Math.round(Math.abs(result.matchupEffect ?? 0) * 100)}% to ${{ QB: "QBs", RB: "RBs", WR: "WRs", TE: "TEs", K: "kickers", "D/ST": "defences" }[player.pos] ?? player.pos}`;
+      : result.lineTeam !== null && result.lineImplied !== null
+        ? `${player.pos === "D/ST" ? "opp " : ""}${result.lineTeam} expected ${result.lineImplied.toFixed(1)} pts`
+        : "betting lines unavailable";
     const reason =
       pout.mppg.value === null
         ? `${pout.player.name} is ${pout.mppg.reason.toLowerCase()} · ${chipText}`

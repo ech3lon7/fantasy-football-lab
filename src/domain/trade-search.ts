@@ -285,6 +285,7 @@ export type SearchRequest =
       dataset: Dataset;
       settings: Settings;
       evidence: string;
+      lines?: string;
       roleWeight: string;
       lineupsRaw?: string;
       query: TradeSearchQuery;

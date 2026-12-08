@@ -17,6 +17,7 @@ export interface ChainRequest {
   dataset: Dataset;
   settings: Settings;
   evidence: string;
+  lines?: string;
   roleWeight: string;
   lineupsRaw?: string;
   scenario?: RosterScenario;
@@ -31,6 +32,7 @@ self.onmessage = (event: MessageEvent<ChainRequest>) => {
     const model = applyRosterScenario(
       evaluate(request.dataset, request.settings, {
         evidence: request.evidence,
+        lines: request.lines,
         roleWeight: request.roleWeight,
       }),
       request.scenario,
