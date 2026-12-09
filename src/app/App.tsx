@@ -112,6 +112,7 @@ import { FilterHelp } from "../ui/FilterHelp";
 import { Panel } from "../ui/layout";
 import { Skeleton } from "../ui/primitives";
 import { ModelView } from "../features/ModelView";
+import { loadNflverseData, type NflverseData } from "../storage/nflverse-data";
 import { Account } from "../features/Account";
 // Report this running bundle's release rather than the workbook or calculation-model version.
 const appRelease = {
@@ -179,6 +180,8 @@ export default function App() {
     wRef = useRef<Workspace | null>(null),
     [ready, setReady] = useState(false),
     [linesRaw, setLinesRaw] = useState(""),
+    [nflverseData, setNflverseData] = useState<NflverseData | null>(null),
+    nflverseLoad = useRef<Promise<NflverseData | null> | null>(null),
     [realModel, setModel] = useState<Model | null>(null),
     [grades, setGrades] = useState<Map<string, PositionGrade[]>>(new Map()),
     [error, setError] = useState(""),
@@ -310,6 +313,8 @@ export default function App() {
   }, []);
   useEffect(() => {
     let alive = true;
+    nflverseLoad.current ??= loadNflverseData();
+    void nflverseLoad.current.then((data) => { if (alive) setNflverseData(data); });
     load()
       .then((x) => {
         if (alive) {
@@ -1219,6 +1224,7 @@ export default function App() {
       </section>
       <ModelView
         part="settings"
+        nflverseData={nflverseData}
         m={realModel!}
         change={(settings) => updateState({ settings })}
       />
@@ -1236,6 +1242,7 @@ export default function App() {
   const labAudits = labReady ? (
     <ModelView
       part="audits"
+      nflverseData={nflverseData}
       m={realModel!}
       change={(settings) => updateState({ settings })}
     />

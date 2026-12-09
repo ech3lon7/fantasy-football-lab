@@ -1,9 +1,10 @@
 {
   "name": "fantasy-football-lab",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "nflverse:fetch": "python scripts/nflverse/fetch.py --season 2026 --out public/nflverse",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "test": "vitest run",

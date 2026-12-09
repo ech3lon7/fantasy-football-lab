@@ -10,6 +10,8 @@ import { DataTable, fmt } from "../ui/components";
 import { PlayerName } from "../ui/PlayerName";
 import { GemTracking } from "./GemTracking";
 import { backtestMatchup } from "../domain/mppg-tuning";
+import { nflverseCoverage } from "../domain/nflverse-coverage";
+import type { NflverseData } from "../storage/nflverse-data";
 
 interface SettingField {
   key: keyof Settings;
@@ -341,14 +343,17 @@ export function ModelView({
   change,
   tracking = null,
   part,
+  nflverseData = null,
 }: {
   // The Gameday Plus Lab shows the settings and the audits on separate pages; omitted shows everything, as before.
   part?: "settings" | "audits";
   m: Model;
   change: (s: Settings) => void;
   tracking?: Promise<GemTrackingState> | null;
+  nflverseData?: NflverseData | null;
 }) {
   const [message, setMessage] = useState("");
+  const coverage = nflverseCoverage(m, nflverseData?.players ?? null);
   // Build compact method context from aggregate-only evidence and the same effective settings used by classification.
   const labelAudit = historicalLabelAudit(m);
   const labelRules = effectiveLabelRules(m.settings);
@@ -427,6 +432,20 @@ export function ModelView({
               </tbody></table>
             </> : <p>{matchupAudit?.message}</p>}
             <p>{m.lines ? `Betting lines: ${m.lines.season}, ${m.lines.games.length} games, as of ${formatLinesTime(m.lines.fetchedUTC)}` : `Betting lines: unavailable${lastLinesError ? " (last attempt " + formatLinesTime(lastLinesError) + ")" : ""}`} · {LINES_CREDIT}</p>
+            <section aria-label="nflverse data">
+              <h3 className="gd-h2">nflverse data</h3>
+              {nflverseData ? <>
+                <table><thead><tr><th>File</th><th>Status</th><th>Rows</th><th>Source updated</th></tr></thead><tbody>
+                  {Object.entries(nflverseData.manifest.files).map(([name, entry]) => <tr key={name}>
+                    <td>{name}</td><td>{entry.status}</td><td>{entry.rows}</td>
+                    <td>{entry.sourceUTC ? `${new Date(entry.sourceUTC).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${formatLinesTime(entry.sourceUTC)}` : "—"}</td>
+                  </tr>)}
+                </tbody></table>
+                <p>Rostered players matched: {coverage.matched} of {coverage.total}</p>
+                {coverage.matched < coverage.total && <p>Unmatched: {coverage.unmatched.join(", ")}</p>}
+              </> : <p>nflverse data not built (run npm run nflverse:fetch, or use the published site).</p>}
+              <p>Data: nflverse (CC-BY 4.0) · Player IDs: DynastyProcess</p>
+            </section>
             <p>Uses points per game to date in place of Expected PPG, and only data available before each week. Settings change only on the owner's request.</p>
             <p>Defense totals include only players present in the imported dataset.</p>
           </section>
