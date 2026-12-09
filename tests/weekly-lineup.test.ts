@@ -1,10 +1,28 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import * as refresh from "../src/domain/next-refresh";
+import { calculateMppg } from "../src/domain/mppg";
 import { starterFixture } from "./fixtures";
 import { evaluate } from "../src/domain/valuation";
 import { defaults } from "../src/domain/contracts";
 import { weeklyLineup } from "../src/domain/lineups";
 
 describe("Weekly lineup by MPPG (2.1 - 2.4)", () => {
+  it("widens the combined swap spread by 1.2 for a 69 percent chance", async () => {
+    const d = await starterFixture(), m = evaluate(d, defaults);
+    const starter = m.byId.get("100")!, bench = m.byId.get("101")!;
+    starter.value = 40; starter.blendedExpected = 12; starter.weekly = 12; starter.actual = 12; starter.recent = 12;
+    bench.value = 10; bench.blendedExpected = 15; bench.weekly = 15; bench.actual = 15; bench.recent = 15;
+    const original = refresh.nextRefreshDefaults;
+    const spy = vi.spyOn(refresh, "nextRefreshDefaults").mockImplementation((model, player) => ({
+      ...original(model, player), spread: player.id === bench.id ? 4 : player.id === starter.id ? 3 : null,
+    }));
+    try {
+      expect(calculateMppg(m, bench)).toMatchObject({ value: 15, spread: 4 });
+      expect(calculateMppg(m, starter)).toMatchObject({ value: 12, spread: 3 });
+      expect(weeklyLineup(m, "1").swaps.find((s) => s.startId === bench.id && s.overId === starter.id))
+        .toMatchObject({ chance: 69, chancePct: "69%", gain: 3, reason: "69% chance he outscores QB · betting lines unavailable · QB betting lines unavailable" });
+    } finally { spy.mockRestore(); }
+  });
   it("lowercases only the first character of an NFL Out swap reason", async () => {
     const d = await starterFixture(); const m = evaluate(d, defaults), p = m.byId.get("100")!;
     p.value = 40;

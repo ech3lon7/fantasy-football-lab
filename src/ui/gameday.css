@@ -6687,6 +6687,17 @@
   padding-left: 10px;
 }
 
+@media (max-width: 719px) {
+  :root[data-gameday] .wl { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: "slot name mppg" "slot name mu"; gap: 4px 10px; }
+  :root[data-gameday] .wl > .wl-slot { grid-area: slot; }
+  :root[data-gameday] .wl > .wln { grid-area: name; }
+  :root[data-gameday] .wl > .wl-mppg { grid-area: mppg; display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; }
+  :root[data-gameday] .wl > .wl-mu { grid-area: mu; justify-self: end; }
+  :root[data-gameday] .wl-h { grid-template-areas: "slot name mppg"; }
+  :root[data-gameday] .wl-h > .wl-mu { display: none; }
+  :root[data-gameday] .wln small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+
 
 
 /* One framing for every faded card photo: the whole head and both shoulders, shoulders on the bottom edge. */

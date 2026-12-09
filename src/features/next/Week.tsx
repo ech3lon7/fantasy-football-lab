@@ -302,10 +302,10 @@ export function Week({
 
           <div style={{ marginTop: "6px" }}>
             <div className="wl wl-h">
-              <span>Slot</span>
-              <span>Starter</span>
-              <span>MPPG</span>
-              <span>Matchup</span>
+              <span className="wl-slot">Slot</span>
+              <span className="wln">Starter</span>
+              <span className="wl-mppg">MPPG</span>
+              <span className="wl-mu">Matchup</span>
             </div>
             {wl.slots.map((row, idx) => {
               const p = row.player;
@@ -320,7 +320,7 @@ export function Week({
                   key={`${row.slot}-${idx}`}
                   className={`wl${row.isNewStarter ? " wl-diff" : ""}`}
                 >
-                  <b style={{ fontFamily: "var(--gd-font-mono, monospace)", fontSize: "14px" }}>
+                  <b className="wl-slot" style={{ fontFamily: "var(--gd-font-mono, monospace)", fontSize: "14px" }}>
                     {row.slot}
                   </b>
                   <div className="wln">
@@ -348,22 +348,24 @@ export function Week({
                       <small title={row.mppg.buildLine}>{row.mppg.buildLine}</small>
                     )}
                   </div>
-                  <div>
+                  <div className="wl-mppg">
                     {row.mppg?.value !== null && row.mppg?.value !== undefined ? (
                       <>
                         <b className="num" style={{ fontWeight: 700 }}>
                           {row.mppg.value.toFixed(1)}
                         </b>{" "}
-                        <span className="gd-muted num" style={{ fontSize: "12px" }}>
-                          ± {row.mppg.spread?.toFixed(1) ?? "0.0"}
-                        </span>
+                        {row.mppg.range && row.mppg.value !== 0 && (
+                          <span className="gd-muted num" style={{ fontSize: "12px" }}>
+                            usually {row.mppg.range.lowerMiddle.toFixed(1)}–{row.mppg.range.upperMiddle.toFixed(1)}
+                          </span>
+                        )}
                       </>
                     ) : (
                       <span className="gd-muted">{row.mppg?.reason ?? "—"}</span>
                     )}
                     {tag && <Chip tone="warning" title={tag.title}>{tag.text}</Chip>}
                   </div>
-                  <div>
+                  <div className="wl-mu">
                     {currMu && (
                       <span
                         className="mu-chip"

@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { type AvailabilityEntry, type AvailabilitySnapshot } from "../src/domain/availability";
 import { formatLinesTime } from "../src/domain/betting-lines";
-import { fixture } from "./fixtures";
+import { fixture, formationFixture } from "./fixtures";
+import { mppgRange } from "../src/domain/mppg-range";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
 import { defaults } from "../src/domain/contracts";
 import type { DefensePositionStat } from "../src/domain/matchups";
@@ -52,6 +53,52 @@ async function setup(inputs: { pos: string; eppg: number; weekly: number | null;
 // MPPG by Design T (docs/mppg-threshold-proposal.md): the ESPN rule, the position mix, the hot-streak fade, the thresholded matchup
 // and the scoring level.
 describe("MPPG formula (betting lines)", () => {
+  it("preserves every existing field for every formation fixture player, apart from the range suffix", async () => {
+    const d = await formationFixture(); d.sourceUTC = "2026-12-09T09:00:00Z";
+    const m = evaluate(d, d.settings);
+    const results = m.players.map((p) => calculateMppg(m, p));
+    expect(results.some((r) => r.range !== null)).toBe(true);
+    const prior = results.map(({ range: _range, ...result }) => ({ ...result, buildLine: result.buildLine.split(" · Range from ")[0] }));
+    expect(createHash("sha256").update(JSON.stringify(prior)).digest("hex"))
+      .toBe("65dc62ca3f49e097d165c2c18c018a1336ec54a4009ea782f940f39f4588bd07");
+  });
+  it("adds the level and position range explanations and uses the final availability-adjusted value", async () => {
+    const d = await fixture();
+    d.tables.ModelHistory = Array.from({ length: 30 }, (_, i) => {
+      const id = String(1000 + i);
+      d.tables.ModelPlayers.push({ ...d.tables.ModelPlayers[0], PlayerID: id, OnTeamID: 0 });
+      return [10, 10, 10, 20].map((Points, j) => ({ PlayerID: id, Week: j + 1, Games: 1, Points }));
+    }).flat();
+    const m = evaluate(d, d.settings), p = m.players[0];
+    p.blendedExpected = 10; p.weekly = 10; p.recent = 10; p.actual = 10;
+    expect(calculateMppg(m, p)).toMatchObject({ range: { group: "level", games: 30, typical: 20 } });
+    expect(calculateMppg(m, p).buildLine).toBe("Base 10.0 = 55% EPPG 10.0 + 45% ESPN 10.0 · betting lines unavailable · Range from 30 games by RBs at this forecast level this season");
+    withAvailability(m, p, { report: "Questionable", dnp: true });
+    const quarter = calculateMppg(m, p);
+    expect(quarter.range).toEqual(mppgRange(m, p.pos, quarter.value));
+    expect(quarter.range).toMatchObject({ group: "position", typical: 5 });
+    expect(quarter.buildLine).toBe(`Base 10.0 = 55% EPPG 10.0 + 45% ESPN 10.0 · betting lines unavailable · × 0.25: Questionable, did not practise (NFL injury report, updated ${formatLinesTime(fetchedUTC)}) · Range from 30 RB games this season`);
+    p.weekly = 0;
+    expect(calculateMppg(m, p).range?.typical).toBe(0);
+    expect(calculateMppg(m, p).buildLine).not.toContain("Range from");
+    p.injury = "OUT";
+    expect(calculateMppg(m, p).range).toBeNull();
+  });
+  it("writes D/ST without a plural s in the level explanation and returns null below thirty games", async () => {
+    const small = await fixture(), original = evaluate(small, small.settings);
+    expect(calculateMppg(original, original.players[0]).range).toBeNull();
+    const d = await fixture();
+    d.tables.ModelPlayers[0].Position = "D/ST";
+    d.tables.ModelHistory = Array.from({ length: 30 }, (_, i) => {
+      const id = String(1000 + i);
+      d.tables.ModelPlayers.push({ ...d.tables.ModelPlayers[0], PlayerID: id, OnTeamID: 0 });
+      return [10, 10, 10, 10].map((Points, j) => ({ PlayerID: id, Week: j + 1, Games: 1, Points }));
+    }).flat();
+    const m = evaluate(d, d.settings), p = m.players[0];
+    p.blendedExpected = 10; p.weekly = 10; p.recent = 10; p.actual = 10;
+    const result = calculateMppg(m, p);
+    expect(result.buildLine).toContain(" · Range from 30 games by D/ST at this forecast level this season");
+  });
   it.each(["Out", "Doubtful", "IR"] as const)("NFL %s has no MPPG with the exact source reason and factor zero", async (status) => {
     const { m, p } = await setup({ pos: "WR", eppg: 18, weekly: 16 });
     withAvailability(m, p, status === "IR" ? { reserve: true } : { report: status });
@@ -104,7 +151,7 @@ describe("MPPG formula (betting lines)", () => {
     const m = evaluate(d, d.settings);
     const results = m.players.map((p) => calculateMppg(m, p));
     expect(results.every((r) => r.availability === null)).toBe(true);
-    const prior = results.map(({ availability: _availability, ...result }) => result);
+    const prior = results.map(({ availability: _availability, range: _range, ...result }) => result);
     expect(createHash("sha256").update(JSON.stringify(prior)).digest("hex"))
       .toBe("fd39a3d50095acc8931671e1e0bb89603e91d3e0706315bd2e0115425d2845d3");
     withAvailability(m, m.players[0], { report: "Out" }); m.availability!.week++;
@@ -203,7 +250,7 @@ describe("MPPG formula (betting lines)", () => {
     expect(calculateMppg(kicker.m, kicker.p).buildLine).toBe("Base 9.0 = ESPN 9.0 · betting lines unavailable");
   });
   it("uses the exact method note", () => {
-    expect(MPPG_METHOD_NOTE).toBe("MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Injury reports and rosters update nightly. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).");
+    expect(MPPG_METHOD_NOTE).toBe("MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. Ranges show what a player usually scores: they compare every game this season with the player's earlier average, grouped by position and forecast level, so half of weeks land inside \"usually\" and 8 in 10 inside the wider range. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Injury reports and rosters update nightly. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).");
   });
   it("validates the snapshot and preserves its raw input on evaluate", async () => {
     const d = await fixture([20, 20]); const m = evaluate(d, defaults); withLines(m, m.players[0]);

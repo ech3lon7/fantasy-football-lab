@@ -8,6 +8,7 @@ import {
   quantile,
 } from "./contracts";
 import { calculateMppg, type MppgResult } from "./mppg";
+import { MPPG_SWAP_WIDEN } from "./mppg-range";
 import { playerMatchups } from "./matchups";
 import { combineSpreads, normalCdf } from "./view/odds";
 const fields = {
@@ -969,7 +970,7 @@ export function weeklyLineup(m: Model, team: string): WeeklyLineup {
     const spIn = pin.mppg.spread ?? 3.5;
     const spOut = pout.mppg.spread ?? 3.5;
     const combSpread = Math.sqrt(spIn * spIn + spOut * spOut);
-    const z = combSpread > 0 ? (vIn - vOut) / combSpread : 0;
+    const z = combSpread > 0 ? (vIn - vOut) / (combSpread * MPPG_SWAP_WIDEN) : 0;
     const pr = Math.round(normalCdf(z) * 100);
 
     const matchupList = playerMatchups(m, pin.player);

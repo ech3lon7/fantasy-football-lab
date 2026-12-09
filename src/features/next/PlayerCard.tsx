@@ -204,9 +204,15 @@ function CardView({
             {h.mppg.value !== null ? (
               <>
                 <small>
-                  Floor {h.mppg.floor?.toFixed(1) ?? "—"} · ceiling {h.mppg.ceiling?.toFixed(1) ?? "—"}
-                  {h.mppg.importedAt ? ` · as of import ${new Date(h.mppg.importedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ""}
+                  {h.mppg.range && h.mppg.value !== 0 ? `Typical ${h.mppg.range.typical.toFixed(1)} · usually ${h.mppg.range.lowerMiddle.toFixed(1)}–${h.mppg.range.upperMiddle.toFixed(1)} (half of weeks)` : ""}
+                  {h.mppg.importedAt ? `${h.mppg.range && h.mppg.value !== 0 ? " · " : ""}as of import ${new Date(h.mppg.importedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ""}
                 </small>
+                {h.mppg.range && h.mppg.value !== 0 && (
+                  <>
+                    <small>8 in 10 weeks: {h.mppg.range.low.toFixed(1)}–{h.mppg.range.high.toFixed(1)}</small>
+                    <small>1 in 10 weeks above {h.mppg.range.high.toFixed(1)}</small>
+                  </>
+                )}
                 {h.mppg.buildLine && (
                   <small title={h.mppg.buildLine} style={{ opacity: 0.85, fontSize: "11px" }}>
                     {h.mppg.buildLine}
