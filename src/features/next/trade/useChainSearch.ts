@@ -501,6 +501,7 @@ export function useChainSearch({
         settings: m.settings,
         evidence: m.evidenceRaw,
         lines: m.linesRaw,
+        availability: m.availabilityRaw,
         roleWeight: String(m.roleScenarioWeight),
         scenario: m.simulation?.scenario,
         lineupsRaw,

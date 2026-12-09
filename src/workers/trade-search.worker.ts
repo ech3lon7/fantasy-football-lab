@@ -425,6 +425,7 @@ self.onmessage = async (event: MessageEvent<SearchRequest>) => {
       evaluate(request.dataset, request.settings, {
         evidence: request.evidence,
         lines: request.lines,
+        availability: request.availability,
         roleWeight: request.roleWeight,
       }),
       request.scenario,
@@ -515,6 +516,7 @@ self.onmessage = async (event: MessageEvent<SearchRequest>) => {
               settings: request.settings,
               evidence: request.evidence,
         lines: request.lines,
+        availability: request.availability,
               roleWeight: request.roleWeight,
               scenario: request.scenario,
               lineupsRaw: request.lineupsRaw,

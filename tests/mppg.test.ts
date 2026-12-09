@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { createHash } from "node:crypto";
+import { type AvailabilityEntry, type AvailabilitySnapshot } from "../src/domain/availability";
+import { formatLinesTime } from "../src/domain/betting-lines";
 import { fixture } from "./fixtures";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
 import { defaults } from "../src/domain/contracts";
@@ -29,6 +32,14 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 const defence = (pos: string, raw: number, games = 8) =>
   new Map<string, DefensePositionStat>([[`OTHER/${pos}`, { defenseTeam: "OTHER", pos, gamesPlayed: games, allowedPerGameRaw: (1 + raw) * 100, leagueAverageRaw: 100 } as DefensePositionStat]]);
 const noMatchup = new Map<string, DefensePositionStat>();
+function withAvailability(m: Model, p: Player, entry: Partial<AvailabilityEntry> = {}) {
+  const snapshot: AvailabilitySnapshot = {
+    version: 1, season: 2026, week: m.current, injuriesUTC: fetchedUTC, rostersUTC: fetchedUTC,
+    entries: { [p.id]: { report: null, dnp: false, reserve: false, team: null, ...entry } },
+  };
+  m.availability = snapshot;
+  m.availabilityRaw = JSON.stringify(snapshot);
+}
 
 // One fixture player with exactly the inputs a case states.
 async function setup(inputs: { pos: string; eppg: number; weekly: number | null; recent?: number | null; actual?: number | null }): Promise<{ m: Model; p: Player }> {
@@ -41,6 +52,64 @@ async function setup(inputs: { pos: string; eppg: number; weekly: number | null;
 // MPPG by Design T (docs/mppg-threshold-proposal.md): the ESPN rule, the position mix, the hot-streak fade, the thresholded matchup
 // and the scoring level.
 describe("MPPG formula (betting lines)", () => {
+  it.each(["Out", "Doubtful", "IR"] as const)("NFL %s has no MPPG with the exact source reason and factor zero", async (status) => {
+    const { m, p } = await setup({ pos: "WR", eppg: 18, weekly: 16 });
+    withAvailability(m, p, status === "IR" ? { reserve: true } : { report: status });
+    const result = calculateMppg(m, p);
+    const reason = status === "IR" ? `On a reserve list (nflverse roster, updated ${formatLinesTime(fetchedUTC)})`
+      : `${status} on the NFL injury report (nflverse, updated ${formatLinesTime(fetchedUTC)})`;
+    expect(result).toMatchObject({ value: null, reason, availability: { status, factor: 0, sourceUTC: fetchedUTC } });
+    m.availability!.injuriesUTC = null; m.availability!.rostersUTC = null;
+    expect(calculateMppg(m, p).reason).toBe(reason.replace(`, updated ${formatLinesTime(fetchedUTC)}`, ""));
+  });
+  it("quarters Questionable DNP after rounding, recomputes the range and retains the same spread", async () => {
+    const { m, p } = await setup({ pos: "WR", eppg: 18, weekly: 16 });
+    withLines(m, p);
+    const before = calculateMppg(m, p);
+    withAvailability(m, p, { report: "Questionable", dnp: true });
+    const result = calculateMppg(m, p), value = Math.max(0, round1(before.value! * 0.25));
+    expect(result).toMatchObject({ value, spread: before.spread, availability: { status: "Questionable", dnp: true, factor: 0.25 } });
+    expect(result.floor).toBe(before.spread === null ? null : Math.max(0, round1(value - before.spread)));
+    expect(result.ceiling).toBe(before.spread === null ? null : round1(value + before.spread));
+    expect(result.buildLine).toBe(`${before.buildLine} · × 0.25: Questionable, did not practise (NFL injury report, updated ${formatLinesTime(fetchedUTC)})`);
+    p.weekly = 0;
+    expect(calculateMppg(m, p)).toMatchObject({ value: 0, buildLine: `ESPN projects 0 this week · × 0.25: Questionable, did not practise (NFL injury report, updated ${formatLinesTime(fetchedUTC)})` });
+  });
+  it("labels other Questionable players without changing MPPG, including ESPN zero", async () => {
+    const { m, p } = await setup({ pos: "WR", eppg: 18, weekly: 16 });
+    const before = calculateMppg(m, p);
+    withAvailability(m, p, { report: "Questionable" });
+    expect(calculateMppg(m, p)).toMatchObject({ value: before.value, availability: { factor: 1 }, buildLine: `${before.buildLine} · Questionable on the NFL injury report (updated ${formatLinesTime(fetchedUTC)})` });
+    p.weekly = 0;
+    expect(calculateMppg(m, p)).toMatchObject({ value: 0, buildLine: `ESPN projects 0 this week · Questionable on the NFL injury report (updated ${formatLinesTime(fetchedUTC)})` });
+  });
+  it("labels a changed team without changing the betting-line matchup", async () => {
+    const { m, p } = await setup({ pos: "WR", eppg: 18, weekly: 16 });
+    withLines(m, p); const before = calculateMppg(m, p);
+    withAvailability(m, p, { team: "MIN" });
+    expect(calculateMppg(m, p)).toEqual({ ...before, buildLine: `${before.buildLine} · Now with MIN (nflverse roster)`, availability: { status: null, dnp: false, factor: 1, teamNow: "MIN", sourceUTC: null } });
+  });
+  it("preserves ESPN Out, bye and missing-EPPG precedence", async () => {
+    const { m, p } = await setup({ pos: "WR", eppg: 18, weekly: 16 });
+    withAvailability(m, p, { report: "Out" });
+    p.injury = "OUT";
+    expect(calculateMppg(m, p)).toMatchObject({ value: null, reason: "Out", availability: null });
+    p.bye = m.current;
+    expect(calculateMppg(m, p)).toMatchObject({ reason: "Bye week", availability: null });
+    p.bye = 0; p.injury = "ACTIVE"; p.blendedExpected = null;
+    expect(calculateMppg(m, p)).toMatchObject({ reason: "No Expected PPG", availability: null });
+  });
+  it("ignores another week's snapshot and preserves every fixture result without availability", async () => {
+    const d = await fixture(); d.sourceUTC = "2026-12-09T09:00:00Z";
+    const m = evaluate(d, d.settings);
+    const results = m.players.map((p) => calculateMppg(m, p));
+    expect(results.every((r) => r.availability === null)).toBe(true);
+    const prior = results.map(({ availability: _availability, ...result }) => result);
+    expect(createHash("sha256").update(JSON.stringify(prior)).digest("hex"))
+      .toBe("fd39a3d50095acc8931671e1e0bb89603e91d3e0706315bd2e0115425d2845d3");
+    withAvailability(m, m.players[0], { report: "Out" }); m.availability!.week++;
+    expect(m.players.map((p) => calculateMppg(m, p))).toEqual(results);
+  });
   it("uses the approved named constants", () => {
     expect([MPPG_CAP, MPPG_EARLY_GAMES, MPPG_EARLY_RELIABILITY]).toEqual([0.5, 3, 0.5]);
     expect(MPPG_ESPN_SHARE).toEqual({ QB: 0.75, RB: 0.45, WR: 0.55, TE: 0, K: 1, "D/ST": 0.6 });
@@ -134,7 +203,7 @@ describe("MPPG formula (betting lines)", () => {
     expect(calculateMppg(kicker.m, kicker.p).buildLine).toBe("Base 9.0 = ESPN 9.0 · betting lines unavailable");
   });
   it("uses the exact method note", () => {
-    expect(MPPG_METHOD_NOTE).toBe("MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Betting lines and schedules: nflverse (CC-BY 4.0).");
+    expect(MPPG_METHOD_NOTE).toBe("MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Injury reports and rosters update nightly. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).");
   });
   it("validates the snapshot and preserves its raw input on evaluate", async () => {
     const d = await fixture([20, 20]); const m = evaluate(d, defaults); withLines(m, m.players[0]);

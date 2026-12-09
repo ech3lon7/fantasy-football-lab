@@ -441,9 +441,12 @@ export function ModelView({
                     <td>{entry.sourceUTC ? `${new Date(entry.sourceUTC).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${formatLinesTime(entry.sourceUTC)}` : "—"}</td>
                   </tr>)}
                 </tbody></table>
+              </> : <p>nflverse data not built (run npm run nflverse:fetch, or use the published site).</p>}
+              <p>{m.availability ? `Availability for Week ${m.availability.week}: ${Object.values(m.availability.entries).filter((entry) => entry.reserve || entry.report !== null).length} players with a status` : `Availability: no report for Week ${m.current} yet`}</p>
+              {nflverseData && <>
                 <p>Rostered players matched: {coverage.matched} of {coverage.total}</p>
                 {coverage.matched < coverage.total && <p>Unmatched: {coverage.unmatched.join(", ")}</p>}
-              </> : <p>nflverse data not built (run npm run nflverse:fetch, or use the published site).</p>}
+              </>}
               <p>Data: nflverse (CC-BY 4.0) · Player IDs: DynastyProcess</p>
             </section>
             <p>Uses points per game to date in place of Expected PPG, and only data available before each week. Settings change only on the owner's request.</p>

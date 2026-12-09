@@ -12,6 +12,7 @@ export interface PartRequest {
   settings: Parameters<typeof evaluate>[1];
   evidence: string;
   lines?: string;
+  availability?: string;
   roleWeight: string;
   scenario?: Parameters<typeof applyRosterScenario>[1];
   lineupsRaw?: string;

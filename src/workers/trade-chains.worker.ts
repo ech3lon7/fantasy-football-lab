@@ -18,6 +18,7 @@ export interface ChainRequest {
   settings: Settings;
   evidence: string;
   lines?: string;
+  availability?: string;
   roleWeight: string;
   lineupsRaw?: string;
   scenario?: RosterScenario;
@@ -33,6 +34,7 @@ self.onmessage = (event: MessageEvent<ChainRequest>) => {
       evaluate(request.dataset, request.settings, {
         evidence: request.evidence,
         lines: request.lines,
+        availability: request.availability,
         roleWeight: request.roleWeight,
       }),
       request.scenario,

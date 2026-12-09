@@ -1,4 +1,5 @@
 import { cmpId } from "../contracts";
+import { availabilityTag } from "../availability";
 import type { PositionGrade } from "../lineups";
 import { irAssignments, roster } from "../lineups";
 import { calculateMppg, type MppgResult } from "../mppg";
@@ -13,6 +14,7 @@ import { gradeTone as gradeToneOf } from "./roster";
 export type FormationTone = "good" | "neutral" | "bad" | "out";
 
 export interface BackupView {
+  availabilityTag: ReturnType<typeof availabilityTag>;
   playerId: string | null;
   shortName: string;
   // Last name only, used by the phone layout (E10.5).
@@ -26,6 +28,7 @@ export interface BackupView {
 }
 
 export interface SlotCardView {
+  availabilityTag: ReturnType<typeof availabilityTag>;
   // RB1, WR2, FLEX and so on, in the order the cards are read.
   label: string;
   // The template index this card fills, used to match Optimize changes to cards.
@@ -181,6 +184,7 @@ function compareBench(a: BenchPlayer, b: BenchPlayer) {
 
 function emptyBackup(): BackupView {
   return {
+    availabilityTag: null,
     playerId: null,
     shortName: "No backup",
     lastName: "",
@@ -263,6 +267,7 @@ export function formationView(
       const candidateTone = formationTone(candidateMatchup, candidate.mppg);
       return {
         playerId: candidate.player.id,
+        availabilityTag: availabilityTag(m, candidate.player),
         shortName: shortName(candidate.player),
         lastName: backupLastName(candidate.player),
         fullName: candidate.player.name,
@@ -275,6 +280,7 @@ export function formationView(
     }) as [BackupView, BackupView];
 
     cards.push({
+      availabilityTag: player ? availabilityTag(m, player) : null,
       label,
       index: entry.index,
       slot: place.slot,

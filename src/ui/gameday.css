@@ -2091,6 +2091,12 @@
   padding: 1px 6px;
   z-index: 1;
 }
+:root[data-gameday] .gd-fc-status {
+  position: absolute;
+  right: 7px;
+  top: 55px;
+  z-index: 2;
+}
 :root[data-gameday] .gd-fc-mu {
   color: #fff;
   position: absolute;

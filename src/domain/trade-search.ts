@@ -286,6 +286,7 @@ export type SearchRequest =
       settings: Settings;
       evidence: string;
       lines?: string;
+      availability?: string;
       roleWeight: string;
       lineupsRaw?: string;
       query: TradeSearchQuery;

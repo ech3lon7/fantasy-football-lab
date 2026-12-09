@@ -16,6 +16,7 @@ self.onmessage = async (event: MessageEvent<PartRequest>) => {
       evaluate(request.dataset, request.settings, {
         evidence: request.evidence,
         lines: request.lines,
+        availability: request.availability,
         roleWeight: request.roleWeight,
       }),
       request.scenario,

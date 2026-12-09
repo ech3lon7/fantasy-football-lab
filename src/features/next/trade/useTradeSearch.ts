@@ -905,6 +905,7 @@ export function useTradeSearch({
         settings: m.settings,
         evidence: m.evidenceRaw,
         lines: m.linesRaw,
+        availability: m.availabilityRaw,
         roleWeight: String(m.roleScenarioWeight),
         lineupsRaw,
         query: executedQuery,

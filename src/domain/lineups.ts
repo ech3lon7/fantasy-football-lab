@@ -984,7 +984,7 @@ export function weeklyLineup(m: Model, team: string): WeeklyLineup {
         : "betting lines unavailable";
     const reason =
       pout.mppg.value === null
-        ? `${pout.player.name} is ${pout.mppg.reason.toLowerCase()} · ${chipText}`
+        ? `${pout.player.name} is ${pout.mppg.reason.charAt(0).toLowerCase()}${pout.mppg.reason.slice(1)} · ${chipText}`
         : `${pr}% chance he outscores ${pout.player.name.split(" ").slice(-1)[0]} · ${matchupReason(pin.mppg, pin.player)} · ${pout.player.name.split(" ").slice(-1)[0]} ${matchupReason(pout.mppg, pout.player)}`;
 
     swaps.push({

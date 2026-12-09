@@ -16,6 +16,8 @@ import { weeklyLineup } from "../../domain/lineups";
 import { playerMatchups } from "../../domain/matchups";
 import { useOpenPlayer } from "./PlayerCard";
 import { MPPG_METHOD_NOTE } from "../../domain/mppg";
+import { availabilityTag } from "../../domain/availability";
+import { Chip } from "../../ui/primitives";
 
 // The outlook line chart: the user's modeled starters against the league median, one point per remaining week.
 function OutlookChart({ summary }: { summary: WeekSummary }) {
@@ -307,6 +309,7 @@ export function Week({
             </div>
             {wl.slots.map((row, idx) => {
               const p = row.player;
+              const tag = p ? availabilityTag(m, p) : null;
               const matchups = p ? playerMatchups(m, p) : [];
               const currMu = matchups.find((mu) => mu.week === wl.week);
               const tone = currMu?.tone ?? "neutral";
@@ -358,6 +361,7 @@ export function Week({
                     ) : (
                       <span className="gd-muted">{row.mppg?.reason ?? "—"}</span>
                     )}
+                    {tag && <Chip tone="warning" title={tag.title}>{tag.text}</Chip>}
                   </div>
                   <div>
                     {currMu && (

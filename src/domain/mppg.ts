@@ -3,11 +3,12 @@ import { num, str } from "./contracts";
 import type { Model, Player } from "./valuation";
 import { nextRefreshDefaults } from "./next-refresh";
 import { computeDefenseStats, type DefensePositionStat } from "./matchups";
+import { AVAILABILITY_QUESTIONABLE_DNP, availabilityExplanation, playerAvailability, type PlayerAvailability } from "./availability";
 
 export const MPPG_EARLY_GAMES = 3;
 export const MPPG_EARLY_RELIABILITY = 0.5;
 export const MPPG_CAP = 0.5;
-export const MPPG_METHOD_NOTE = "MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Betting lines and schedules: nflverse (CC-BY 4.0).";
+export const MPPG_METHOD_NOTE = "MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Injury reports and rosters update nightly. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).";
 
 // The position mix and hot-streak fade are unchanged; betting lines provide the matchup.
 export const MPPG_ESPN_SHARE: Record<string, number> = { QB: 0.75, RB: 0.45, WR: 0.55, TE: 0, K: 1, "D/ST": 0.6 };
@@ -39,6 +40,7 @@ export interface MppgResult {
   matchupUnweighted: boolean;
   matchupIgnored: boolean;
   espnZero: boolean;
+  availability: (PlayerAvailability & { factor: number }) | null;
 }
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -50,12 +52,21 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
   const espn = p.weekly ?? null;
   const empty = (reason: string): MppgResult => ({ value: null, spread: null, floor: null, ceiling: null, eppg, source: "unavailable", reason, importedAt, buildLine: "", matchupPct: null, rawMatchupPct: null, opponent: null, defenseGames: null, capped: false,
     lineTeam: null, lineImplied: null, lineAverage: null, linePct: null, linesUTC: null,
-    espnWeekly: espn, espnShare: 0, streakFade: 0, base: 0, scoringLevel: 0, matchupEffect: null, effectCapped: false, matchupUnweighted: false, matchupIgnored: false, espnZero: false });
+    espnWeekly: espn, espnShare: 0, streakFade: 0, base: 0, scoringLevel: 0, matchupEffect: null, effectCapped: false, matchupUnweighted: false, matchupIgnored: false, espnZero: false, availability: null });
   if (targetWeek !== m.current) return empty(`MPPG is available only for the imported week (Week ${m.current})`);
   const scheduled = m.dataset.tables.ModelSchedule.find((r) => (str(r.ProTeamID) === p.nflId || str(r.NFLTeam) === p.nfl) && num(r.Week) === targetWeek);
   if (p.bye === targetWeek || (scheduled && (num(scheduled.HasGame) === 0 || num(scheduled.ByeWeek) === 1))) return empty("Bye week");
   if (p.out || p.slot === 21 || ["OUT", "INJURY_RESERVE", "IR", "SUSPENSION", "SUSPENDED", "SSPD", "SUSP"].includes((p.injury || "").toUpperCase())) return empty("Out");
   if (eppg === null || !Number.isFinite(eppg)) return empty("No Expected PPG");
+  const available = playerAvailability(m, p);
+  const factor = available?.status === "Out" || available?.status === "Doubtful" || available?.status === "IR" ? 0
+    : available?.status === "Questionable" && available.dnp ? AVAILABILITY_QUESTIONABLE_DNP : 1;
+  const availability = available ? { ...available, factor } : null;
+  if (available && factor === 0) {
+    const result = { ...empty(availabilityExplanation(available)), availability };
+    if (available.teamNow) result.buildLine += ` · Now with ${available.teamNow} (nflverse roster)`;
+    return result;
+  }
   const opponent = scheduled ? str(scheduled.Opponent || scheduled.OpponentID || "") : "";
   const stat = opponent ? (defenseStats ?? computeDefenseStats(m)).get(`${opponent}/${p.pos}`) : undefined;
   const usable = !!stat && stat.gamesPlayed > 0 && Number.isFinite(stat.allowedPerGameRaw) && Number.isFinite(stat.leagueAverageRaw) && stat.leagueAverageRaw > 0;
@@ -74,7 +85,8 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
   const weighted = line ? LINES_WEIGHT * line.pct : null;
   const effectCapped = weighted !== null && Math.abs(weighted) > MPPG_EFFECT_CAP;
   const effect = weighted === null ? null : espnZero ? 0 : Math.max(-MPPG_EFFECT_CAP, Math.min(MPPG_EFFECT_CAP, weighted));
-  const value = espnZero ? 0 : Math.max(0, round1(base * (1 + (effect ?? 0))));
+  let value = espnZero ? 0 : Math.max(0, round1(base * (1 + (effect ?? 0))));
+  if (factor === AVAILABILITY_QUESTIONABLE_DNP) value = Math.max(0, round1(value * AVAILABILITY_QUESTIONABLE_DNP));
 
   const refresh = nextRefreshDefaults(m, p);
   const spread = refresh.spread === null ? null : round1(refresh.spread);
@@ -96,6 +108,8 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
       : "betting lines unavailable";
     buildLine = `${basePart} · ${matchupPart}`;
   }
-  return { value, spread, floor, ceiling, eppg, source: line ? "matchup" : "eppg-only", reason: line ? "" : "Betting lines unavailable", importedAt, buildLine, matchupPct: usable ? applied : null, rawMatchupPct: raw, opponent: opponent || null, defenseGames: usable ? stat!.gamesPlayed : null, capped,
+  if (available?.status === "Questionable") buildLine += ` · ${availabilityExplanation(available)}`;
+  if (available?.teamNow) buildLine += ` · Now with ${available.teamNow} (nflverse roster)`;
+  return { value, spread, floor, ceiling, eppg, source: line ? "matchup" : "eppg-only", reason: line ? "" : "Betting lines unavailable", importedAt, buildLine, availability, matchupPct: usable ? applied : null, rawMatchupPct: raw, opponent: opponent || null, defenseGames: usable ? stat!.gamesPlayed : null, capped,
     espnWeekly: espn, espnShare: share, streakFade: fade, base, lineTeam: line?.team ?? null, lineImplied: line?.implied ?? null, lineAverage: line?.average ?? null, linePct: line?.pct ?? null, linesUTC: m.lines?.fetchedUTC ?? null, scoringLevel: 1, matchupEffect: effect, effectCapped, matchupUnweighted: false, matchupIgnored: false, espnZero };
 }

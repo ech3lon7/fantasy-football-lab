@@ -1,4 +1,6 @@
-import { quantile, type Draft } from "../contracts";
+import { cmpId, quantile, type Draft } from "../contracts";
+import { playerAvailability } from "../availability";
+import { readStarterLineup } from "../starter-lineups";
 import {
   horizon,
   lineup,
@@ -230,61 +232,38 @@ export function weekSummary(
       }
     : null;
 
-  // A bench player whose Expected PPG is above a starter's at the same position.
+  // Status warnings use the imported ESPN starters before considering EPPG upgrades.
   let lineupMove: Move | null = null;
-  for (const group of depthChart(m, team, grades)) {
-    const starters = group.tiles.filter((t) => t.role === "Starter"),
-      bench = group.tiles.filter((t) => t.role === "Bench");
-    for (const b of bench) {
-      const bp = m.byId.get(b.id) as Player;
-      for (const s of starters) {
-        const sp = m.byId.get(s.id) as Player;
-        if (
-          bp.blendedExpected !== null &&
-          sp.blendedExpected !== null &&
-          bp.blendedExpected > sp.blendedExpected &&
-          (!lineupMove ||
-            bp.blendedExpected - sp.blendedExpected > Number(lineupMove.big))
-        )
-          lineupMove = {
-            kind: "lineup",
-            title: `${bp.name} has passed ${sp.name}`,
-            big: (bp.blendedExpected - sp.blendedExpected).toFixed(1),
-            unit: "EPPG",
-            line: `${sp.name} starts ahead of ${bp.name} in your lineup`,
-            href: "#/roster",
-            playerId: bp.id,
-          };
-      }
-    }
-  }
-  if (!lineupMove) {
-    for (const group of depthChart(m, team, grades)) {
-      const starters = group.tiles.filter((t) => t.role === "Starter"),
-        bench = group.tiles.filter((t) => t.role === "Bench");
-      for (const s of starters) {
+  const importedStarters = new Set(readStarterLineup(m, team).ids);
+  const unavailable = (p: Player) => p.bye === m.current || /^(out|ir|pup|sus)/i.test(p.injury || "")
+    || ["Out", "Doubtful", "IR"].includes(playerAvailability(m, p)?.status ?? "");
+  const chart = depthChart(m, team, grades);
+  for (const group of chart) {
+      for (const s of group.tiles.filter((t) => importedStarters.has(t.id))) {
         const sp = m.byId.get(s.id) as Player;
         if (!sp) continue;
         const isBye = sp.bye === m.current;
-        const isOut = !!(sp.injury && /^(out|ir|pup|sus)/i.test(sp.injury));
+        const status = playerAvailability(m, sp)?.status;
+        const nflOut = status === "Out" || status === "Doubtful" || status === "IR";
+        const isOut = nflOut || !!(sp.injury && /^(out|ir|pup|sus)/i.test(sp.injury));
+        const statusText = status === "IR" ? "on a reserve list" : `${status} (NFL injury report)`;
         if (isBye || isOut) {
-          const availableBench = bench
+          const availableBench = group.tiles.filter((tile) => !importedStarters.has(tile.id))
             .map((b) => m.byId.get(b.id) as Player)
             .filter(
               (p) =>
                 p &&
                 p.blendedExpected !== null &&
-                p.bye !== m.current &&
-                (!p.injury || !/^(out|ir|pup|sus)/i.test(p.injury)),
+                !unavailable(p),
             )
-            .sort((a, b) => b.blendedExpected! - a.blendedExpected!)[0];
+            .sort((a, b) => b.blendedExpected! - a.blendedExpected! || cmpId(a.id, b.id))[0];
           if (availableBench) {
             lineupMove = {
               kind: "lineup",
               title: `Start ${availableBench.name}`,
               big: f1(availableBench.blendedExpected),
               unit: "EPPG",
-              line: `${sp.name} is ${isBye ? `on bye (wk ${sp.bye})` : sp.injury} in starter slot`,
+              line: `${sp.name} is ${isBye ? `on bye (wk ${sp.bye})` : nflOut ? statusText : sp.injury} in starter slot`,
               href: "#/roster",
               playerId: availableBench.id,
             };
@@ -293,6 +272,35 @@ export function weekSummary(
         }
       }
       if (lineupMove) break;
+  }
+  // Otherwise retain the existing EPPG comparison, skipping unavailable bench players.
+  if (!lineupMove) {
+    for (const group of chart) {
+      const starters = group.tiles.filter((t) => t.role === "Starter"),
+        bench = group.tiles.filter((t) => t.role === "Bench");
+      for (const b of bench) {
+        const bp = m.byId.get(b.id) as Player;
+        if (unavailable(bp)) continue;
+        for (const s of starters) {
+          const sp = m.byId.get(s.id) as Player;
+          if (
+            bp.blendedExpected !== null &&
+            sp.blendedExpected !== null &&
+            bp.blendedExpected > sp.blendedExpected &&
+            (!lineupMove ||
+              bp.blendedExpected - sp.blendedExpected > Number(lineupMove.big))
+          )
+            lineupMove = {
+              kind: "lineup",
+              title: `${bp.name} has passed ${sp.name}`,
+              big: (bp.blendedExpected - sp.blendedExpected).toFixed(1),
+              unit: "EPPG",
+              line: `${sp.name} starts ahead of ${bp.name} in your lineup`,
+              href: "#/roster",
+              playerId: bp.id,
+            };
+        }
+      }
     }
   }
   const moves = [trade, waiver, lineupMove].filter((x): x is Move => !!x);

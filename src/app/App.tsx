@@ -113,6 +113,7 @@ import { Panel } from "../ui/layout";
 import { Skeleton } from "../ui/primitives";
 import { ModelView } from "../features/ModelView";
 import { loadNflverseData, type NflverseData } from "../storage/nflverse-data";
+import { buildAvailability } from "../domain/availability";
 import { Account } from "../features/Account";
 // Report this running bundle's release rather than the workbook or calculation-model version.
 const appRelease = {
@@ -198,6 +199,10 @@ export default function App() {
     [updateReady, setUpdateReady] = useState(false);
   // Feel choices made before an import are kept on this device and used until the workspace stores its own.
   const [localFeel, setLocalFeel] = useState<Record<string, string>>(readLocalFeel);
+  const availabilityRaw = useMemo(() => {
+    const context = w?.dataset?.tables.ModelContext[0];
+    return context ? buildAvailability(nflverseData, num(context.Season), num(context.CurrentWeek)) : "";
+  }, [nflverseData, w?.dataset?.hash]);
   // The simulator's team selector also controls the hypothetical depth chart without changing My Team.
   const [simulationTeam, setSimulationTeam] = useState("");
   const feelFilters: Record<string, string> = {
@@ -434,6 +439,7 @@ export default function App() {
       id,
       type: "model",
       lines: linesRaw,
+      availability: availabilityRaw,
       dataset: w.dataset,
       settings: w.state.settings,
       filters: w.state.filters,
@@ -441,6 +447,7 @@ export default function App() {
     return () => worker.terminate();
   }, [
     linesRaw,
+    availabilityRaw,
     w?.owner,
     w?.dataset?.hash,
     JSON.stringify(w?.state.settings),

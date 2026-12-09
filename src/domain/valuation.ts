@@ -1,4 +1,5 @@
 import { linesSnapshotSchema, type LinesSnapshot } from "./betting-lines";
+import { availabilitySnapshotSchema, type AvailabilitySnapshot } from "./availability";
 import {
   type Dataset,
   type Settings,
@@ -138,6 +139,8 @@ export interface Model {
   evidenceRaw: string;
   linesRaw: string;
   lines: LinesSnapshot | null;
+  availabilityRaw: string;
+  availability: AvailabilitySnapshot | null;
   roleScenarioWeight: number;
 }
 // Keep the primary classification and independent supporting signals available on every screen.
@@ -150,12 +153,15 @@ export function evaluate(
   s: Settings,
   options: {
     lines?: string;
+    availability?: string;
     workbookMode?: boolean;
     evidence?: string;
     roleWeight?: string;
   } = {},
 ): Model {
   let lines: LinesSnapshot | null = null;
+  let availability: AvailabilitySnapshot | null = null;
+  try { const parsed = availabilitySnapshotSchema.safeParse(JSON.parse(options.availability ?? "")); if (parsed.success) availability = parsed.data; } catch { /* Empty or invalid snapshots have no availability. */ }
   try { const parsed = linesSnapshotSchema.safeParse(JSON.parse(options.lines ?? "")); if (parsed.success) lines = parsed.data; } catch { /* Empty or invalid snapshots have no matchup. */ }
   const ctx = d.tables.ModelContext[0],
     current = num(ctx.CurrentWeek),
@@ -703,6 +709,8 @@ export function evaluate(
     evidenceRaw: options.evidence ?? "",
     linesRaw: options.lines ?? "",
     lines,
+    availabilityRaw: options.availability ?? "",
+    availability,
     roleScenarioWeight,
   };
   // Reuse one defense snapshot for every player's current-week MPPG.

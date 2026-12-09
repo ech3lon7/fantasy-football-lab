@@ -5,6 +5,16 @@ import { defaults } from "../src/domain/contracts";
 import { weeklyLineup } from "../src/domain/lineups";
 
 describe("Weekly lineup by MPPG (2.1 - 2.4)", () => {
+  it("lowercases only the first character of an NFL Out swap reason", async () => {
+    const d = await starterFixture(); const m = evaluate(d, defaults), p = m.byId.get("100")!;
+    p.value = 40;
+    const bench = m.byId.get("101")!;
+    bench.value = 10; bench.blendedExpected = 10; bench.weekly = 10;
+    m.availability = { version: 1, season: 2026, week: m.current, injuriesUTC: null, rostersUTC: null,
+      entries: { [p.id]: { report: "Out", reserve: false, dnp: false, team: null } } };
+    expect(weeklyLineup(m, "1").swaps.find((s) => s.overId === p.id)?.reason)
+      .toMatch(/^Main QB is out on the NFL injury report/);
+  });
   it("identical rosters give identical lineups", async () => {
     const d = await starterFixture();
     const m = evaluate(d, defaults);

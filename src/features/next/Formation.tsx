@@ -23,6 +23,7 @@ import { useFeedback } from "../../ui/feel/feedback";
 import { GradeBadge } from "../../ui/GradeBadge";
 import { PlayerName } from "../../ui/PlayerName";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
+import { Chip } from "../../ui/primitives";
 
 // The photo is a translucent full-card layer; missing images retain the initials fallback.
 function FieldPhoto({ player }: { player: Player }) {
@@ -89,6 +90,7 @@ function BackupRow({
             <span className="gd-fc-bkn-last">{backup.lastName}</span>
           </PlayerName>
           <b>{backup.mppgText}</b>
+          {backup.availabilityTag && <Chip tone="warning" title={backup.availabilityTag.title}>{backup.availabilityTag.text}</Chip>}
           <button type="button" className="gd-fc-move" aria-label={`Start ${player.name} in this slot`} onClick={() => onMove(player.id)}>Start</button>
         </>
       )}
@@ -128,6 +130,7 @@ function SlotCard({
           <b>{card.mppgText}</b>
           <small>MPPG</small>
         </span>
+        {card.availabilityTag && <span className="gd-fc-status"><Chip tone="warning" title={card.availabilityTag.title}>{card.availabilityTag.text}</Chip></span>}
         {card.flexPos && <span className="gd-fc-flex">{card.flexPos}</span>}
         {player ? (
           <span className="gd-fc-portrait" draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", player.id)}><FieldPhoto player={player} /></span>

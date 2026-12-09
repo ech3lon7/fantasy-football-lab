@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluate } from "../src/domain/valuation";
 import { teamsAssessment, type PositionGrade } from "../src/domain/lineups";
 import { tickerItems, weekSummary } from "../src/domain/view/week";
-import { fixture } from "./fixtures";
+import { fixture, formationFixture } from "./fixtures";
 
 const d = await fixture([10, 14, 18, 12, 16]);
 const m = evaluate(d, d.settings);
@@ -61,6 +61,41 @@ describe("scoreboard", () => {
 });
 
 describe("headline, deck and moves", () => {
+  it.each(["Out", "Doubtful", "IR"] as const)("names NFL %s in the lineup move and excludes unavailable bench cover", async (status) => {
+    const d = await formationFixture({ optimal: true }); const model = evaluate(d, d.settings);
+    model.byId.get("20")!.injury = "IR";
+    model.availability = { version: 1, season: 2026, week: model.current, injuriesUTC: null, rostersUTC: null,
+      entries: {
+        "2": { report: status === "IR" ? null : status, reserve: status === "IR", dnp: false, team: null },
+        "10": { report: "Out", reserve: false, dnp: false, team: null },
+      } };
+    const move = weekSummary(model, "1", teamsAssessment(model).get("1")!).moves.find((m) => m.kind === "lineup");
+    expect(move?.line).toBe(`Rashad Vance is ${status === "IR" ? "on a reserve list" : `${status} (NFL injury report)`} in starter slot`);
+    expect(move?.playerId).toBe("13");
+  });
+  it("prioritizes an imported ESPN OUT starter and preserves today's ESPN wording", async () => {
+    const d = await formationFixture({ optimal: true }); const model = evaluate(d, d.settings);
+    model.byId.get("20")!.injury = "IR";
+    model.byId.get("2")!.injury = "OUT";
+    const move = weekSummary(model, "1", teamsAssessment(model).get("1")!).moves.find((m) => m.kind === "lineup");
+    expect(move).toMatchObject({ title: "Start Ty Boyd", playerId: "13", line: "Rashad Vance is OUT in starter slot" });
+  });
+  it("never recommends an nflverse-Out bench player through the higher-EPPG branch", async () => {
+    const d = await formationFixture({ optimal: true }); const model = evaluate(d, d.settings);
+    model.byId.get("15")!.blendedExpected = 100;
+    model.availability = { version: 1, season: 2026, week: model.current, injuriesUTC: null, rostersUTC: null,
+      entries: { "15": { report: "Out", reserve: false, dnp: false, team: null } } };
+    const move = weekSummary(model, "1", teamsAssessment(model).get("1")!).moves.find((m) => m.kind === "lineup");
+    expect(move?.playerId).not.toBe("15");
+    expect(move?.title ?? "").not.toContain("Nico Reyes has passed");
+  });
+  it("keeps the EPPG branch when no imported starters exist", async () => {
+    const d = await formationFixture({ optimal: true }); const model = evaluate(d, d.settings);
+    model.dataset.tables.ModelRosters = [];
+    const bench = model.byId.get("15")!; bench.blendedExpected = 100; bench.weekly = 0;
+    const move = weekSummary(model, "1", teamsAssessment(model).get("1")!).moves.find((m) => m.kind === "lineup");
+    expect(move).toMatchObject({ title: "Nico Reyes has passed Jalen Mercer", playerId: "15", line: "Jalen Mercer starts ahead of Nico Reyes in your lineup" });
+  });
   it("names the weakest position only when it is below the league median", () => {
     const s = weekSummary(m, team, mine);
     const weak = mine
