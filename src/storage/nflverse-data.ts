@@ -17,6 +17,7 @@ const manifestSchema = z.object({
     "rosters.json": entrySchema,
     "usage.json": entrySchema,
     "depth.json": entrySchema,
+    "forecast.json": entrySchema.optional(),
   }),
 });
 const playersSchema = z.array(z.object({
@@ -43,6 +44,22 @@ const depthSchema = z.object({
   })),
 });
 
+const depthMove = z.enum(["promoted to starter", "demoted from starter", "moved down", "moved up", "off chart", "new on chart", "unchanged", "no depth data"]);
+export const forecastSchema = z.object({
+  version: z.literal(1), season: z.number().int(), week: z.number().int().nullable(), runUTC: timestamp,
+  lightgbm: z.string(), trainingRows: z.number().int().nonnegative(),
+  calibration: z.record(z.string(), z.array(z.number()).length(3)), depthMultipliers: z.record(z.string(), z.number()), credit: z.string(),
+  teams: z.array(z.object({ team: z.string(), expectedQB: z.string().nullable(), previousQB: z.string().nullable(),
+    qbStatus: z.enum(["expected", "unconfirmed", "previous starter", "none"]) })),
+  rows: z.array(z.object({
+    gsis: z.string(), espn: z.string().nullable(), name: z.string().nullable(), pos: z.enum(["QB", "RB", "WR", "TE"]),
+    team: z.string(), opp: z.string(), report: z.string().nullable(), raw: z.number(), calibration: z.number(),
+    depthMove, depthMultiplier: z.number(), model: z.number(),
+    contrib: z.object({ base: z.number(), history: z.number(), usage: z.number(), lines: z.number(), qb: z.number(), other: z.number() }),
+    qb: z.object({ expectedStarter: z.boolean(), start: z.number(), bench: z.number() }).optional(),
+  })),
+});
+
 export interface NflverseData {
   manifest: z.infer<typeof manifestSchema>;
   players: z.infer<typeof playersSchema> | null;
@@ -50,6 +67,7 @@ export interface NflverseData {
   rosters: z.infer<typeof rostersSchema> | null;
   usage: z.infer<typeof usageSchema> | null;
   depth: z.infer<typeof depthSchema> | null;
+  forecast: z.infer<typeof forecastSchema> | null;
 }
 
 export async function loadNflverseData(): Promise<NflverseData | null> {
@@ -66,11 +84,13 @@ export async function loadNflverseData(): Promise<NflverseData | null> {
   }
   const manifest = await read("manifest.json", manifestSchema);
   if (!manifest) return null;
-  const file = <T>(name: keyof NflverseData["manifest"]["files"], schema: z.ZodType<T>) =>
+  const file = <T>(name: Exclude<keyof NflverseData["manifest"]["files"], "forecast.json">, schema: z.ZodType<T>) =>
     manifest.files[name].status === "missing" ? Promise.resolve(null) : read(name, schema);
-  const [players, injuries, rosters, usage, depth] = await Promise.all([
+  const [players, injuries, rosters, usage, depth, forecast] = await Promise.all([
     file("players.json", playersSchema), file("injuries.json", injuriesSchema),
     file("rosters.json", rostersSchema), file("usage.json", usageSchema), file("depth.json", depthSchema),
+    manifest.files["forecast.json"] && manifest.files["forecast.json"].status !== "missing"
+      ? read("forecast.json", forecastSchema) : Promise.resolve(null),
   ]);
-  return { manifest, players, injuries, rosters, usage, depth };
+  return { manifest, players, injuries, rosters, usage, depth, forecast };
 }

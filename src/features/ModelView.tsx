@@ -354,6 +354,14 @@ export function ModelView({
 }) {
   const [message, setMessage] = useState("");
   const coverage = nflverseCoverage(m, nflverseData?.players ?? null);
+  const forecast = nflverseData?.forecast;
+  const forecastWhen = forecast ? `${new Date(forecast.runUTC).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${formatLinesTime(forecast.runUTC)}` : "";
+  const unconfirmed = forecast?.teams.filter((team) => team.qbStatus === "unconfirmed").map((team) => team.team).sort().join(", ") ?? "";
+  const forecastStatus = !forecast ? "Forecast: not built"
+    : forecast.week === null ? `Forecast: no week to forecast (built ${forecastWhen})`
+    : `Forecast for Week ${forecast.week}: ${forecast.rows.length} players, built ${forecastWhen}, trained on ${forecast.trainingRows.toLocaleString("en-US")} player-games`
+      + (unconfirmed ? ` · QB starter unconfirmed: ${unconfirmed}` : "")
+      + (Date.now() - Date.parse(forecast.runUTC) > 36 * 3_600_000 ? " · older than 36 hours" : "");
   // Build compact method context from aggregate-only evidence and the same effective settings used by classification.
   const labelAudit = historicalLabelAudit(m);
   const labelRules = effectiveLabelRules(m.settings);
@@ -443,6 +451,7 @@ export function ModelView({
                 </tbody></table>
               </> : <p>nflverse data not built (run npm run nflverse:fetch, or use the published site).</p>}
               <p>{m.availability ? `Availability for Week ${m.availability.week}: ${Object.values(m.availability.entries).filter((entry) => entry.reserve || entry.report !== null).length} players with a status` : `Availability: no report for Week ${m.current} yet`}</p>
+              <p>{forecastStatus}</p>
               {nflverseData && <>
                 <p>Rostered players matched: {coverage.matched} of {coverage.total}</p>
                 {coverage.matched < coverage.total && <p>Unmatched: {coverage.unmatched.join(", ")}</p>}

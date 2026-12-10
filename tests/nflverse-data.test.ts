@@ -44,7 +44,7 @@ it("loads all five files from BASE_URL and preserves null, zero and timestamps",
   const loaded = await loadNflverseData();
   expect(loaded).toEqual({
     manifest: data["manifest.json"], players: data["players.json"], injuries: data["injuries.json"],
-    rosters: data["rosters.json"], usage: data["usage.json"], depth: data["depth.json"],
+    rosters: data["rosters.json"], usage: data["usage.json"], depth: data["depth.json"], forecast: null,
   });
   expect(fetch).toHaveBeenCalledTimes(6);
   expect(fetch).toHaveBeenCalledWith(`${import.meta.env.BASE_URL}nflverse/manifest.json`);
@@ -75,3 +75,45 @@ it.each(["players", "injuries", "rosters", "usage", "depth"] as const)(
     }
   },
 );
+
+function withForecast() {
+  const data = files();
+  const manifest = data["manifest.json"] as NflverseData["manifest"];
+  manifest.files["forecast.json"] = { status: "fresh", rows: 2, sourceUTC: time };
+  const row = { gsis: "g1", espn: "1", name: "Synthetic QB", pos: "QB" as const, team: "TEST", opp: "OTHER", report: null,
+    raw: 10, calibration: 1, depthMove: "unchanged" as const, depthMultiplier: 1, model: 10,
+    contrib: { base: 5, history: 1, usage: 1, lines: 1, qb: 1, other: 1 } };
+  data["forecast.json"] = { version: 1, season: 2026, week: 14, runUTC: time, lightgbm: "4.7.0", trainingRows: 66278,
+    calibration: { QB: [0.709, 1.134, 1.001] }, depthMultipliers: { unchanged: 1 }, credit: "Synthetic forecast",
+    teams: [{ team: "TEST", expectedQB: "g1", previousQB: "g1", qbStatus: "expected" }],
+    rows: [{ ...row, qb: { expectedStarter: true, start: 12, bench: 2 } }, { ...row, gsis: "g2", espn: "2", name: "Synthetic WR", pos: "WR" }] };
+  return data;
+}
+
+it("accepts older manifests without a forecast and does not fetch it", async () => {
+  serve(files());
+  expect((await loadNflverseData())?.forecast).toBeNull();
+  expect(fetch).not.toHaveBeenCalledWith(`${import.meta.env.BASE_URL}nflverse/forecast.json`);
+});
+
+it("loads a valid two-row forecast with an optional QB block", async () => {
+  const data = withForecast(); serve(data);
+  expect((await loadNflverseData())?.forecast).toEqual(data["forecast.json"]);
+});
+
+it("isolates a forecast with a kicker position as null", async () => {
+  const data = withForecast();
+  (data["forecast.json"] as { rows: { pos: string }[] }).rows[0].pos = "K";
+  serve(data);
+  const loaded = await loadNflverseData();
+  expect(loaded?.forecast).toBeNull();
+  expect(loaded?.players).toEqual(data["players.json"]);
+});
+
+it("does not fetch a missing forecast", async () => {
+  const data = withForecast();
+  (data["manifest.json"] as NflverseData["manifest"]).files["forecast.json"] = { status: "missing", rows: 0, sourceUTC: null };
+  serve(data);
+  expect((await loadNflverseData())?.forecast).toBeNull();
+  expect(fetch).not.toHaveBeenCalledWith(`${import.meta.env.BASE_URL}nflverse/forecast.json`);
+});

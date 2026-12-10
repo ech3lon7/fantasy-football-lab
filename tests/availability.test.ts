@@ -13,7 +13,7 @@ function data(): NflverseData {
     } },
     players: [{ espn: "1", gsis: "g1", pfr: null, name: "Synthetic 1", pos: "RB", team: "TEST" }],
     injuries: [{ gsis: "g1", week: 6, team: "TEST", report: "Questionable", practice: "Did Not Participate In Practice", injury: null }],
-    rosters: [{ gsis: "g1", week: 6, team: "TEST", status: "ACT" }], usage: null, depth: null,
+    rosters: [{ gsis: "g1", week: 6, team: "TEST", status: "ACT" }], usage: null, depth: null, forecast: null,
   };
 }
 it("returns empty for absent data, another season, absent players or neither weekly file", () => {

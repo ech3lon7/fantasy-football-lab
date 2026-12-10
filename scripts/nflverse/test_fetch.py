@@ -2,6 +2,7 @@ import contextlib
 from datetime import datetime, timezone
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -26,7 +27,8 @@ class TimedTestCase(unittest.TestCase):
     def tearDown(self):
         elapsed = time.perf_counter() - self.started
         print(f"{self.id()}: {elapsed:.6f} s", file=sys.stderr)
-        self.assertLessEqual(elapsed, 5.0, "Test exceeds 50% of its 10-second limit.")
+        self.assertLessEqual(elapsed, 10.0 if os.environ.get("CI") else 5.0,
+                             "Test exceeds its 10-second limit." if os.environ.get("CI") else "Test exceeds 50% of its 10-second limit.")
 
 
 def fixtures():

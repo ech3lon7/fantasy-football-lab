@@ -46,7 +46,26 @@ jobs:
           if [ "$(date -u +%-m)" -lt 3 ]; then
             SEASON=$((SEASON - 1))
           fi
+          echo "SEASON=$SEASON" >> "$GITHUB_ENV"
+          echo "LIVE_URL=$LIVE_URL" >> "$GITHUB_ENV"
           python scripts/nflverse/fetch.py --season "$SEASON" --out public/nflverse ${LIVE_URL:+--live-url "$LIVE_URL"}
+      # The Python tests block the run: a failing test means broken code.
+      - name: Test nflverse scripts
+        timeout-minutes: 5
+        run: python -m unittest scripts/nflverse/test_fetch.py scripts/nflverse/test_forecast.py
+      # In P1 the forecast is shadow only, so its failure must not stop the nightly data deploy.
+      - name: Build forecast
+        timeout-minutes: 10
+        continue-on-error: true
+        run: python -m scripts.nflverse.forecast --season "$SEASON" --out public/nflverse ${LIVE_URL:+--live-url "$LIVE_URL"}
+      # Keep each run's forecast for shadow scoring (public data only).
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: forecast-${{ github.run_id }}
+          path: public/nflverse/forecast.json
+          retention-days: 90
+          if-no-files-found: ignore
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
