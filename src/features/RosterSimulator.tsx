@@ -9,6 +9,7 @@ import {
   writeRosterScenarios,
   rosterScenariosKey,
   scenarioTeamImpact,
+  scenarioMoveBlocker,
   rosterSaveSlots,
   rosterScenarioDirty,
   loadRosterSnapshot,
@@ -186,9 +187,13 @@ export function RosterSimulator({
     }
   }
   function move(action: ScenarioMove) {
+    if (action.kind === "move") {
+      const reason = scenarioMoveBlocker(model, action);
+      if (reason) { setMessage(reason); return false; }
+    }
     if (current) {
       try {
-        return update(appendScenarioMove(current, action));
+        return update(appendScenarioMove(current, action)) && saveSlot(selectedSlot);
       } catch (e) {
         setMessage(e instanceof Error ? e.message : "Could not apply move.");
       }
@@ -206,13 +211,17 @@ export function RosterSimulator({
       const p = model.byId.get(id);
       if (!p) throw Error("Player is no longer available in this snapshot.");
       let next = current;
-      if (p.owner !== team)
-        next = appendScenarioMove(next, {
+      if (p.owner !== team) {
+        const action: ScenarioMove = {
           kind: "move",
           player: id,
           from: p.owner,
           to: team,
-        });
+        };
+        const reason = scenarioMoveBlocker(model, action);
+        if (reason) { setMessage(reason); return false; }
+        next = appendScenarioMove(next, action);
+      }
       if (target !== undefined) {
         // Pin the chosen player to the clicked slot; clear only its previous slot and bench the displaced occupant.
         const placed = assignments.map((value, i) =>
@@ -225,7 +234,7 @@ export function RosterSimulator({
           assignments: placed,
         });
       }
-      return update(next);
+      return update(next) && saveSlot(selectedSlot);
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Could not assign player.",
@@ -749,14 +758,14 @@ export function RosterSimulator({
             <button
               className="button"
               disabled={!current.cursor}
-              onClick={() => update({ ...current, cursor: current.cursor - 1 })}
+              onClick={() => { if (update({ ...current, cursor: current.cursor - 1 })) saveSlot(selectedSlot); }}
             >
               Undo move
             </button>
             <button
               className="button"
               disabled={current.cursor === current.moves.length}
-              onClick={() => update({ ...current, cursor: current.cursor + 1 })}
+              onClick={() => { if (update({ ...current, cursor: current.cursor + 1 })) saveSlot(selectedSlot); }}
             >
               Redo move
             </button>
@@ -813,6 +822,7 @@ export function RosterSimulator({
             </div>
           )}
           <ScenarioLineupBoards
+            status={message}
             key={`${current.id}/${team}`}
             real={real}
             model={model}
@@ -933,7 +943,7 @@ export function RosterSimulator({
                       key={i}
                       className={`gd-move-item ${isApplied ? "applied" : "undone"}`}
                     >
-                      <span className="gd-move-status">
+                      <span className="gd-move-history-status">
                         {isApplied ? "Applied" : "Undone"}:
                       </span>{" "}
                       <span className="gd-move-desc">
@@ -947,9 +957,7 @@ export function RosterSimulator({
                         <button
                           type="button"
                           className="subtle gd-move-undo"
-                          onClick={() =>
-                            update({ ...current, cursor: current.cursor - 1 })
-                          }
+                          onClick={() => { if (update({ ...current, cursor: current.cursor - 1 })) saveSlot(selectedSlot); }}
                           aria-label={`Undo move ${i + 1}`}
                         >
                           Undo

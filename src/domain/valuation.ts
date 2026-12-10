@@ -120,6 +120,7 @@ export interface Model {
     scenario: RosterScenario;
     sourceDataset: Dataset;
     issues: string[];
+    blocking?: string[];
     structuredIssues?: RosterSimulationIssue[];
     lineupsRaw: string;
     rebased: boolean;

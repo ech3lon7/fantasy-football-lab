@@ -239,6 +239,31 @@ export function saveStarterLineup(
   return result;
 }
 
+// Remove players who are no longer on `team` from its saved starters and slot assignments.
+// Returns `raw` unchanged when the team has no saved entry or nothing departed.
+export function dropDepartedStarters(m: Model, team: string, raw?: string): string | undefined {
+  if (!raw) return raw;
+  const saved = parseSaved(raw);
+  const entry = saved.teams[team];
+  if (!entry) return raw;
+  const starters = entry.starters.filter((id) => m.byId.get(id)?.owner === team);
+  const assignments = entry.assignments?.map((id) =>
+    id !== null && m.byId.get(id)?.owner === team ? id : null,
+  );
+  if (starters.length === entry.starters.length &&
+      (!assignments || assignments.every((id, i) => id === entry.assignments![i]))) return raw;
+  saved.teams[team] = {
+    ...entry,
+    starters,
+    ...(assignments ? { assignments } : {}),
+    roster: roster(m, team).sort(cmpId),
+  };
+  const result = JSON.stringify(saved);
+  if (result.length > 32000)
+    throw Error("Saved starter selections exceed sync space.");
+  return result;
+}
+
 // Reset only this team; an entirely malformed store can only be recovered by discarding that invalid setting.
 export function resetStarterLineup(team: string, raw?: string) {
   let saved: Saved;

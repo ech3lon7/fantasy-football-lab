@@ -69,6 +69,7 @@ import {
   applyRosterScenario,
   appendScenarioTrade,
   appendScenarioMove,
+  scenarioMoveBlocker,
   readRosterScenarios,
   writeRosterScenarios,
   rosterScenariosKey,
@@ -819,10 +820,14 @@ export default function App() {
     }
   }
   // Apply a cut and an add as one pair of undoable moves in the active hypothetical roster, creating one if needed.
-  function trySimulationMoves(team: string, moves: ScenarioMove[]) {
+  function trySimulationMoves(team: string, moves: ScenarioMove[]): { ok: boolean; message: string } {
     const current = wRef.current;
-    if (!current?.dataset || !realModel) return false;
+    if (!current?.dataset || !realModel)
+      return { ok: false, message: "Import a workbook before changing a simulation." };
     try {
+      if (!moves.length) throw Error("No move to apply.");
+      if (moves.some((move) => move.kind === "trade"))
+        throw Error("Trades are applied in the Trade Room, not here.");
       if (realModel.dataset.hash !== current.dataset.hash)
         throw Error(
           "Wait for the current import to finish before applying a hypothetical move.",
@@ -851,18 +856,21 @@ export default function App() {
           "",
         baseRoster: scenario.baseRoster ?? scenarioRosterBase(realModel),
       };
-      const next = moves.reduce<RosterScenario>(
-        (s, move) => appendScenarioMove(s, move),
-        base,
-      );
+      let next = base;
+      for (const move of moves) {
+        const reason = scenarioMoveBlocker(applyRosterScenario(realModel, next, current.state.filters[starterLineupsKey]), move);
+        if (reason) throw Error(reason);
+        next = appendScenarioMove(next, move);
+      }
       // The simulator reports any ownership problem; refuse to save a pair it cannot apply.
       const check = applyRosterScenario(
         realModel,
         next,
         current.state.filters[starterLineupsKey],
       );
-      if (check.simulation?.issues.length)
-        throw Error(check.simulation.issues.join(" "));
+      const before = applyRosterScenario(realModel, base, current.state.filters[starterLineupsKey]).simulation?.blocking ?? [];
+      const added = (check.simulation?.blocking ?? []).filter((x) => !before.includes(x));
+      if (added.length) throw Error(added.join(" "));
       const targetSlot = (read.collection.activeSlot ?? 1) as RosterSaveSlot;
       const collection = {
         ...read.collection,
@@ -890,15 +898,21 @@ export default function App() {
       setRosterDraft(saved.working);
       setError("");
       feedback(actionCue(true), feel);
-      return true;
+      const last = moves[moves.length - 1];
+      const name = last.kind === "move" ? realModel.byId.get(last.player)!.name : "";
+      const message = last.kind === "move"
+        ? last.to === "0" ? `Cut ${name} in simulation.`
+          : last.from === "0" ? `Added ${name} in simulation.`
+            : `Moved ${name} in simulation.`
+        : "Lineup saved in the simulation. ESPN is unchanged.";
+      return { ok: true, message };
     } catch (error) {
       feedback(actionCue(false), feel);
-      setError(
-        error instanceof Error
+      const message = error instanceof Error
           ? error.message
-          : "Could not apply the hypothetical move.",
-      );
-      return false;
+          : "Could not apply the hypothetical move.";
+      setError(message);
+      return { ok: false, message };
     }
   }
   // Apply a suggested drop directly to the active simulation

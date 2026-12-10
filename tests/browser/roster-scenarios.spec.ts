@@ -22,6 +22,7 @@ async function seed(page: Page, flexBye = false, temporary = false) {
         `import {starterFixture} from './tests/fixtures.ts';
          import {fromTables} from './src/import/workbook.ts';
          const d=await starterFixture();
+         d.tables.ModelPlayers.find(p=>p.PlayerID===100).Droppable=false;
          if(${flexBye}) {
            d.tables.ModelContext[0].BenchSlots=8;
            for(const [id,name,score,pro] of [[400,'Reserve RB',10,1],[401,'Bye RB',35,2]]) {
@@ -180,6 +181,58 @@ async function stored(page: Page) {
     }
   });
 }
+
+test("cut clears a saved formation starter, lowers the total and undo restores his slot", async ({ page }) => {
+  await seed(page);
+  await page.getByRole("button", { name: "New simulation", exact: true }).click();
+  const depth = page.getByRole("region", { name: "Depth chart", exact: true });
+  const qb = depth.locator('.gd-fs[data-slot="QB"]');
+  await qb.getByRole("button", { name: "Start Bench QB in this slot", exact: true }).click();
+  await depth.getByRole("button", { name: "Save lineup", exact: true }).click();
+  await expect(qb.locator(".gd-fc-nm")).toContainText("Bench");
+  const total = depth.locator(".gd-fm-tot > b");
+  const before = Number(await total.innerText());
+  await qb.getByRole("button", { name: "Cut Bench QB from simulation", exact: true }).click();
+  await expect(qb.getByRole("button", { name: "Cut Bench QB from simulation", exact: true })).toHaveCount(0);
+  await expect(qb.locator(".gd-fc-nm")).not.toContainText("Bench");
+  await expect.poll(async () => Number(await total.innerText())).toBeLessThan(before);
+  const status = depth.locator(".gd-move-status");
+  await expect(status).toHaveText("Cut Bench QB in simulation.×");
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await openRosterTools(page);
+  await page.getByRole("button", { name: "Undo move", exact: true }).click();
+  await expect(qb.locator(".gd-fc-nm")).toContainText("Bench");
+  await expect(total).toHaveText(before.toFixed(1));
+});
+
+test("undroppable formation cut shows its reason beside the depth chart", async ({ page }) => {
+  await seed(page);
+  await page.getByRole("button", { name: "New simulation", exact: true }).click();
+  const depth = page.getByRole("region", { name: "Depth chart", exact: true });
+  const qb = depth.locator('.gd-fs[data-slot="QB"]');
+  const cut = qb.getByRole("button", { name: "Cut Main QB from simulation", exact: true });
+  await cut.click();
+  await expect(cut).toBeVisible();
+  const status = depth.locator(".gd-move-status");
+  await expect(status).toHaveText("Main QB is undroppable in ESPN, so he can't be cut.×");
+  await expect(status).toBeInViewport({ ratio: 1 });
+  expect(JSON.parse((await stored(page)).state.filters.rosterScenarios ?? '{"scenarios":[]}').scenarios.flatMap((s: { moves: unknown[] }) => s.moves)).toHaveLength(0);
+});
+
+test("bench-board cut saves immediately without a staged-save message", async ({ page }) => {
+  await seed(page);
+  await page.getByRole("button", { name: "New simulation", exact: true }).click();
+  await openRosterTools(page);
+  const after = page.getByRole("region", { name: "Hypothetical roster", exact: true });
+  await after.getByRole("button", { name: "Bench Bench QB", exact: true }).click();
+  await after.getByText(/^Bench & IR/).click();
+  await after.getByRole("button", { name: "Cut Bench QB", exact: true }).click();
+  await expect(after.getByRole("button", { name: "Cut Bench QB", exact: true })).toHaveCount(0);
+  const slots = page.getByRole("region", { name: "Roster save slots", exact: true });
+  await expect(slots.getByText("Current roster is saved.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Unsaved changes — click Save to slot")).toHaveCount(0);
+  await expect.poll(async () => JSON.parse((await stored(page)).state.filters.rosterScenarios).scenarios[0].cursor).toBe(2);
+});
 
 // Visual slot assignment moves a league player into the simulation, retains displaced depth, and supports bench/cut/undo without touching live data.
 test("before and after boards replace players, show changed roles and switch cleanly on mobile", async ({
@@ -768,7 +821,7 @@ test("forced trades update both simulated rosters and later searches and undo to
   expect(
     JSON.parse((await stored(page)).state.filters.rosterScenarios).scenarios[0]
       .cursor,
-  ).toBe(1);
+  ).toBe(0);
   await page.goto("./#/trade");
   await page.getByRole("tab", { name: "Manual analyzer", exact: true }).click();
   await openManualPlayers(page);
@@ -869,8 +922,8 @@ test("hypothetical cards, overview, analyzer and search share temporary-injury t
   await expect(before("Their")).toHaveText(other);
 });
 
-// Working changes survive in-app navigation but never replace stored recipes or any of the three slots without Save.
-test("roster save slots restore exact working points and require explicit saves", async ({
+// Roster moves save to the active slot immediately; switching and loading still restore each checkpoint.
+test("roster save slots restore exact working points and save moves immediately", async ({
   page,
 }) => {
   const dataset = await seed(page);
@@ -906,11 +959,11 @@ test("roster save slots restore exact working points and require explicit saves"
   await page
     .getByRole("button", { name: "Move player to selected team", exact: true })
     .click();
-  await expect(slots.getByText(/^Unsaved changes/)).toBeVisible();
+  await expect(slots.getByText("Current roster is saved.", { exact: true })).toBeVisible();
   expect(
     JSON.parse((await stored(page)).state.filters.rosterScenarios).scenarios[0]
       .cursor,
-  ).toBe(0);
+  ).toBe(1);
   await page.goto("./#/trade");
   await page.getByRole("tab", { name: "Manual analyzer", exact: true }).click();
   await openManualPlayers(page);
@@ -918,7 +971,7 @@ test("roster save slots restore exact working points and require explicit saves"
     .getByRole("tab", { name: "Manual analyzer", exact: true })
     .click();
   await expect(sendable(page, "Incoming QB")).toHaveCount(1);
-  // An unrelated persisted setting (the theme) cannot accidentally save the roster draft.
+  // An unrelated persisted setting keeps the already-saved roster move.
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect
     .poll(async () => (await stored(page)).state.filters.feelTheme)
@@ -926,7 +979,7 @@ test("roster save slots restore exact working points and require explicit saves"
   expect(
     JSON.parse((await stored(page)).state.filters.rosterScenarios).scenarios[0]
       .cursor,
-  ).toBe(0);
+  ).toBe(1);
   await page.goto("./#/roster");
   await openRosterTools(page);
   // Switch to slot 2 before saving checkpoint
@@ -959,7 +1012,7 @@ test("roster save slots restore exact working points and require explicit saves"
   await slots.getByRole("tab", { name: /^Slot 1\b/ }).click();
   await slots.getByRole("button", { name: "Load slot 1", exact: true }).click();
   await expect(
-    page.getByText("0 / 0 moves applied", { exact: true }),
+    page.getByText("1 / 1 moves applied", { exact: true }),
   ).toBeVisible();
   expect(
     JSON.parse((await stored(page)).state.filters.rosterScenarios).scenarios[0]
@@ -969,7 +1022,7 @@ test("roster save slots restore exact working points and require explicit saves"
   await slots.getByRole("tab", { name: /^Slot 2\b/ }).click();
   await slots.getByRole("button", { name: "Load slot 2", exact: true }).click();
   await expect(
-    page.getByText("1 / 1 moves applied", { exact: true }),
+    page.getByText("2 / 2 moves applied", { exact: true }),
   ).toBeVisible();
   // Switch to slot 3 and overwrite snapshot
   await slots.getByRole("tab", { name: /^Slot 3\b/ }).click();
@@ -991,8 +1044,8 @@ test("roster save slots restore exact working points and require explicit saves"
       ),
     )
     .toEqual([
-      [1, 0],
-      [2, 1],
+      [1, 1],
+      [2, 2],
       [3, 2],
     ]);
   // Capture visual verification screenshot of the compact desktop save slots interface
@@ -1014,8 +1067,8 @@ test("roster save slots restore exact working points and require explicit saves"
   await slots.screenshot({ path: "test-results/roster-save-slots-mobile.png" });
 });
 
-// Refresh requires an explicit discard of unsaved roster edits and returns to the most recently saved point.
-test("refresh warns about unsaved roster edits and preserves saved slots", async ({
+// Roster moves are already saved when the page refreshes.
+test("refresh preserves immediately saved roster moves and slots", async ({
   page,
 }) => {
   await seed(page);
@@ -1036,16 +1089,14 @@ test("refresh warns about unsaved roster edits and preserves saved slots", async
   await expect(
     page.getByText("1 / 1 moves applied", { exact: true }),
   ).toBeVisible();
-  const dialogPromise = page.waitForEvent("dialog");
-  const reload = page.reload();
-  const dialog = await dialogPromise;
-  expect(dialog.type()).toBe("beforeunload");
-  await dialog.accept();
-  await reload;
+  const dialogs: string[] = [];
+  page.on("dialog", async (dialog) => { dialogs.push(dialog.type()); await dialog.accept(); });
+  await page.reload();
+  expect(dialogs).toEqual([]);
   // Reopening a page restores the compact default, so inspect the advanced saved recipe explicitly.
   await openRosterTools(page);
   await expect(
-    page.getByText("0 / 0 moves applied", { exact: true }),
+    page.getByText("1 / 1 moves applied", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Load slot 1", exact: true }),
@@ -1055,8 +1106,8 @@ test("refresh warns about unsaved roster edits and preserves saved slots", async
   ).toHaveLength(1);
 });
 
-// Active slot selection, trade analyzer auto-saving to active slot, surplus deal grade pill, positional grade changes, and clear slot.
-test("active save slot auto-saves forced trades, displays deal grade and position impact, prompts on dirty switch, and clears to live", async ({
+// Active slot selection, immediate roster saving, surplus deal grade pill, positional grade changes, and clear slot.
+test("active save slot auto-saves forced trades and moves, displays deal grade and position impact, and clears to live", async ({
   page,
 }) => {
   await seed(page);
@@ -1116,15 +1167,13 @@ test("active save slot auto-saves forced trades, displays deal grade and positio
   await page.getByRole("button", { name: "Move player to selected team", exact: true }).click();
   await expect(page.getByText("2 / 2 moves applied", { exact: true })).toBeVisible();
 
-  // Click Slot 1 (which has a snapshot): verify dirty switch prompt dialog appears
+  // The roster move was saved at once, so switching to Slot 1 needs no dirty-switch prompt.
   await slots.getByRole("tab", { name: /^Slot 1\b/ }).click();
   const dialog = slots.locator(".roster-slot-switch-dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("You have unsaved changes in Slot 4. Save before switching to Slot 1?");
-
-  // Click Cancel: dialog closes and user remains on Slot 4 with edits intact
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(slots.getByRole("tab", { name: /^Slot 1\b/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("1 / 1 moves applied", { exact: true })).toBeVisible();
+  await slots.getByRole("tab", { name: /^Slot 4\b/ }).click();
   await expect(slots.getByRole("tab", { name: /^Slot 4\b/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("2 / 2 moves applied", { exact: true })).toBeVisible();
 

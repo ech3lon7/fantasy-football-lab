@@ -100,6 +100,7 @@ export function ScenarioLineupBoards({
   assign,
   starters,
   cut,
+  status,
 }: {
   real: Model;
   model: Model;
@@ -112,6 +113,7 @@ export function ScenarioLineupBoards({
   ) => boolean;
   starters: (assignments: StarterAssignments) => boolean;
   cut: (id: string) => void;
+  status?: string;
 }) {
   // Reopening a manual plan shows its exact saved slots; optimization remains an explicit separate view.
   const [mode, setMode] = useState<"optimized" | "marked">(() =>
@@ -247,6 +249,7 @@ export function ScenarioLineupBoards({
           Hypothetical roster
         </button>
       </div>
+      {status && <p role="status" className="sim-board-note">{status}</p>}
       <div className="sim-boards">
         {(
           [

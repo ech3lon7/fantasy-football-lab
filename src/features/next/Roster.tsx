@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
 import { depthChart, type DepthTile } from "../../domain/view/roster";
 import type { PositionGrade } from "../../domain/lineups";
@@ -139,7 +139,7 @@ export function Roster({
   onSwitchToLive,
 }: {
   // Applies a cut and an add to a hypothetical roster; returns whether it worked.
-  tryPair: (moves: ScenarioMove[]) => boolean;
+  tryPair: (moves: ScenarioMove[]) => { ok: boolean; message: string };
   m: Model;
   team: string;
   grades: PositionGrade[];
@@ -150,17 +150,19 @@ export function Roster({
   onSwitchToLive?: () => void;
 }) {
   const chart = depthChart(m, team, grades);
-  const [tried, setTried] = useState("");
+  const [notice, setNotice] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const handleCut = (id: string) => {
-    if (tryPair([{ kind: "move", player: id, from: team, to: "0" }])) {
-      const p = m.byId.get(id);
-      setTried(`Cut ${p?.name ?? id} in simulation.`);
-    }
+    const r = tryPair([{ kind: "move", player: id, from: team, to: "0" }]);
+    setNotice({ text: r.message, tone: r.ok ? "ok" : "error" });
   };
   return (
     <div className="gd-roster">
       {simulator}
-      {tried && <p role="status" className="gd-muted">{tried}</p>}
       <section aria-label="Depth chart" className="gd-depth">
         <h2>Depth chart</h2>
         <SimulationNote
@@ -176,6 +178,12 @@ export function Roster({
               Grades and lineups use it everywhere in the app.
             </p>
           )}
+        {notice && (
+          <div role="status" aria-live="polite" className="gd-move-status" data-tone={notice.tone}>
+            <span>{notice.text}</span>
+            <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}>×</button>
+          </div>
+        )}
         <Formation
           key={`${team}/${m.dataset.hash}/${m.simulation?.scenario.id ?? "live"}/${m.simulation?.scenario.cursor ?? ""}/${filters[starterLineupsKey] ?? ""}`}
           m={m}
@@ -184,7 +192,7 @@ export function Roster({
           filters={filters}
           onFilters={onFilters}
           onCut={m.simulation ? handleCut : undefined}
-          onSaveSimulation={(move) => tryPair([move])}
+          onSaveSimulation={(move) => tryPair([move]).ok}
         />
         {chart.every((group) => group.tiles.length === 0) && (
           <p>No players on this roster.</p>

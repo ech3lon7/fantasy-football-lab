@@ -20,6 +20,7 @@ import {
   available,
 } from "./lineups";
 import {
+  dropDepartedStarters,
   directStarterImpact,
   readStarterLineup,
   saveStarterLineup,
@@ -176,6 +177,23 @@ const collectionSchema = z
   );
 export type RosterScenario = z.infer<typeof rosterScenarioSchema>;
 export type ScenarioMove = z.infer<typeof scenarioMoveSchema>;
+
+// Why `move` cannot be applied to the current projected model, or null.
+export function scenarioMoveBlocker(m: Model, move: ScenarioMove): string | null {
+  if (move.kind !== "move") return null;
+  const p = m.byId.get(move.player);
+  if (!p) return "That player is no longer in the import.";
+  if (p.owner !== move.from) {
+    if (p.owner === move.to && move.to === "0")
+      return `${p.name} is already cut in this simulation.`;
+    if (p.owner === move.to)
+      return `${p.name} is already on that team in this simulation.`;
+    return `${p.name} is no longer on that team in this simulation.`;
+  }
+  if (move.to === "0" && !p.droppable)
+    return `${p.name} is undroppable in ESPN, so he can't be cut.`;
+  return null;
+}
 export type ScenarioCollection = z.infer<typeof collectionSchema>;
 
 // Invalid saved recipes remain recoverable rather than silently replacing existing private state.
@@ -641,7 +659,8 @@ export function applyRosterScenario(
 ): Model {
   if (!input) return real;
   const scenario = rosterScenarioSchema.parse(input),
-    issues: string[] = [];
+    issues: string[] = [],
+    blocking: string[] = [];
   const m: Model = {
     // Ordinary hypotheticals retain their existing policy; saved live-chain prerequisites keep their scheduled-week assumptions.
     ...(scenario.retainLiveAvailability
@@ -679,10 +698,12 @@ export function applyRosterScenario(
       .map((p) => ({ TeamID: p.owner, PlayerID: p.id, LineupSlotID: p.slot }));
   }
   let plans = scenario.baseLineups ?? lineupsRaw ?? "";
-  if (scenario.season !== num(real.dataset.tables.ModelContext[0].Season))
+  if (scenario.season !== num(real.dataset.tables.ModelContext[0].Season)) {
     issues.push(
       "This simulation belongs to a different season. Its moves were not applied.",
     );
+    blocking.push(issues[issues.length - 1]);
+  }
   else
     for (const [i, move] of scenario.moves
       .slice(0, scenario.cursor)
@@ -691,6 +712,7 @@ export function applyRosterScenario(
         const p = m.byId.get(move.player);
         if (!p || (move.to !== "0" && !teams.has(move.to))) {
           issues.push(`Move ${i + 1}: player or destination no longer exists.`);
+          blocking.push(issues[issues.length - 1]);
           continue;
         }
         if (p.owner === move.to) continue;
@@ -698,6 +720,7 @@ export function applyRosterScenario(
           issues.push(
             `Move ${i + 1}: ${p.name} changed ownership in the latest import. Move skipped; review it.`,
           );
+          blocking.push(issues[issues.length - 1]);
           continue;
         }
         // Intermediate plans can be illegal, but cutting a protected player must remain an explicit warning.
@@ -708,6 +731,14 @@ export function applyRosterScenario(
         p.owner = move.to;
         p.slot = 20;
         p.raw.OnTeamID = move.to;
+        if (move.from !== "0") {
+          try {
+            plans = dropDepartedStarters(m, move.from, plans) ?? plans;
+          } catch (error) {
+            issues.push(`Move ${i + 1}: ${error instanceof Error ? error.message : "Review starter assignments."}`);
+            blocking.push(issues[issues.length - 1]);
+          }
+        }
       } else if (move.kind === "trade") {
         // A fully reflected refreshed trade is idempotent; conflicting/partial ownership skips the whole exchange.
         const completed = !scenarioTradeErrors(m, {
@@ -718,16 +749,9 @@ export function applyRosterScenario(
         const invalid = scenarioTradeErrors(m, move);
         if (!completed && invalid.length) {
           issues.push(`Trade ${i + 1}: ${invalid.join(" ")}`);
+          blocking.push(issues[issues.length - 1]);
           continue;
         }
-        // Capture existing roles before exchanging ownership; only departures are cleared, preserving every unrelated manual slot.
-        const previous = [move.teamA, move.teamB].map((team) => {
-          const saved = readStarterLineup(m, team, plans);
-          return {
-            team,
-            template: starterTemplate(m, saved.ids, saved.assignments),
-          };
-        });
         if (!completed) {
           for (const [ids, destination] of [
             [move.give, move.teamB],
@@ -741,18 +765,9 @@ export function applyRosterScenario(
             }
         }
         // New arrivals stay on the bench. Illegal intermediate roster sizes are reported below, never silently repaired.
-        for (const { team, template } of previous) {
-          const assignments = template.ids.map((id) =>
-            id && m.byId.get(id)?.owner === team ? id : null,
-          );
+        for (const team of [move.teamA, move.teamB]) {
           try {
-            plans = saveStarterLineup(
-              m,
-              team,
-              assignments.filter((id): id is string => id !== null),
-              plans,
-              assignments,
-            );
+            plans = dropDepartedStarters(m, team, plans) ?? plans;
           } catch (error) {
             issues.push(
               `Trade ${i + 1}: ${error instanceof Error ? error.message : "Review starter assignments."}`,
@@ -772,6 +787,7 @@ export function applyRosterScenario(
           issues.push(
             `Lineup ${i + 1}: ${error instanceof Error ? error.message : "Invalid starters"}`,
           );
+          blocking.push(issues[issues.length - 1]);
         }
       }
     }
@@ -930,6 +946,7 @@ export function applyRosterScenario(
     stamp(real.dataset.hash + signature);
   m.analysisVersion += ":hypothetical-potential-2:simulation:" + signature;
   m.simulation = {
+    blocking,
     scenario,
     // Nested chain previews must keep the true imported source, rather than treating projected ownership as a new import.
     sourceDataset: real.simulation?.sourceDataset ?? real.dataset,
