@@ -184,6 +184,7 @@ export default function App() {
     [nflverseData, setNflverseData] = useState<NflverseData | null>(null),
     nflverseLoad = useRef<Promise<NflverseData | null> | null>(null),
     [realModel, setModel] = useState<Model | null>(null),
+    lastComputedModel = useRef<{ owner: string; hash: string } | null>(null),
     [grades, setGrades] = useState<Map<string, PositionGrade[]>>(new Map()),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -394,11 +395,13 @@ export default function App() {
       ),
       id = crypto.randomUUID();
     setCalculating(true);
-    setModel(null);
+    if (lastComputedModel.current?.owner !== w.owner || lastComputedModel.current?.hash !== w.dataset.hash)
+      setModel(null);
     worker.onmessage = (e) => {
       if (e.data.id !== id) return;
       if (e.data.error) setError(errorMessage(e.data.error));
       else {
+        lastComputedModel.current = { owner: w.owner, hash: e.data.result.model.dataset.hash };
         setModel(e.data.result.model);
         setGrades(new Map(e.data.result.grades));
         // Serialize tracking behind workspace saves and discard obsolete/account-switched results without blocking calculations.

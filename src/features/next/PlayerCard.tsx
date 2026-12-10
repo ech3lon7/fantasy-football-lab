@@ -628,11 +628,17 @@ export function PlayerRouteOpener({
   ready: boolean;
 }) {
   const [head, id] = route.split("/"),
-    openPlayer = useOpenPlayer();
+    openPlayer = useOpenPlayer(),
+    lastOpenedRoute = useRef<string | null>(null);
   useEffect(() => {
-    if (head !== "player" || !id || !ready) return;
+    if (head !== "player") {
+      lastOpenedRoute.current = null;
+      return;
+    }
+    if (!id || !ready || lastOpenedRoute.current === route) return;
+    lastOpenedRoute.current = route;
     openPlayer(id);
     // Open once per route change, not when the opener function is recreated.
-  }, [head, id, ready]);
+  }, [head, id, ready, route]);
   return null;
 }
