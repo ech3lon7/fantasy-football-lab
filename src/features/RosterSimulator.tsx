@@ -41,6 +41,8 @@ export function RosterSimulator({
   savedRaw,
   change,
   saveSlot,
+  undoScenario,
+  redoScenario,
   clearSlot,
   deleteScenario,
 }: {
@@ -52,6 +54,8 @@ export function RosterSimulator({
   savedRaw?: string;
   change: (raw: string) => boolean;
   saveSlot: (slot: RosterSaveSlot) => boolean;
+  undoScenario: () => boolean;
+  redoScenario: () => boolean;
   clearSlot?: (slot: RosterSaveSlot) => boolean;
   deleteScenario: (id: string) => boolean;
 }) {
@@ -246,29 +250,6 @@ export function RosterSimulator({
   // Show the consequence of cuts/pickups themselves, independently of a subsequent trade draft.
   const impact = current ? scenarioTeamImpact(real, model, team) : null;
 
-  const simAdds: string[] = [];
-  const simDrops: string[] = [];
-  if (current) {
-    for (let i = 0; i < current.cursor; i++) {
-      const action = current.moves[i];
-      if (action.kind === "move") {
-        const pName = model.byId.get(action.player)?.name ?? action.player;
-        if (action.to === team || action.to === state.preferredTeam) simAdds.push(pName);
-        else if (action.from === team || action.from === state.preferredTeam) simDrops.push(pName);
-      } else if (action.kind === "trade") {
-        const isTeamA = action.teamA === team || action.teamA === state.preferredTeam;
-        const isTeamB = action.teamB === team || action.teamB === state.preferredTeam;
-        if (isTeamA) {
-          action.get.forEach((id) => simAdds.push(model.byId.get(id)?.name ?? id));
-          action.give.forEach((id) => simDrops.push(model.byId.get(id)?.name ?? id));
-        } else if (isTeamB) {
-          action.give.forEach((id) => simAdds.push(model.byId.get(id)?.name ?? id));
-          action.get.forEach((id) => simDrops.push(model.byId.get(id)?.name ?? id));
-        }
-      }
-    }
-  }
-
   return (
     <section className="gd-sim" aria-label="Hypothetical roster simulator">
       <h2>Hypothetical roster simulator</h2>
@@ -428,99 +409,6 @@ export function RosterSimulator({
           )}
         </div>
 
-        {current && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "13.5px", flexWrap: "wrap" }}>
-              <span className="quiet" style={{ color: "var(--gd-muted)", minWidth: "48px" }}>
-                Added
-              </span>
-              {simAdds.length === 0 ? (
-                <span className="quiet" style={{ color: "var(--gd-muted)" }}>None</span>
-              ) : (
-                simAdds.map((pName, i) => (
-                  <span
-                    key={i}
-                    className="lab-pos"
-                    style={{
-                      background: "rgba(17,128,91,0.2)",
-                      color: "var(--gd-positive-ink)",
-                      padding: "2px 8px",
-                      borderRadius: "6px",
-                      fontWeight: 700,
-                      fontSize: "12px",
-                    }}
-                  >
-                    <b>+</b> {pName}
-                  </span>
-                ))
-              )}
-            </div>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", fontSize: "13.5px", flexWrap: "wrap" }}>
-              <span className="quiet" style={{ color: "var(--gd-muted)", minWidth: "48px" }}>
-                Cut or sent away
-              </span>
-              {simDrops.length === 0 ? (
-                <span className="quiet" style={{ color: "var(--gd-muted)" }}>None</span>
-              ) : (
-                simDrops.map((pName, i) => (
-                  <span
-                    key={i}
-                    className="lab-warn"
-                    style={{
-                      background: "rgba(217,83,79,0.2)",
-                      color: "var(--gd-negative-ink)",
-                      padding: "2px 8px",
-                      borderRadius: "6px",
-                      fontWeight: 700,
-                      fontSize: "12px",
-                    }}
-                  >
-                    <b>✕</b> {pName}
-                  </span>
-                ))
-              )}
-            </div>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginTop: "4px" }}>
-              <span className="quiet" style={{ color: "var(--gd-muted)" }}>
-                Add a league player
-              </span>
-              <input
-                className="inp"
-                style={{
-                  padding: "6px 12px",
-                  borderRadius: "8px",
-                  border: "1px solid var(--gd-line)",
-                  background: "var(--gd-surface-2)",
-                  color: "var(--gd-ink)",
-                }}
-                placeholder="Type a name to add…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search.trim().length > 1 && (
-                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                  {real.players
-                    .filter((p) => p.name.toLowerCase().includes(search.toLowerCase()) && p.owner !== team)
-                    .slice(0, 5)
-                    .map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        className="pill gd-pill"
-                        style={{ fontSize: "12px" }}
-                        onClick={() => {
-                          move({ kind: "move", player: p.id, from: p.owner ?? "0", to: team });
-                          setSearch("");
-                        }}
-                      >
-                        + {p.name} ({p.pos})
-                      </button>
-                    ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {current && (
@@ -758,14 +646,14 @@ export function RosterSimulator({
             <button
               className="button"
               disabled={!current.cursor}
-              onClick={() => { if (update({ ...current, cursor: current.cursor - 1 })) saveSlot(selectedSlot); }}
+              onClick={undoScenario}
             >
               Undo move
             </button>
             <button
               className="button"
               disabled={current.cursor === current.moves.length}
-              onClick={() => { if (update({ ...current, cursor: current.cursor + 1 })) saveSlot(selectedSlot); }}
+              onClick={redoScenario}
             >
               Redo move
             </button>
@@ -957,7 +845,7 @@ export function RosterSimulator({
                         <button
                           type="button"
                           className="subtle gd-move-undo"
-                          onClick={() => { if (update({ ...current, cursor: current.cursor - 1 })) saveSlot(selectedSlot); }}
+                          onClick={undoScenario}
                           aria-label={`Undo move ${i + 1}`}
                         >
                           Undo

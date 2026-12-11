@@ -71,6 +71,7 @@ export const scenarioMoveSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("trade"),
+      group: z.string().optional(),
       teamA: z.string(),
       teamB: z.string(),
       give: z.array(z.string()).min(1).max(5),
@@ -80,6 +81,7 @@ export const scenarioMoveSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("move"),
+      group: z.string().optional(),
       player: z.string(),
       from: z.string(),
       to: z.string(),
@@ -88,6 +90,7 @@ export const scenarioMoveSchema = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("lineup"),
+      group: z.string().optional(),
       team: z.string(),
       ids: z.array(z.string()).max(100),
       // Optional exact slot IDs keep existing saved recipes compatible without reranking new card edits.
@@ -493,6 +496,23 @@ export function appendScenarioMove(
     moves: [...s.moves.slice(0, s.cursor), move],
     cursor: s.cursor + 1,
   });
+}
+
+// Legacy moves remain individual steps; only equal non-empty group ids move together.
+export function scenarioUndoCursor(s: RosterScenario): number {
+  if (!s.cursor) return 0;
+  let cursor = s.cursor - 1;
+  const group = s.moves[cursor].group;
+  while (group && cursor > 0 && s.moves[cursor - 1].group === group) cursor--;
+  return cursor;
+}
+
+export function scenarioRedoCursor(s: RosterScenario): number {
+  if (s.cursor === s.moves.length) return s.cursor;
+  let cursor = s.cursor + 1;
+  const group = s.moves[s.cursor].group;
+  while (group && cursor < s.moves.length && s.moves[cursor].group === group) cursor++;
+  return cursor;
 }
 
 // Force bypasses price and lineup verdicts, but still requires two real fantasy teams and distinct currently owned players.

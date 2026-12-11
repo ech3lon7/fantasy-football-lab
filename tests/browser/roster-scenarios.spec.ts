@@ -182,43 +182,6 @@ async function stored(page: Page) {
   });
 }
 
-test("cut clears a saved formation starter, lowers the total and undo restores his slot", async ({ page }) => {
-  await seed(page);
-  await page.getByRole("button", { name: "New simulation", exact: true }).click();
-  const depth = page.getByRole("region", { name: "Depth chart", exact: true });
-  const qb = depth.locator('.gd-fs[data-slot="QB"]');
-  await qb.getByRole("button", { name: "Start Bench QB in this slot", exact: true }).click();
-  await depth.getByRole("button", { name: "Save lineup", exact: true }).click();
-  await expect(qb.locator(".gd-fc-nm")).toContainText("Bench");
-  const total = depth.locator(".gd-fm-tot > b");
-  const before = Number(await total.innerText());
-  await qb.getByRole("button", { name: "Cut Bench QB from simulation", exact: true }).click();
-  await expect(qb.getByRole("button", { name: "Cut Bench QB from simulation", exact: true })).toHaveCount(0);
-  await expect(qb.locator(".gd-fc-nm")).not.toContainText("Bench");
-  await expect.poll(async () => Number(await total.innerText())).toBeLessThan(before);
-  const status = depth.locator(".gd-move-status");
-  await expect(status).toHaveText("Cut Bench QB in simulation.×");
-  await expect(status).toBeInViewport({ ratio: 1 });
-  await openRosterTools(page);
-  await page.getByRole("button", { name: "Undo move", exact: true }).click();
-  await expect(qb.locator(".gd-fc-nm")).toContainText("Bench");
-  await expect(total).toHaveText(before.toFixed(1));
-});
-
-test("undroppable formation cut shows its reason beside the depth chart", async ({ page }) => {
-  await seed(page);
-  await page.getByRole("button", { name: "New simulation", exact: true }).click();
-  const depth = page.getByRole("region", { name: "Depth chart", exact: true });
-  const qb = depth.locator('.gd-fs[data-slot="QB"]');
-  const cut = qb.getByRole("button", { name: "Cut Main QB from simulation", exact: true });
-  await cut.click();
-  await expect(cut).toBeVisible();
-  const status = depth.locator(".gd-move-status");
-  await expect(status).toHaveText("Main QB is undroppable in ESPN, so he can't be cut.×");
-  await expect(status).toBeInViewport({ ratio: 1 });
-  expect(JSON.parse((await stored(page)).state.filters.rosterScenarios ?? '{"scenarios":[]}').scenarios.flatMap((s: { moves: unknown[] }) => s.moves)).toHaveLength(0);
-});
-
 test("bench-board cut saves immediately without a staged-save message", async ({ page }) => {
   await seed(page);
   await page.getByRole("button", { name: "New simulation", exact: true }).click();

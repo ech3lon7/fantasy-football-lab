@@ -386,6 +386,36 @@ export async function formationFixture(
   return fromTables(tables, { ...defaults });
 }
 
+// Swap-finder budget fixture: exactly 16 roster players and 300 synthetic free agents.
+export async function swapFinderFixture(freeAgents: 20 | 300 = 300) {
+  const d = await formationFixture();
+  const removed = new Set(d.tables.ModelPlayers.filter((p) => Number(p.OnTeamID) === 1 && Number(p.PlayerID) > 16).map((p) => Number(p.PlayerID)));
+  d.tables.ModelPlayers = d.tables.ModelPlayers.filter((p) => !removed.has(Number(p.PlayerID)));
+  d.tables.ModelRosters = d.tables.ModelRosters.filter((p) => !removed.has(Number(p.PlayerID)));
+  d.tables.ModelHistory = d.tables.ModelHistory.filter((p) => !removed.has(Number(p.PlayerID)));
+  const positions = ["QB", "RB", "WR", "TE", "K", "D/ST"];
+  for (let i = 0; i < 300; i++) {
+    const pos = positions[i % positions.length];
+    const source = d.tables.ModelPlayers.find((p) => p.OnTeamID === 1 && p.Position === pos)!;
+    const id = 1000 + i;
+    const points = i === 0 ? 100 : 1 + i % 50;
+    d.tables.ModelPlayers.push({ ...source, PlayerID: id, Player: `Free ${pos} ${i}`, OnTeamID: 0, InjuryStatus: "ACTIVE", Droppable: true, GamesPlayed: 9, ActualPoints: points * 9, Actual_PPG: points, Last3_PPG: points, ScoreSD: 0, ESPN_Projected_PPG: points, ESPN_Projected_Total: points * 17, Current_Week_Projection: i === 0 ? 0 : points });
+    d.tables.ModelHistory.push(...d.tables.ModelHistory.filter((h) => h.PlayerID === source.PlayerID).map((h) => ({ ...h, PlayerID: id, Points: points })));
+  }
+  if (freeAgents === 20) {
+    const available = d.tables.ModelPlayers.filter((p) => p.OnTeamID === 0);
+    // Retain seven QB candidates for the unchanged top-seven starter assertion.
+    const keep = new Set([
+      ...available.filter((p) => p.Position === "QB").slice(0, 7),
+      ...available.filter((p) => p.Position !== "QB").slice(0, 13),
+    ].map((p) => p.PlayerID));
+    d.tables.ModelPlayers = d.tables.ModelPlayers.filter((p) => p.OnTeamID !== 0 || keep.has(p.PlayerID));
+    const ids = new Set(d.tables.ModelPlayers.map((p) => p.PlayerID));
+    d.tables.ModelHistory = d.tables.ModelHistory.filter((h) => ids.has(h.PlayerID));
+  }
+  return fromTables(d.tables, d.settings);
+}
+
 // Supply enough synthetic, same-owner packages to exercise search pagination and all five receive counts.
 export async function tradeSearchFixture() {
   const d = await starterFixture();

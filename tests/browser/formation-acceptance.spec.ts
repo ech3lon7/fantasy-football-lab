@@ -122,14 +122,13 @@ test("save a simulated lineup and select another team", async ({ page }) => {
   await seedFormation(page);
   await openRosterTools(page);
   await page.getByRole("button", { name: "New simulation", exact: true }).click();
-  await page.getByRole("button", { name: /Optimize lineup/ }).click();
-  await page.getByRole("button", { name: "Save lineup", exact: true }).first().click();
-  await expect(page.locator('.gd-fs[data-label="FLEX"] .gd-fc-nm')).toContainText("Dunn");
+  await page.locator(".gd-sf-strip").getByRole("button", { name: "Use best lineup", exact: true }).click();
+  await expect(page.locator('.gd-sf-mini[data-label="FLEX"] .gd-sf-mini-nm')).toContainText("Dunn");
   await page.reload();
-  await expect(page.locator('.gd-fs[data-label="FLEX"] .gd-fc-nm')).toContainText("Dunn");
+  await expect(page.locator('.gd-sf-mini[data-label="FLEX"] .gd-sf-mini-nm')).toContainText("Dunn");
   await openRosterTools(page);
   await page.getByLabel("Simulated team to edit").selectOption("2");
-  await expect(page.locator('.gd-fs[data-slot="QB"] .gd-fc-nm')).not.toContainText("Mercer");
+  await expect(page.locator('.gd-sf-mini[data-slot="QB"] .gd-sf-mini-nm')).not.toContainText("Mercer");
 });
 
 // The initial ESPN lineup and a subsequently saved app lineup must both drive the formation.

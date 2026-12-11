@@ -70,6 +70,8 @@ import {
   appendScenarioTrade,
   appendScenarioMove,
   scenarioMoveBlocker,
+  scenarioUndoCursor,
+  scenarioRedoCursor,
   readRosterScenarios,
   writeRosterScenarios,
   rosterScenariosKey,
@@ -820,7 +822,7 @@ export default function App() {
     }
   }
   // Apply a cut and an add as one pair of undoable moves in the active hypothetical roster, creating one if needed.
-  function trySimulationMoves(team: string, moves: ScenarioMove[]): { ok: boolean; message: string } {
+  function trySimulationMoves(team: string, moves: ScenarioMove[], message?: string): { ok: boolean; message: string } {
     const current = wRef.current;
     if (!current?.dataset || !realModel)
       return { ok: false, message: "Import a workbook before changing a simulation." };
@@ -857,10 +859,11 @@ export default function App() {
         baseRoster: scenario.baseRoster ?? scenarioRosterBase(realModel),
       };
       let next = base;
+      const group = crypto.randomUUID();
       for (const move of moves) {
         const reason = scenarioMoveBlocker(applyRosterScenario(realModel, next, current.state.filters[starterLineupsKey]), move);
         if (reason) throw Error(reason);
-        next = appendScenarioMove(next, move);
+        next = appendScenarioMove(next, { ...move, group });
       }
       // The simulator reports any ownership problem; refuse to save a pair it cannot apply.
       const check = applyRosterScenario(
@@ -900,12 +903,12 @@ export default function App() {
       feedback(actionCue(true), feel);
       const last = moves[moves.length - 1];
       const name = last.kind === "move" ? realModel.byId.get(last.player)!.name : "";
-      const message = last.kind === "move"
+      const defaultMessage = last.kind === "move"
         ? last.to === "0" ? `Cut ${name} in simulation.`
           : last.from === "0" ? `Added ${name} in simulation.`
             : `Moved ${name} in simulation.`
         : "Lineup saved in the simulation. ESPN is unchanged.";
-      return { ok: true, message };
+      return { ok: true, message: message ?? defaultMessage };
     } catch (error) {
       feedback(actionCue(false), feel);
       const message = error instanceof Error
@@ -915,6 +918,24 @@ export default function App() {
       return { ok: false, message };
     }
   }
+  function stepScenario(redo: boolean): boolean {
+    const current = wRef.current;
+    if (!current || !realModel) return false;
+    const read = readRosterScenarios(rosterDraftRef.current ?? current.state.filters[rosterScenariosKey]);
+    const selected = read.collection.scenarios.find((s) => s.id === read.collection.active);
+    if (read.issue || !selected) return false;
+    const next = {
+      ...selected,
+      cursor: redo ? scenarioRedoCursor(selected) : scenarioUndoCursor(selected),
+      baseLineups: selected.baseLineups ?? current.state.filters[starterLineupsKey] ?? "",
+      baseRoster: selected.baseRoster ?? scenarioRosterBase(realModel),
+    };
+    const activeSlot = (read.collection.activeSlot ?? 1) as RosterSaveSlot;
+    const raw = writeRosterScenarios(current.state, { ...read.collection, activeSlot, scenarios: read.collection.scenarios.map((s) => s.id === next.id ? next : s) });
+    return stageRosterScenarios(raw) && saveScenarioSlot(activeSlot);
+  }
+  function undoScenario(): boolean { return stepScenario(false); }
+  function redoScenario(): boolean { return stepScenario(true); }
   // Apply a suggested drop directly to the active simulation
   function applySimulationDrop(team: string, playerId: string) {
     const current = wRef.current;
@@ -1289,6 +1310,8 @@ export default function App() {
         savedRaw={w.state.filters[rosterScenariosKey]}
         change={stageRosterScenarios}
         saveSlot={saveScenarioSlot}
+        undoScenario={undoScenario}
+        redoScenario={redoScenario}
         clearSlot={clearScenarioSlot}
         deleteScenario={deleteScenario}
       />
@@ -1499,7 +1522,10 @@ export default function App() {
             <>
               {(section === "roster" || visited.has("roster")) && <Activity mode={section === "roster" ? "visible" : "hidden"}>
                 <Roster
+                  real={realModel!}
                   m={model}
+                  undoScenario={undoScenario}
+                  redoScenario={redoScenario}
                   team={model.simulation && model.dataset.tables.ModelTeams.some((t) => String(t.TeamID) === simulationTeam) ? simulationTeam : w.state.preferredTeam}
                   grades={analysisGrades.get(model.simulation && model.dataset.tables.ModelTeams.some((t) => String(t.TeamID) === simulationTeam) ? simulationTeam : w.state.preferredTeam) ?? []}
                   filters={w.state.filters}
@@ -1509,8 +1535,8 @@ export default function App() {
                     })
                   }
                   simulator={simulator}
-                  tryPair={(moves) =>
-                    trySimulationMoves(model.simulation && simulationTeam ? simulationTeam : w.state.preferredTeam, moves)
+                  tryPair={(moves, message) =>
+                    trySimulationMoves(model.simulation && simulationTeam ? simulationTeam : w.state.preferredTeam, moves, message)
                   }
                   onApplyDrop={applySimulationDrop}
                   onSwitchToLive={switchToLiveRoster}

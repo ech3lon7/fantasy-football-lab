@@ -102,7 +102,6 @@ function SlotCard({
   card,
   m,
   isNew,
-  onCut,
   pins,
   onPin,
   onMove,
@@ -112,7 +111,6 @@ function SlotCard({
   card: SlotCardView;
   m: Model;
   isNew: boolean;
-  onCut?: (id: string) => void;
   pins: string[];
   onPin: (id: string) => void;
   onMove: (id: string) => void;
@@ -158,17 +156,6 @@ function SlotCard({
           }
         />
       ))}
-      {onCut && player && (
-        <button
-          type="button"
-          className="gd-fc-cut"
-          aria-label={`Cut ${card.fullName} from simulation`}
-          title={`Cut ${card.fullName} from simulation`}
-          onClick={() => onCut(player.id)}
-        >
-          Cut
-        </button>
-      )}
     </article>
   );
 }
@@ -179,7 +166,6 @@ function Slot({
   m,
   index,
   isNew,
-  onCut,
   pins,
   onPin,
   onMove,
@@ -190,7 +176,6 @@ function Slot({
   m: Model;
   index: number;
   isNew: boolean;
-  onCut?: (id: string) => void;
   pins: string[];
   onPin: (id: string) => void;
   onMove: (id: string, index: number) => void;
@@ -209,7 +194,7 @@ function Slot({
         } as CSSProperties
       }
     >
-      <SlotCard card={card} m={m} isNew={isNew} onCut={onCut} pins={pins} onPin={onPin} onMove={(id) => onMove(id, card.index)} selected={selected} onSelect={onSelect} />
+      <SlotCard card={card} m={m} isNew={isNew} pins={pins} onPin={onPin} onMove={(id) => onMove(id, card.index)} selected={selected} onSelect={onSelect} />
       <div className="gd-fs-lab">
         <b>{card.label}</b>
         <GradeBadge grade={card.grade} tone={card.gradeTone} />
@@ -377,7 +362,6 @@ export function Formation({
   grades,
   filters,
   onFilters,
-  onCut,
   onSaveSimulation,
 }: {
   m: Model;
@@ -385,7 +369,6 @@ export function Formation({
   grades: PositionGrade[];
   filters: Record<string, string>;
   onFilters: (patch: Record<string, string>) => void;
-  onCut?: (id: string) => void;
   onSaveSimulation: (move: ScenarioMove) => boolean;
 }) {
   const notify = useFeedback();
@@ -561,7 +544,6 @@ export function Formation({
               m={m}
               index={index}
               isNew={changed.has(card.index)}
-              onCut={onCut}
               pins={pins}
               onPin={togglePin}
               onMove={move}
@@ -580,7 +562,6 @@ export function Formation({
               m={m}
               index={line.length + index}
               isNew={changed.has(card.index)}
-              onCut={onCut}
               pins={pins}
               onPin={togglePin}
               onMove={move}
@@ -598,7 +579,6 @@ export function Formation({
                   m={m}
                   index={line.length + back.length + index}
                   isNew={changed.has(card.index)}
-                  onCut={onCut}
                   pins={pins}
                   onPin={togglePin}
                   onMove={move}

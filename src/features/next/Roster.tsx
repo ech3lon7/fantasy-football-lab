@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
 import { depthChart, type DepthTile } from "../../domain/view/roster";
 import type { PositionGrade } from "../../domain/lineups";
@@ -12,6 +12,7 @@ import { StarterLineupEditor } from "../StarterLineupEditor";
 import { SimulationNote } from "./SimulationIssuePopover";
 import { GradeBadge } from "../../ui/GradeBadge";
 import { Formation } from "./Formation";
+import { SwapFinder } from "./SwapFinder";
 
 export { GradeBadge };
 
@@ -128,6 +129,7 @@ export function PlayerTile({
 
 // The Roster screen: the simulator, the depth chart for the active roster, and the marked-starters editor.
 export function Roster({
+  real,
   m,
   team,
   grades,
@@ -137,10 +139,13 @@ export function Roster({
   tryPair,
   onApplyDrop,
   onSwitchToLive,
+  undoScenario,
+  redoScenario,
 }: {
   // Applies a cut and an add to a hypothetical roster; returns whether it worked.
-  tryPair: (moves: ScenarioMove[]) => { ok: boolean; message: string };
+  tryPair: (moves: ScenarioMove[], message?: string) => { ok: boolean; message: string };
   m: Model;
+  real: Model;
   team: string;
   grades: PositionGrade[];
   filters: Record<string, string>;
@@ -148,22 +153,17 @@ export function Roster({
   simulator: ReactNode;
   onApplyDrop?: (team: string, playerId: string) => void;
   onSwitchToLive?: () => void;
+  undoScenario: () => boolean;
+  redoScenario: () => boolean;
 }) {
   const chart = depthChart(m, team, grades);
-  const [notice, setNotice] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 5000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  const handleCut = (id: string) => {
-    const r = tryPair([{ kind: "move", player: id, from: team, to: "0" }]);
-    setNotice({ text: r.message, tone: r.ok ? "ok" : "error" });
-  };
   return (
     <div className="gd-roster">
       {simulator}
-      <section aria-label="Depth chart" className="gd-depth">
+      {m.simulation ? <>
+        <SimulationNote simulation={m.simulation} team={team} onApplyDrop={onApplyDrop} onSwitchToLive={onSwitchToLive} />
+        <SwapFinder real={real} m={m} team={team} filters={filters} tryPair={tryPair} onUndo={undoScenario} onRedo={redoScenario} onBackToLive={onSwitchToLive} canUndo={m.simulation.scenario.cursor > 0} canRedo={m.simulation.scenario.cursor < m.simulation.scenario.moves.length} />
+      </> : <section aria-label="Depth chart" className="gd-depth">
         <h2>Depth chart</h2>
         <SimulationNote
           simulation={m.simulation}
@@ -171,33 +171,19 @@ export function Roster({
           onApplyDrop={onApplyDrop}
           onSwitchToLive={onSwitchToLive}
         />
-        {m.simulation &&
-          !m.simulation.structuredIssues?.some((i) => i.team === team) && (
-            <p className="gd-muted">
-              Showing the hypothetical roster “{m.simulation.scenario.name}”.
-              Grades and lineups use it everywhere in the app.
-            </p>
-          )}
-        {notice && (
-          <div role="status" aria-live="polite" className="gd-move-status" data-tone={notice.tone}>
-            <span>{notice.text}</span>
-            <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}>×</button>
-          </div>
-        )}
         <Formation
-          key={`${team}/${m.dataset.hash}/${m.simulation?.scenario.id ?? "live"}/${m.simulation?.scenario.cursor ?? ""}/${filters[starterLineupsKey] ?? ""}`}
+          key={`${team}/${m.dataset.hash}/live//${filters[starterLineupsKey] ?? ""}`}
           m={m}
           team={team}
           grades={grades}
           filters={filters}
           onFilters={onFilters}
-          onCut={m.simulation ? handleCut : undefined}
           onSaveSimulation={(move) => tryPair([move]).ok}
         />
         {chart.every((group) => group.tiles.length === 0) && (
           <p>No players on this roster.</p>
         )}
-      </section>
+      </section>}
       {/* Starter choices keep their own saved setting; the editor is hidden while a simulation is active, as before. */}
       {!m.simulation && (
         <StarterLineupEditor
