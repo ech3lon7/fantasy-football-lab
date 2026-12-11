@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { seedLabelWhy } from "./label-why-seed";
+import { openRosterTools } from "./roster-workspace-helpers";
 
 test("screen leave retains the mounted data view without another render @speed", async ({ page }) => {
   await page.addInitScript(() => {
@@ -179,3 +180,30 @@ test("a Lab tab leaves no swipe copy behind after 300 ms @speed", async ({
   ).toHaveAttribute("aria-selected", "true");
 });
 
+
+test("the Swap finder drops its slow first build and does not repeat it @speed", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await seedLabelWhy(page, false, { feelAnimation: "full" });
+  await page.goto("./#/roster");
+  await openRosterTools(page);
+  await page.getByRole("button", { name: "New simulation", exact: true }).click();
+  const finder = page.locator("section.gd-sf");
+  await expect(finder).toHaveAttribute("data-first", "1");
+  await expect(finder).not.toHaveAttribute("data-first", "1", { timeout: 5000 });
+
+  // Record any first-open mark from the very first frame of the reloaded page.
+  await page.addInitScript(() => {
+    const seen = window as unknown as { sfFirstSeen: boolean };
+    seen.sfFirstSeen = false;
+    new MutationObserver(() => {
+      if (document.querySelector("section.gd-sf[data-first]")) seen.sfFirstSeen = true;
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page.reload();
+  // An unsaved simulation does not survive a reload, so open a new one in the same session.
+  await openRosterTools(page);
+  await page.getByRole("button", { name: "New simulation", exact: true }).click();
+  await expect(finder).toBeVisible();
+  await expect(finder).not.toHaveAttribute("data-first", "1");
+  expect(await page.evaluate(() => (window as unknown as { sfFirstSeen: boolean }).sfFirstSeen)).toBe(false);
+});

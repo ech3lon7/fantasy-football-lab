@@ -43,7 +43,13 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
   const beforeRef = useRef<Map<Element, DOMRect> | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
-  const [first] = useState(() => firstOpen("swap-finder"));
+  const [first, setFirst] = useState(() => firstOpen("swap-finder"));
+  // The slow first build lasts as long as the longest build at ×2.6 (≈ 2.5 s); later changes play at normal speed.
+  useEffect(() => {
+    if (!first) return;
+    const timer = setTimeout(() => setFirst(false), 2600);
+    return () => clearTimeout(timer);
+  }, [first]);
   const [bestState, setBest] = useState<{ ctx: SwapContext; rows: SwapRow[] }>();
   const best = bestState?.ctx === ctx ? bestState.rows : cachedBestSwaps(ctx);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
