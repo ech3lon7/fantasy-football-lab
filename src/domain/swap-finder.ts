@@ -5,7 +5,6 @@ import { optimizeLineup, slotLabels } from "./lineup-optimizer";
 import { formationLineup, formationTone } from "./view/formation";
 import { capacity, irAssignments, roster } from "./lineups";
 import { playerMatchups } from "./matchups";
-import type { MppgRange } from "./mppg-range";
 import { appendScenarioMove, applyRosterScenario, scenarioMoveBlocker, scenarioTeamImpact, type RosterScenario, type ScenarioMove } from "./roster-scenarios";
 
 export interface SwapRow {
@@ -328,13 +327,4 @@ export function swapClickMoves(ctx: SwapContext, row: SwapRow): ScenarioMove[] {
     }
   }
   return moves;
-}
-
-export function swapRangeScale(ranges: (MppgRange | null)[]): { low: number; high: number } {
-  const usable = ranges.filter((range): range is MppgRange => range !== null);
-  return { low: Math.min(0, ...usable.map((range) => range.low)), high: usable.length ? Math.max(...usable.map((range) => range.high)) : 0 };
-}
-export function swapRangeGeometry(range: MppgRange, value: number | null, scale: { low: number; high: number }) {
-  const at = (x: number) => scale.high === scale.low ? 0 : (x - scale.low) / (scale.high - scale.low) * 100;
-  return { outerLeft: at(range.low), outerWidth: at(range.high) - at(range.low), innerLeft: at(range.lowerMiddle), innerWidth: at(range.upperMiddle) - at(range.lowerMiddle), tick: at(value ?? 0) };
 }

@@ -30,12 +30,7 @@
 :root[data-gameday] .gd-sf-card-name { display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 1; text-shadow: 0 1px 3px #000; }
 :root[data-gameday] .gd-sf-card-name b { font-size: 25px; }
 :root[data-gameday] .gd-sf-badge { position: absolute; top: 10px; right: 10px; border: 2px solid white; border-radius: 50%; padding: 8px; z-index: 1; }
-:root[data-gameday] .gd-sf-card-range { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; width: 120px; }
-:root[data-gameday] .gd-sf-range { position: relative; display: inline-block; width: 120px; height: 8px; vertical-align: middle; }
-:root[data-gameday] .gd-sf-range i { position: absolute; top: 0; height: 8px; background: var(--fc1); }
-:root[data-gameday] .gd-sf-range .gd-sf-outer { opacity: .35; }
-:root[data-gameday] .gd-sf-range .gd-sf-inner { opacity: .8; }
-:root[data-gameday] .gd-sf-range .gd-sf-tick { width: 2px; opacity: 1; }
+:root[data-gameday] .gd-sf-card-range { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; width: 100%; max-width: 320px; }
 :root[data-gameday] .gd-sf-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 :root[data-gameday] .gd-sf-table th, :root[data-gameday] .gd-sf-table td { padding: 8px 5px; text-align: left; border-bottom: 1px solid var(--gd-line); }
 :root[data-gameday] .gd-sf-replacement { min-width: 130px; }
@@ -78,7 +73,8 @@
   :root[data-gameday] .gd-sf-table td { border: 0; padding: 0; min-width: 0; }
   :root[data-gameday] .gd-sf-table td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; }
   :root[data-gameday] .gd-sf-table .gd-sf-replacement, :root[data-gameday] .gd-sf-table .gd-sf-action { grid-column: 1 / -1; }
-  :root[data-gameday] .gd-sf-table .gd-sf-table-range { display: none; }
+  :root[data-gameday] .gd-sf-table .gd-sf-table-range { grid-column: 1 / -1; }
+  :root[data-gameday] .gd-sf-table-range .gd-mbar { max-width: none; }
   :root[data-gameday] .gd-sf-action button { width: 100%; }
   :root[data-gameday] .gd-sf-best-row { flex-wrap: wrap; }
 }

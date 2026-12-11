@@ -1,0 +1,26 @@
+:root[data-gameday] .gd-mbar { position: relative; width: 100%; max-width: 320px; height: 56px; font-size: 11px; font-variant-numeric: tabular-nums; }
+:root[data-gameday] .gd-mbar[data-variant="row"] { min-width: 120px; max-width: 200px; height: 40px; }
+:root[data-gameday] .gd-mbar-track { position: absolute; top: 20px; width: 100%; }
+:root[data-gameday] .gd-mbar-line,
+:root[data-gameday] .gd-mbar-band { position: absolute; background: currentColor; }
+:root[data-gameday] .gd-mbar-line { top: -1px; height: 2px; opacity: .45; }
+:root[data-gameday] .gd-mbar-band { top: -4px; height: 8px; opacity: .85; }
+:root[data-gameday] .gd-mbar-tick { position: absolute; top: -7px; width: 2px; height: 14px; translate: -50% 0; background: var(--gd-ink); outline: 1px solid var(--gd-surface); }
+:root[data-gameday] .gd-mbar span { position: absolute; white-space: nowrap; color: var(--gd-muted); font-size: 11px; line-height: 14px; translate: var(--mbar-shift, 0px) 0; }
+:root[data-gameday] .gd-mbar .gd-mbar-value { top: -21px; translate: calc(-50% + var(--mbar-shift, 0px)) 0; color: var(--gd-ink); font-weight: 700; }
+:root[data-gameday] .gd-mbar-end { top: 9px; }
+:root[data-gameday] .gd-mbar-band-end { translate: calc(-50% + var(--mbar-shift, 0px)) 0; }
+:root[data-gameday] .gd-mbar-combined { translate: calc(-50% + var(--mbar-shift, 0px)) 0; }
+:root[data-gameday] .gd-mbar-normal { top: 23px; translate: calc(-50% + var(--mbar-shift, 0px)) 0; }
+:root[data-gameday] .gd-mbar[data-variant="card"] span { color: currentColor; opacity: .8; }
+:root[data-gameday] .gd-mbar[data-variant="card"] .gd-mbar-value { font-weight: 700; opacity: 1; }
+:root[data-gameday] .gd-mbar[data-variant="card"] .gd-mbar-tick { background: currentColor; outline: 1px solid rgba(0,0,0,.35); }
+:root[data-gameday] .gd-mwarn { color: #b26a00; background: #fff1d6; border: 0; border-radius: 999px; padding: 1px 7px; font-size: 12px; font-weight: bold; cursor: pointer; }
+:root[data-gameday][data-theme="dark"] .gd-mwarn { color: #ffcf7a; background: rgba(255,207,122,.14); }
+:root[data-gameday] .gd-mwarn-list li { margin-bottom: 12px; }
+:root[data-gameday] .gd-mwarn-list span { display: block; }
+:root[data-gameday] .wl > .wl-mppg { display: flex; flex-direction: column; }
+:root[data-gameday] .wl-h .wl-mppg small { display: block; font-size: 11px; color: var(--gd-muted); text-transform: none; letter-spacing: normal; }
+@media (max-width: 899px) {
+  :root[data-gameday] .wl > .wl-mppg { min-width: 120px; }
+}

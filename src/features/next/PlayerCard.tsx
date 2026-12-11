@@ -1,3 +1,6 @@
+import { mppgBar, mppgBarScale, mppgWarnings } from "../../domain/view/mppg-bar";
+import { MppgRangeBar } from "../../ui/MppgRangeBar";
+import { MppgWarningButton } from "../../ui/MppgWarnings";
 import {
   createContext,
   useCallback,
@@ -190,6 +193,7 @@ function CardView({
           >
             <small className="m-fade">
               ▲ MPPG · WEEK {m.current}{" "}
+              <MppgWarningButton warnings={mppgWarnings(h.mppg, p.pos)} playerName={p.name} />{" "}
               <span
                 role="button"
                 tabIndex={0}
@@ -203,27 +207,8 @@ function CardView({
             <strong style={{ fontSize: "72px", lineHeight: 0.9 }}>
               {h.mppg.value !== null ? h.mppg.value.toFixed(1) : "—"}
             </strong>
-            {h.mppg.value !== null ? (
-              <>
-                <small className="m-fade">
-                  {h.mppg.range && h.mppg.value !== 0 ? `Typical ${h.mppg.range.typical.toFixed(1)} · usually ${h.mppg.range.lowerMiddle.toFixed(1)}–${h.mppg.range.upperMiddle.toFixed(1)} (half of weeks)` : ""}
-                  {h.mppg.importedAt ? `${h.mppg.range && h.mppg.value !== 0 ? " · " : ""}as of import ${new Date(h.mppg.importedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ""}
-                </small>
-                {h.mppg.range && h.mppg.value !== 0 && (
-                  <>
-                    <small className="m-fade">8 in 10 weeks: {h.mppg.range.low.toFixed(1)}–{h.mppg.range.high.toFixed(1)}</small>
-                    <small className="m-fade">1 in 10 weeks above {h.mppg.range.high.toFixed(1)}</small>
-                  </>
-                )}
-                {h.mppg.buildLine && (
-                  <small className="m-fade" title={h.mppg.buildLine} style={{ opacity: 0.85, fontSize: "11px" }}>
-                    {h.mppg.buildLine}
-                  </small>
-                )}
-              </>
-            ) : (
-              <small className="m-fade">{h.mppg.reason || "Unavailable"}</small>
-            )}
+            {mppgBar(h.mppg) && <MppgRangeBar variant="card" scale={mppgBarScale([mppgBar(h.mppg)])} bar={mppgBar(h.mppg)!} />}
+            {h.mppg.value === null && <small className="m-fade">{h.mppg.reason || "Unavailable"}</small>}
           </div>
           <div
             className="gd-card-stat gd-card-eppg m-pop"
@@ -461,6 +446,7 @@ function CardView({
                 </li>
               ))}
             </ol>
+            {h.mppg.buildLine && <><h4 className="gd-calc-sub">MPPG this week</h4><p className="gd-calc-mppg">{h.mppg.buildLine}</p></>}
             <p className="gd-status">{card.status}</p>
           </>
         )}

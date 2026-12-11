@@ -38,7 +38,8 @@ test("player card explains the seeded betting lines", async ({ page }) => {
   }, snapshot);
   await page.reload();
   await page.locator('.gd-fs[data-slot="QB"] .gd-fc-nm').click();
-  const explanation = page.locator(".gd-card-mppg small[title]");
+  await page.getByRole("tab", { name: "Calculation", exact: true }).click();
+  const explanation = page.locator(".gd-calc-mppg");
   await expect(explanation).toContainText("expected");
   await expect(explanation).toContainText("lines as of");
 });
@@ -48,7 +49,13 @@ test("player card explains that betting lines are unavailable without a snapshot
 }) => {
   await seedFormation(page);
   await page.locator('.gd-fs[data-slot="QB"] .gd-fc-nm').click();
-  await expect(page.locator(".gd-card-mppg small[title]")).toContainText(
+  await expect(page.locator(".gd-card-mppg .gd-mwarn")).toBeVisible();
+  await page.locator(".gd-card-mppg .gd-mwarn").click();
+  const warnings = page.getByRole("dialog", { name: "Jalen Mercer · MPPG warnings", exact: true });
+  await expect(warnings).toContainText("Betting lines unavailable");
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Calculation", exact: true }).click();
+  await expect(page.locator(".gd-calc-mppg")).toContainText(
     "betting lines unavailable",
   );
 });

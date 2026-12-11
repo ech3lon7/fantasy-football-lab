@@ -1,3 +1,6 @@
+import { mppgBar, mppgBarScale, mppgWarnings } from "../../domain/view/mppg-bar";
+import { MppgRangeBar } from "../../ui/MppgRangeBar";
+import { MppgWarningButton } from "../../ui/MppgWarnings";
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { Draft } from "../../domain/contracts";
 import type { PositionGrade } from "../../domain/lineups";
@@ -191,6 +194,7 @@ export function Week({
   );
   const { outlook } = s;
   const wl = useMemo(() => weeklyLineup(m, team), [m, team]);
+  const sharedScale = useMemo(() => mppgBarScale(wl.slots.map((row) => row.mppg ? mppgBar(row.mppg) : null)), [wl]);
   const totalFlash = useValueFlash(wl.totalMppg);
   const bars = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -312,11 +316,12 @@ export function Week({
             <div className="wl wl-h">
               <span className="wl-slot">Slot</span>
               <span className="wln">Starter</span>
-              <span className="wl-mppg">MPPG</span>
+              <span className="wl-mppg">MPPG<small>bad · normal · great</small></span>
               <span className="wl-mu">Matchup</span>
             </div>
             {wl.slots.map((row, idx) => {
               const p = row.player;
+              const bar = row.mppg ? mppgBar(row.mppg) : null;
               const tag = p ? availabilityTag(m, p) : null;
               const matchups = p ? playerMatchups(m, p) : [];
               const currMu = matchups.find((mu) => mu.week === wl.week);
@@ -353,21 +358,15 @@ export function Week({
                     ) : (
                       <span className="gd-muted">Unfilled</span>
                     )}
-                    {row.mppg?.buildLine && (
-                      <small title={row.mppg.buildLine}>{row.mppg.buildLine}</small>
-                    )}
+
                   </div>
                   <div className="wl-mppg">
                     {row.mppg?.value !== null && row.mppg?.value !== undefined ? (
                       <>
-                        <b className="num" style={{ fontWeight: 700 }}>
-                          {row.mppg.value.toFixed(1)}
-                        </b>{" "}
-                        {row.mppg.range && row.mppg.value !== 0 && (
-                          <span className="gd-muted num" style={{ fontSize: "12px" }}>
-                            usually {row.mppg.range.lowerMiddle.toFixed(1)}–{row.mppg.range.upperMiddle.toFixed(1)}
-                          </span>
-                        )}
+                        <span><b className="num" style={{ fontWeight: 700 }}>{row.mppg.value.toFixed(1)}</b>{" "}
+                          {p && <MppgWarningButton warnings={mppgWarnings(row.mppg, p.pos)} playerName={p.name} />}
+                        </span>
+                        {bar && <MppgRangeBar variant="row" scale={sharedScale} bar={bar} />}
                       </>
                     ) : (
                       <span className="gd-muted">{row.mppg?.reason ?? "—"}</span>

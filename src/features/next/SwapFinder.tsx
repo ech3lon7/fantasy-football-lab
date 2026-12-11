@@ -1,8 +1,10 @@
+import { mppgBar, mppgBarScale, mppgWarnings } from "../../domain/view/mppg-bar";
+import { MppgRangeBar } from "../../ui/MppgRangeBar";
+import { MppgWarningButton } from "../../ui/MppgWarnings";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Model } from "../../domain/valuation";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
-import type { MppgRange } from "../../domain/mppg-range";
-import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, rowAction, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, swapRangeGeometry, swapRangeScale, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
+import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, rowAction, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
 import { backupLastName, cardNameParts } from "../../domain/view/formation";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { firstOpen, flipSiblings, replay, staggerIndex, useValueFlash } from "../../ui/motion";
@@ -12,16 +14,6 @@ const decimal = (value: number | null) => value === null ? "—" : value.toFixed
 const valueClass = (value: number | null) => value === null || value === 0 ? "" : value > 0 ? "gd-sf-positive" : "gd-sf-negative";
 const toneWords = { good: "good matchup", neutral: "neutral matchup", bad: "bad matchup", out: "bye/out" };
 const rowStyle = (index: number) => ({ "--i": staggerIndex(index) }) as CSSProperties;
-
-function SwapRangeBar({ range, value, scale, tone }: { range: MppgRange | null; value: number | null; scale: { low: number; high: number }; tone: string }) {
-  if (range === null) return <span>—</span>;
-  const geometry = swapRangeGeometry(range, value, scale);
-  return <span className={`gd-sf-range gd-fc-${tone}`} role="img" aria-label={`Range ${decimal(range.low)} to ${decimal(range.high)}`}>
-    <i className="gd-sf-outer m-draw" style={{ left: `${geometry.outerLeft}%`, width: `${geometry.outerWidth}%` }} />
-    <i className="gd-sf-inner m-draw" style={{ left: `${geometry.innerLeft}%`, width: `${geometry.innerWidth}%` }} />
-    {value !== null && <i className="gd-sf-tick m-fade" style={{ left: `${geometry.tick}%` }} />}
-  </span>;
-}
 
 function RowActionButton({ ctx, row, apply, fail }: {
   ctx: SwapContext; row: ReturnType<typeof swapFinderView>["rows"][number];
@@ -181,7 +173,8 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
   const replacementIds = replacements.flatMap(({ row }) => row.addId === null ? [] : [row.addId]);
   const starterIds = view.slots.flatMap((slot) => slot.playerId === null ? [] : [slot.playerId]);
   const nameParts = selectedView ? cardNameParts(selectedView.player) : null;
-  const scale = swapRangeScale([selectedView?.mppg.range ?? null, ...replacements.map((entry) => entry.view?.mppg.range ?? null)]);
+  const selectedBar = selectedView ? mppgBar(selectedView.mppg) : null;
+  const scale = mppgBarScale([selectedBar, ...replacements.map((entry) => entry.view ? mppgBar(entry.view.mppg) : null)]);
   const apply = (moves: ScenarioMove[], message: string) => setStatus(tryPair(moves, message));
   // A delayed cut must apply on top of whatever changed while its row was leaving.
   const latestTryPair = useRef(tryPair);
@@ -230,11 +223,11 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
         <strong className="gd-sf-badge">{decimal(selectedView.mppg.value)}</strong>
         <button type="button" className="gd-sf-card-name gd-sf-plink" aria-label={`Open player card: ${selectedView.player.name}`} onClick={() => openPlayer(selectedView.player.id)}>{nameParts!.first && <span>{nameParts!.first}</span>}<b>{nameParts!.last}</b><span>{selectedView.player.pos} · {selectedView.player.nfl}</span>{selectedView.player.injury && selectedView.player.injury.toUpperCase() !== "ACTIVE" && <span>{selectedView.player.injury}</span>}<small className="m-fade">vs {selectedView.matchup?.opponent ?? "—"} · {toneWords[selectedView.tone]}</small></button>
       </article>
-      <div className="gd-sf-card-range"><SwapRangeBar range={selectedView.mppg.range} value={selectedView.mppg.value} scale={scale} tone={selectedView.tone} /><small className="m-fade">bad · normal · great</small></div>
-      {candidates === undefined ? <p role="status">Finding replacements… {selectionProgress.done}/{selectionProgress.total}</p> : candidates.blocked ? <p className="gd-sf-blocked">Undroppable in ESPN — he can't be cut, so no swap is possible</p> : <table className="gd-sf-table" data-cut-id={candidates.rows[0]?.cutId}><thead><tr><th>Replacement</th><th>MPPG</th><th>Range</th><th>Season EPPG</th><th>Best lineup wk {m.current}</th><th>Rest of season /wk</th><th /></tr></thead><tbody>
+      <div className="gd-sf-card-range"><MppgWarningButton warnings={mppgWarnings(selectedView.mppg, selectedView.player.pos)} playerName={selectedView.player.name} />{selectedBar && <MppgRangeBar variant="card" bar={selectedBar} scale={mppgBarScale([selectedBar])} />}{selectedView.mppg.value === null && <small>{selectedView.mppg.reason}</small>}</div>
+      {candidates === undefined ? <p role="status">Finding replacements… {selectionProgress.done}/{selectionProgress.total}</p> : candidates.blocked ? <p className="gd-sf-blocked">Undroppable in ESPN — he can't be cut, so no swap is possible</p> : <table className="gd-sf-table" data-cut-id={candidates.rows[0]?.cutId}><thead><tr><th>Replacement</th><th>MPPG</th><th>bad · normal · great</th><th>Season EPPG</th><th>Best lineup wk {m.current}</th><th>Rest of season /wk</th><th /></tr></thead><tbody>
         {replacements.map(({ row, view: replacement }, index) => <tr className="m-pop" style={rowStyle(index)} key={`${signature}/${selected}/${row.addId ?? "cut"}`}>
           <td className="gd-sf-replacement">{replacement ? <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${replacement.player.name}`} onClick={() => openPlayer(replacement.player.id, replacementIds)}><PlayerPhoto player={replacement.player} size={28} /><span className="gd-sf-replacement-ident"><b>{replacement.player.name}</b><small className="m-fade">{replacement.player.pos} · {replacement.player.nfl} vs {replacement.matchup?.opponent ?? "—"}{replacement.player.injury && replacement.player.injury.toUpperCase() !== "ACTIVE" ? ` · ${replacement.player.injury}` : ""} · <span>FA</span></small></span></button> : "Nobody — just cut him"}</td>
-          <td data-label="MPPG" className="gd-sf-number m-fade">{decimal(row.mppg)}</td><td className="gd-sf-table-range">{replacement ? <SwapRangeBar range={replacement.mppg.range} value={row.mppg} scale={scale} tone={replacement.tone} /> : "—"}</td>
+          <td data-label="MPPG" className="gd-sf-number m-fade">{decimal(row.mppg)}{replacement && <MppgWarningButton warnings={mppgWarnings(replacement.mppg, replacement.player.pos)} playerName={replacement.player.name} />}{replacement?.mppg.value === null && <small>{replacement.mppg.reason}</small>}</td><td className="gd-sf-table-range">{replacement && mppgBar(replacement.mppg) && <MppgRangeBar variant="row" bar={mppgBar(replacement.mppg)!} scale={scale} />}</td>
           <td data-label="Season EPPG" className="gd-sf-number m-fade">{decimal(row.eppg)} {row.eppg !== null && <span className={valueClass(row.eppgDiff)}>({fmt(row.eppgDiff)})</span>}</td>
           <td data-label={`Best lineup wk ${m.current}`} className={`gd-sf-number m-fade ${valueClass(row.week)}`}>{fmt(row.week)}</td><td data-label="Rest of season /wk" className={`gd-sf-number m-fade ${valueClass(row.rest)}`}>{fmt(row.rest)}</td>
           <td className="gd-sf-action"><button onClick={() => swap(row)}>{row.addId === null ? "Cut" : "Swap"}</button></td>
