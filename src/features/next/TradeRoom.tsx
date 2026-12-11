@@ -1,4 +1,5 @@
-import { Activity, useEffect, useMemo, useState } from "react";
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { replay, staggerIndex, swipeDirection, swipeOutClone } from "../../ui/motion";
 import { actionCue, searchCue, useFeedback } from "../../ui/feel/feedback";
 import { str, type AppState, type Draft } from "../../domain/contracts";
 import { evaluateTrade, type TradeResult } from "../../domain/trades";
@@ -318,10 +319,10 @@ function ManualAnalyzer({
         {/* Left Side: You Send */}
         <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}>
           <section
-            className="side gd-side gd-side-send"
+            className="side gd-side gd-side-send m-pop"
             role="group"
             aria-label="Players you send"
-            style={{ background: "#3B2F8F" }}
+            style={{ background: "#3B2F8F", "--i": 0 } as React.CSSProperties}
           >
             <span className="kick" style={{ color: "rgba(255, 255, 255, 0.8)", fontSize: "13px", fontWeight: 700, textTransform: "uppercase" }}>
               YOU SEND
@@ -587,8 +588,8 @@ function ManualAnalyzer({
         {/* Right Side: You Receive */}
         <div style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}>
           <section
-            className="side gd-side gd-side-receive"
-            style={{ background: "#8C2F39" }}
+            className="side gd-side gd-side-receive m-pop"
+            style={{ background: "#8C2F39", "--i": 1 } as React.CSSProperties}
           >
             <select
               className="visually-hidden"
@@ -796,7 +797,7 @@ function ManualAnalyzer({
       )}
 
       {forced && (
-        <p role="status" className="notice trade-toast gd-muted" style={{ margin: "8px 0" }}>
+        <p role="status" className="notice trade-toast gd-muted m-fade" style={{ margin: "8px 0" }}>
           {forced} <a href="#/roster">Open Roster</a>
         </p>
       )}
@@ -882,7 +883,8 @@ function ManualAnalyzer({
               <button
                 key={`${sl.slot}-${i}`}
                 type="button"
-                className={`slot ${sl.id ? "" : "empty"} gd-slot`}
+                className={`slot m-pop ${sl.id ? "" : "empty"} gd-slot`}
+                style={{ "--i": staggerIndex(i) } as React.CSSProperties}
                 onClick={() => {
                   if (p) {
                     notify("select");
@@ -982,7 +984,7 @@ function ManualAnalyzer({
           >
             / The verdict · four separate calls
           </h2>
-          <div className="srow">
+          <div className="srow m-pop" style={{ "--i": 0 } as React.CSSProperties}>
             <span className="n">▲ Surplus exchange</span>
           <span
             className="v"
@@ -1015,7 +1017,7 @@ function ManualAnalyzer({
             )}
           </div>
         </div>
-        <div className="srow">
+        <div className="srow m-pop" style={{ "--i": 1 } as React.CSSProperties}>
           <span className="n">▲ Lineup impact</span>
           <span
             className="v num"
@@ -1084,7 +1086,7 @@ function ManualAnalyzer({
             </div>
           </div>
         </div>
-        <div className="srow">
+        <div className="srow m-pop" style={{ "--i": 2 } as React.CSSProperties}>
           <span className="n">■ Legality</span>
           <span
             className="v"
@@ -1102,7 +1104,7 @@ function ManualAnalyzer({
               : "Evaluates roster size, duplicate players and position constraints."}
           </div>
         </div>
-        <div className="srow">
+        <div className="srow m-pop" style={{ "--i": 3 } as React.CSSProperties}>
           <span className="n">● Uncertainty</span>
           <span
             className="v"
@@ -1126,10 +1128,11 @@ function ManualAnalyzer({
       {/* Pinned four verdict cells for phone width */}
       {valid && verdictRows && (
         <section className="gd-verdicts gd-phone-only" aria-label="Verdicts">
-          {verdictRows.map((v) => (
+          {verdictRows.map((v, index) => (
             <details
               key={v.id}
-              className="gd-verdict"
+              className="gd-verdict m-pop"
+              style={{ "--i": staggerIndex(index) } as React.CSSProperties}
               data-tone={v.tone}
               data-verdict={v.id}
             >
@@ -1308,7 +1311,7 @@ function ManualAnalyzer({
                     </button>
                   )}
                   {saveMessage && (
-                    <span role="status" className="notice trade-toast gd-muted">
+                    <span role="status" className="notice trade-toast gd-muted m-fade">
                       {saveMessage}
                     </span>
                   )}
@@ -1536,7 +1539,7 @@ export function TradeRoom({
   lineupsRaw,
   basisRaw,
   tab,
-  setTab,
+  setTab: saveTab,
   change,
   changeBasis,
   forceTrade,
@@ -1565,6 +1568,24 @@ export function TradeRoom({
   onSwitchToLive?: () => void;
 }) {
   const notify = useFeedback();
+  const panel = useRef<HTMLDivElement>(null);
+  // Null while hidden or unmounted, so becoming visible never counts as a tab change.
+  const previousTab = useRef<typeof tab | null>(null);
+  useLayoutEffect(() => () => {
+    previousTab.current = null;
+    panel.current?.classList.remove("m-tab");
+  }, []);
+  const setTab = (next: TradeTab) => {
+    if (next !== tab && panel.current) swipeOutClone(panel.current, swipeDirection(tab, next, tradeTabs), 210, false);
+    saveTab(next);
+  };
+  useLayoutEffect(() => {
+    const from = previousTab.current;
+    previousTab.current = tab;
+    if (from === null || from === tab || !panel.current) return;
+    panel.current.dataset.swipe = swipeDirection(from, tab, tradeTabs);
+    replay(panel.current, "m-tab");
+  }, [tab]);
   // Keep each visited trade tool mounted while its tab is hidden.
   const [visitedTabs, setVisitedTabs] = useState(() => new Set<TradeTab>([tab]));
   useEffect(() => { setVisitedTabs((old) => old.has(tab) ? old : new Set([...old, tab])); }, [tab]);
@@ -1703,7 +1724,7 @@ export function TradeRoom({
       </details>
 
       <FoldMemoryContext.Provider value={foldMemory}>
-        <div role="tabpanel" aria-label={tabLabel[tab]} style={{ minWidth: 0 }}>
+        <div ref={panel} role="tabpanel" aria-label={tabLabel[tab]} style={{ minWidth: 0 }}>
           {(tab === "counters" || visitedTabs.has("counters")) && <Activity mode={tab === "counters" ? "visible" : "hidden"}>
             <CounterOffers
               m={m}

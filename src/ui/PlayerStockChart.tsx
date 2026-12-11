@@ -1,10 +1,11 @@
-import { useState, useId } from "react";
+import { useLayoutEffect, useState, useId, useRef } from "react";
 import {
   DEFAULT_LEAGUE_AVG_VOLUME,
   getTargetVolumeBenchmark,
   type PlayerTrendSummary,
   type PlayerTrendPoint,
 } from "../domain/player-trend";
+import { replay } from "./motion";
 
 // Renders an interactive, responsive stock-style chart showing Fast MA, Slow MA, and hollow volume bars
 export function PlayerStockChart({
@@ -22,6 +23,12 @@ export function PlayerStockChart({
 }) {
   const [activePoint, setActivePoint] = useState<PlayerTrendPoint | null>(null);
   const chartId = useId();
+  const svg = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    svg.current
+      ?.querySelectorAll<SVGElement>(".stock-volume-bar")
+      .forEach((el) => replay(el as unknown as HTMLElement, "m-draw-y"));
+  }, [trend]);
 
   if (!trend.series || trend.series.length === 0) {
     return (
@@ -167,6 +174,7 @@ export function PlayerStockChart({
       {/* SVG Stock Chart Visual Canvas */}
       <div className="stock-chart-svg-wrap">
         <svg
+          ref={svg}
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
           className="player-stock-svg"
           preserveAspectRatio="xMidYMid meet"

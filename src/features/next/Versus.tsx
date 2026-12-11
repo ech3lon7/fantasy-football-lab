@@ -1,9 +1,10 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { versus } from "../../domain/view/versus";
 import type { Model, Player } from "../../domain/valuation";
 import { isEditableTarget } from "../../ui/popover/keys";
 import { useFeedback } from "../../ui/feel/feedback";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
+import { replay } from "../../ui/motion";
 
 const label = (p: Player) => `${p.name} · ${p.pos} · ${p.nfl}`;
 
@@ -62,6 +63,12 @@ export function VersusView({
   const notify = useFeedback();
   const [ids, setIds] = useState<[string, string]>(start);
   const result = useMemo(() => versus(m, ids[0], ids[1]), [m, ids]);
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    root.current
+      ?.querySelectorAll<HTMLElement>(".gd-versus-bar")
+      .forEach((el) => replay(el, "m-draw"));
+  }, [ids]);
   const swap = () => {
     notify("select");
     setIds([ids[1], ids[0]]);
@@ -79,6 +86,7 @@ export function VersusView({
   const { a, b, rows } = result;
   return (
     <div
+      ref={root}
       className="gd-versus"
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -122,13 +130,13 @@ export function VersusView({
             >
               {r.a ?? "—"}
             </span>
-            <span className="gd-versus-bar a" aria-hidden="true">
+            <span className="gd-versus-bar a m-draw" aria-hidden="true">
               {r.aShare !== null && (
                 <i style={{ width: `${r.aShare * 100}%` }} />
               )}
             </span>
             <b>{r.label}</b>
-            <span className="gd-versus-bar b" aria-hidden="true">
+            <span className="gd-versus-bar b m-draw" aria-hidden="true">
               {r.bShare !== null && (
                 <i style={{ width: `${r.bShare * 100}%` }} />
               )}

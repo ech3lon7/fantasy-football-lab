@@ -431,7 +431,7 @@ export function ModelView({
       {!part && <GemTracking tracking={tracking} />}
       {(!part || part === "audits") && (
         <>
-          <section className="gd-card gd-audit-card" aria-label="MPPG matchup check">
+          <section className="gd-card gd-audit-card" style={{ "--i": 0 } as React.CSSProperties} aria-label="MPPG matchup check">
             <h2 className="gd-h2">MPPG matchup check</h2>
             {matchupAudit?.ready ? <>
               <p>{matchupAudit.playerWeeks} player-weeks across {matchupAudit.weeks} weeks.</p>
@@ -462,7 +462,7 @@ export function ModelView({
             <p>Defense totals include only players present in the imported dataset.</p>
           </section>
           {/* Keep research and rule inventories collapsed while preserving the existing settings and baseline workflow. */}
-          <section className="gd-card gd-audit-card">
+          <section className="gd-card gd-audit-card" style={{ "--i": 1 } as React.CSSProperties}>
             <div className="gd-audit-card-head">
               <h2 className="gd-h2">Player-label evidence</h2>
               <p className="gd-muted">{labelAudit.version}</p>
@@ -574,7 +574,7 @@ export function ModelView({
               />
             </details>
           </section>
-          <section className="gd-card gd-audit-card">
+          <section className="gd-card gd-audit-card" style={{ "--i": 2 } as React.CSSProperties}>
             <div className="gd-audit-card-head">
               <h2 className="gd-h2">Replacement baseline audit</h2>
               <p className="gd-muted">
@@ -630,7 +630,7 @@ export function ModelView({
               ]}
             />
           </section>
-          <section className="gd-card gd-audit-card">
+          <section className="gd-card gd-audit-card" style={{ "--i": 3 } as React.CSSProperties}>
             <div className="gd-audit-card-head">
               <h2 className="gd-h2">Source data audit</h2>
               <p className="gd-muted">

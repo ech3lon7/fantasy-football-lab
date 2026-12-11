@@ -4,6 +4,7 @@ import { FeelSettings, type FeelValues } from "./Shell";
 import { KeyboardList } from "./KeyboardReference";
 import { defaultFilterShortcut, filterShortcut, filterShortcutProblem } from "./trade/filter-shortcut";
 import { motion, useBoardMotion } from "./trade/board/board-motion";
+import { replay, swipeDirection, swipeOutClone } from "../../ui/motion";
 
 // The Lab: model settings, evidence sources, audits, data and account, the keyboard reference and Feel, each a short page.
 export function Lab({
@@ -32,6 +33,20 @@ export function Lab({
   ) => void;
 }) {
   const [editingShortcut, setEditingShortcut] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  // Null while hidden or unmounted, so becoming visible never counts as a tab change.
+  const previousTab = useRef<typeof tab | null>(null);
+  useLayoutEffect(() => () => {
+    previousTab.current = null;
+    panel.current?.classList.remove("m-tab");
+  }, []);
+  useLayoutEffect(() => {
+    const from = previousTab.current;
+    previousTab.current = tab;
+    if (from === null || from === tab || !panel.current) return;
+    panel.current.dataset.swipe = swipeDirection(from, tab, labTabs.map((item) => item.id));
+    replay(panel.current, "m-tab");
+  }, [tab]);
   const [shortcutError, setShortcutError] = useState("");
   const bm = useBoardMotion();
   const errorRef = useRef<HTMLSpanElement>(null);
@@ -77,6 +92,9 @@ export function Lab({
               href={`#/lab/${t.id}`}
               role="tab"
               aria-selected={tab === t.id}
+              onClick={() => {
+                if (t.id !== tab && panel.current) swipeOutClone(panel.current, swipeDirection(tab, t.id, labTabs.map((item) => item.id)), 210, false);
+              }}
             >
               {t.label}
             </a>
@@ -84,6 +102,7 @@ export function Lab({
         </nav>
       </header>
       <section
+        ref={panel}
         className="gd-lab-page"
         aria-label={labTabs.find((t) => t.id === tab)?.label}
       >
@@ -92,7 +111,7 @@ export function Lab({
         {tab === "audits" && (audits ?? needsData)}
         {tab === "data" && account}
         {tab === "keys" && (
-          <div className="gd-card">
+          <div className="gd-card m-pop" style={{ "--i": 0 } as React.CSSProperties}>
             <h3>Keyboard reference</h3>
             <KeyboardList shortcut={shortcut} />
             <div><span>Filter wheel shortcut</span> <kbd>{shortcut || defaultFilterShortcut}</kbd>{" "}
@@ -113,7 +132,8 @@ export function Lab({
         )}
         {tab === "feel" && (
           <div
-            className="gd-card gd-feel-page"
+            className="gd-card gd-feel-page m-pop"
+            style={{ "--i": 0 } as React.CSSProperties}
             role="group"
             aria-label="Feel settings"
           >

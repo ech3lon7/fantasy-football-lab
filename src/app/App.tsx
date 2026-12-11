@@ -43,12 +43,13 @@ import {
 } from "../ui/feel/feedback";
 import { PopoverLayer, PopoverProvider } from "../ui/popover/PopoverStack";
 import { usePlayerRowKeys } from "../ui/popover/rowNavigation";
-import { labTabForRoute, pageForRoute } from "../domain/view/shell";
+import { labTabForRoute, pageForRoute, sections } from "../domain/view/shell";
+import { firstOpen, replay, swipeDirection } from "../ui/motion";
 import { readThemePref, themeKey, useGamedayRoot } from "../ui/feel/theme";
 import { reconcileSavedTrades } from "../domain/saved-trades";
 import { withoutMppgSnapshots } from "../domain/mppg-tuning";
 import { errorMessage } from "../domain/error";
-import { Activity, useState, useEffect, useRef, useMemo } from "react";
+import { Activity, useState, useEffect, useLayoutEffect, useRef, useMemo, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import {
   initialState,
@@ -177,6 +178,60 @@ function RouteFeedback({ route }: { route: string }) {
   }, [route, notify]);
   return null;
 }
+// Keep the leaving tree's exact React elements: changing motion state must not
+// invoke the retained data views or their calculations again.
+function MotionActivity({ active, section, screen, selector, direction, children }: {
+  active: boolean; section: string; screen: string; selector: string; direction: "r" | "l"; children: ReactNode;
+}) {
+  const retainedChildren = useRef(children);
+  // The last elements offered during a leave; anything newer is a real update for the hidden page.
+  const skippedChildren = useRef<ReactNode>(null);
+  const isLeaving = useRef(false);
+  const wasActive = useRef(false);
+  const [retained, setRetained] = useState(active);
+  const full = document.documentElement.dataset.animation === "full";
+  useLayoutEffect(() => {
+    const root = document.querySelector<HTMLElement>(selector);
+    if (!root) return;
+    if (active) {
+      retainedChildren.current = children;
+      root.classList.remove("m-leaving");
+      root.removeAttribute("inert");
+      root.removeAttribute("aria-hidden");
+    }
+  });
+  useLayoutEffect(() => {
+    const root = document.querySelector<HTMLElement>(selector);
+    const leaving = wasActive.current && !active && full;
+    wasActive.current = active;
+    if (!root) return;
+    root.dataset.swipe = direction;
+    if (active) {
+      setRetained(true);
+      if (firstOpen(screen) && full) root.dataset.first = "1";
+      replay(root, "m-screen");
+      // The first-open build outlasts the screen swipe; keep the slow speed until it finishes.
+      const built = root.dataset.first ? setTimeout(() => delete root.dataset.first, 2600) : undefined;
+      return () => clearTimeout(built);
+    }
+    delete root.dataset.first;
+    if (!leaving) { setRetained(false); return; }
+    isLeaving.current = true;
+    root.inert = true;
+    root.setAttribute("aria-hidden", "true");
+    root.classList.add("m-leaving");
+    const finish = () => { isLeaving.current = false; setRetained(false); };
+    const timer = setTimeout(finish, 300);
+    const end = (event: AnimationEvent) => { if (event.target === root) finish(); };
+    root.addEventListener("animationend", end);
+    return () => { isLeaving.current = false; clearTimeout(timer); root.removeEventListener("animationend", end); };
+  }, [active, section, screen, selector, full]);
+  const holding = !active && full && (wasActive.current || isLeaving.current);
+  if (holding) skippedChildren.current = children;
+  const keep = !active && (holding || children === skippedChildren.current);
+  return <Activity mode={active || (full && retained) ? "visible" : "hidden"}>{keep ? retainedChildren.current : children}</Activity>;
+}
+
 export default function App() {
   const navigation = useRoute(),
     route = navigation.route,
@@ -1175,6 +1230,10 @@ export default function App() {
   // Remember sections only for this mounted app session; existing screen keys still control resets.
   const [visited, setVisited] = useState(() => new Set<string>());
   const section = ["players", "gems", "weekly"].includes(page) ? "players" : page;
+  const motionSection = sections.find((item) => item.page === section)?.id ?? section;
+  const prevSection = useRef(motionSection);
+  const motionDirection = swipeDirection(prevSection.current, motionSection, sections.map((item) => item.id));
+  useLayoutEffect(() => { prevSection.current = motionSection; }, [motionSection]);
   useEffect(() => {
     setVisited((previous) => previous.has(section) ? previous : new Set([...previous, section]));
   }, [section]);
@@ -1225,7 +1284,7 @@ export default function App() {
   const labSettings = labReady ? (
     <>
       {/* This explicit account-synced selector is separate from browsing opponents. */}
-      <section className="gd-card" style={{ marginBottom: "20px" }}>
+      <section className="gd-card" style={{ marginBottom: "20px", "--i": 0 } as CSSProperties}>
         <h3 className="gd-settings-group-title" style={{ marginBottom: "12px" }}>
           My team
         </h3>
@@ -1250,7 +1309,7 @@ export default function App() {
         </label>
       </section>
       {/* Build details identify the installed app when diagnosing updates across devices. */}
-      <section className="gd-card" style={{ marginBottom: "20px" }}>
+      <section className="gd-card" style={{ marginBottom: "20px", "--i": 1 } as CSSProperties}>
         <h3 className="gd-settings-group-title" style={{ marginBottom: "12px" }}>
           App version
         </h3>
@@ -1520,7 +1579,7 @@ export default function App() {
             <GamedayWelcome onImport={() => fileRef.current?.click()} />
           ) : model && w ? (
             <>
-              {(section === "roster" || visited.has("roster")) && <Activity mode={section === "roster" ? "visible" : "hidden"}>
+              {(section === "roster" || visited.has("roster")) && <MotionActivity active={section === "roster"} section={section} screen="roster" selector=".gd-roster" direction={motionDirection}>
                 <Roster
                   real={realModel!}
                   m={model}
@@ -1541,8 +1600,8 @@ export default function App() {
                   onApplyDrop={applySimulationDrop}
                   onSwitchToLive={switchToLiveRoster}
                 />
-              </Activity>}
-              {(section === "teams" || visited.has("teams")) && <Activity mode={section === "teams" ? "visible" : "hidden"}>
+              </MotionActivity>}
+              {(section === "teams" || visited.has("teams")) && <MotionActivity active={section === "teams"} section={section} screen="league" selector=".gd-league" direction={motionDirection}>
                 {/* The grade grid replaces the team page; the full team detail stays below it. */}
                 <League
                   m={model}
@@ -1555,8 +1614,8 @@ export default function App() {
                     })
                   }
                 />
-              </Activity>}
-              {(section === "overview" || visited.has("overview")) && <Activity mode={section === "overview" ? "visible" : "hidden"}>
+              </MotionActivity>}
+              {(section === "overview" || visited.has("overview")) && <MotionActivity active={section === "overview"} section={section} screen="week" selector=".gd-week" direction={motionDirection}>
                 <Week
                   m={model}
                   team={w.state.preferredTeam}
@@ -1568,8 +1627,8 @@ export default function App() {
                   onApplyDrop={applySimulationDrop}
                   onSwitchToLive={switchToLiveRoster}
                 />
-              </Activity>}
-              {(section === "players" || visited.has("players")) && <Activity mode={section === "players" ? "visible" : "hidden"}>
+              </MotionActivity>}
+              {(section === "players" || visited.has("players")) && <MotionActivity active={section === "players"} section={section} screen="scouting" selector=".gd-scout" direction={motionDirection}>
                 {/* One explorer replaces Players, the Gem screener and Weekly streamers. */}
                 <Scouting
                   key={w.owner}
@@ -1587,8 +1646,8 @@ export default function App() {
                     })
                   }
                 />
-              </Activity>}
-              {(section === "trades" || visited.has("trades")) && <Activity mode={section === "trades" ? "visible" : "hidden"}>
+              </MotionActivity>}
+              {(section === "trades" || visited.has("trades")) && <MotionActivity active={section === "trades"} section={section} screen="trade" selector=".gd-trade" direction={motionDirection}>
                 <TradeRoom
                   key={w.owner}
                   m={model}
@@ -1637,7 +1696,7 @@ export default function App() {
                   onApplyDrop={applySimulationDrop}
                   onSwitchToLive={switchToLiveRoster}
                 />
-              </Activity>}
+              </MotionActivity>}
               {(section === "journal" || visited.has("journal")) && <Activity mode={section === "journal" ? "visible" : "hidden"}>
                 {/* The journal keeps its behaviour; the new theme is applied around it. */}
                 <div className="legacy">
@@ -1646,7 +1705,7 @@ export default function App() {
               </Activity>}
             </>
           ) : null}
-          {(section === "lab" || visited.has("lab")) && <Activity mode={section === "lab" ? "visible" : "hidden"}>
+          {(section === "lab" || visited.has("lab")) && <MotionActivity active={section === "lab"} section={section} screen="lab" selector=".gd-lab" direction={motionDirection}>
             <Lab
               tab={labTabForRoute(route)}
               settings={labSettings}
@@ -1658,7 +1717,7 @@ export default function App() {
               shortcut={w?.state.filters.filterWheelShortcut}
               changeShortcut={(value) => { if (wRef.current) updateState({ filters: { ...wRef.current.state.filters, filterWheelShortcut: value } }); }}
             />
-          </Activity>}
+          </MotionActivity>}
           <Legend />
           <footer className="footer">
             Fantasy Football Lab{" "}

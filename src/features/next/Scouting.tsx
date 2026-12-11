@@ -1,5 +1,6 @@
 import { useFeedback } from "../../ui/feel/feedback";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { staggerIndex } from "../../ui/motion";
 import { str } from "../../domain/contracts";
 import {
   decodeGemFilters,
@@ -674,14 +675,15 @@ export function Scouting({
               {view === "cards" ? (
                 <>
                   <div className="gd-cards">
-                    {cards.cards.map((c) => {
+                    {cards.cards.map((c, index) => {
                       const p = m.byId.get(c.id)!;
                       const mppg = calculateMppg(m, p);
                       const mu = playerMatchups(m, p)[0];
                       return (
                         <article
                           key={c.id}
-                          className="gd-pcard"
+                          className="gd-pcard m-pop"
+                          style={{ "--i": staggerIndex(index) } as CSSProperties}
                           data-player-row=""
                         >
                           <header

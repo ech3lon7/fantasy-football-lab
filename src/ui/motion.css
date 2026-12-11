@@ -1,0 +1,156 @@
+:root {
+  --m-speed: 1;
+  --m-pop: 340ms;
+  --m-draw: 420ms;
+  --m-fade: 300ms;
+  --m-swipe-in: 550ms;
+  --m-swipe-out: 300ms;
+  --m-flip: 700ms;
+  --m-step: 36ms;
+}
+
+@keyframes m-pop { 0% { opacity: 0; transform: scale(.6); } 70% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes m-pop-panel { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes m-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes m-draw-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes m-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes m-fade-only { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-swipe-in-r { 0% { opacity: 0; transform: perspective(1200px) translateX(90px) rotateY(-30deg); filter: blur(6px); } 70% { opacity: 1; transform: perspective(1200px) translateX(-4px) rotateY(4deg); filter: blur(0); } 100% { opacity: 1; transform: perspective(1200px); filter: none; } }
+@keyframes m-swipe-in-l { 0% { opacity: 0; transform: perspective(1200px) translateX(-90px) rotateY(30deg); filter: blur(6px); } 70% { opacity: 1; transform: perspective(1200px) translateX(4px) rotateY(-4deg); filter: blur(0); } 100% { opacity: 1; transform: perspective(1200px); filter: none; } }
+@keyframes m-swipe-out-l { from { transform: perspective(1200px); } to { opacity: 0; transform: perspective(1200px) translateX(-90px) rotateY(30deg); filter: blur(6px); } }
+@keyframes m-swipe-out-r { from { transform: perspective(1200px); } to { opacity: 0; transform: perspective(1200px) translateX(90px) rotateY(-30deg); filter: blur(6px); } }
+@keyframes m-tab-in-r { from { opacity: 0; transform: perspective(1200px) translateX(63px) rotateY(-21deg); } to { opacity: 1; transform: perspective(1200px); } }
+@keyframes m-tab-in-l { from { opacity: 0; transform: perspective(1200px) translateX(-63px) rotateY(21deg); } to { opacity: 1; transform: perspective(1200px); } }
+@keyframes m-out { to { opacity: 0; transform: scale(.9); } }
+@keyframes m-flash { from { background-color: rgba(255, 212, 0, .35); } to { background-color: transparent; } }
+
+:root[data-gameday][data-animation="full"] [data-first="1"] { --m-speed: 2.6; }
+:root[data-gameday][data-animation="full"] :is(.m-pop, .gd-res-row) {
+  animation: m-pop calc(var(--m-pop) * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay: calc(var(--i, 0) * var(--m-step) * var(--m-speed));
+}
+:root[data-gameday][data-animation="full"] .m-draw {
+  transform-origin: left center;
+  animation: m-draw calc(var(--m-draw) * var(--m-speed)) cubic-bezier(.3,.7,.2,1) backwards;
+  animation-delay: calc((var(--i, 0) * var(--m-step) + 120ms) * var(--m-speed));
+}
+:root[data-gameday][data-animation="full"] .m-fade {
+  animation: m-fade calc(var(--m-fade) * var(--m-speed)) ease-out backwards;
+  animation-delay: calc((var(--i, 0) * var(--m-step) + 220ms) * var(--m-speed));
+}
+:root[data-gameday][data-animation="full"] .m-draw-y {
+  transform-origin: 50% 100%;
+  animation: m-draw-y calc(var(--m-draw) * var(--m-speed)) cubic-bezier(.3,.7,.2,1) backwards;
+  animation-delay: calc((var(--i, 0) * var(--m-step) + 120ms) * var(--m-speed));
+}
+:root[data-gameday][data-animation="full"] .m-swipe-in-r {
+  animation: m-swipe-in-r calc(var(--m-swipe-in) * var(--m-speed)) ease-out backwards;
+}
+:root[data-gameday][data-animation="full"] .m-flash-on {
+  animation: m-flash 200ms ease-out;
+  border-radius: 4px;
+}
+:root[data-gameday][data-animation="full"] .m-flash-on > span {
+  animation: m-fade-only 200ms ease-out backwards;
+}
+:root[data-gameday][data-animation="reduced"] .m-flash-on > span {
+  animation: m-fade-only 150ms ease-out backwards;
+}
+:root[data-gameday][data-animation="full"] .m-removing {
+  animation: m-out 200ms ease-out forwards;
+  pointer-events: none;
+}
+:root[data-gameday][data-animation="reduced"] :is(.m-pop, .m-draw, .m-fade, .gd-res-row) {
+  animation: m-fade-only 150ms ease-out backwards;
+  animation-delay: 0ms;
+}
+
+:root[data-gameday] .content { position: relative; }
+:root[data-gameday][data-animation="full"] .m-screen {
+  animation: m-swipe-in-r calc(var(--m-swipe-in) * var(--m-speed)) ease-out backwards;
+}
+:root[data-gameday][data-animation="full"] .m-screen[data-swipe="l"] { animation-name: m-swipe-in-l; }
+:root[data-gameday][data-animation="full"] .m-screen[data-first="1"] { animation-duration: calc(var(--m-swipe-in) * 1.5); }
+:root[data-gameday][data-animation="full"] .m-leaving {
+  position: absolute !important; inset: 0 auto auto 0; width: 100%; pointer-events: none;
+  animation: m-swipe-out-l calc(var(--m-leave, var(--m-swipe-out)) * 1) ease-out forwards;
+}
+:root[data-gameday][data-animation="full"] .m-leaving[data-swipe="l"] { animation-name: m-swipe-out-r; }
+:root[data-gameday][data-animation="full"] .m-leaving[data-blur="false"] { filter: none !important; }
+:root[data-gameday][data-animation="reduced"] .m-screen { animation: m-fade-only 150ms ease-out backwards; }
+:root[data-gameday][data-animation="full"] .m-tab { animation: m-tab-in-r calc(var(--m-swipe-in) * .7 * var(--m-speed)) ease-out backwards; }
+:root[data-gameday][data-animation="full"] .m-tab[data-swipe="l"] { animation-name: m-tab-in-l; }
+:root[data-gameday][data-animation="full"] .m-scenario { animation: m-swipe-in-r calc(var(--m-swipe-in) * var(--m-speed)) ease-out backwards; }
+:root[data-gameday][data-animation="full"] .m-scenario[data-swipe="l"] { animation-name: m-swipe-in-l; }
+:root[data-gameday][data-animation="full"] [data-first="1"] .m-tab { animation-duration: calc(var(--m-swipe-in) * .7 * 1.5); }
+:root[data-gameday][data-animation="full"] [data-first="1"] .m-scenario,
+:root[data-gameday][data-animation="full"] [data-first="1"] .m-swipe-in-r { animation-duration: calc(var(--m-swipe-in) * 1.5); }
+:root[data-gameday][data-animation="full"] :is(.m-tab, .m-scenario).m-leaving { animation-name: m-swipe-out-l; animation-duration: var(--m-leave); animation-fill-mode: forwards; }
+:root[data-gameday][data-animation="full"] :is(.m-tab, .m-scenario).m-leaving[data-swipe="l"] { animation-name: m-swipe-out-r; }
+:root[data-gameday][data-animation="reduced"] :is(.m-tab, .m-scenario) { animation: m-fade-only 150ms ease-out backwards; }
+:root[data-gameday][data-animation="reduced"] :is(.m-swipe-in-r, .m-draw-y) { animation: m-fade-only 150ms ease-out backwards; animation-delay: 0ms; }
+
+/* A leaving copy is static: its children must not restart their entrances. */
+:root[data-gameday] .m-leaving[data-blur] * { animation: none !important; }
+
+/* Popovers, dialogs, sheets, menus and their bodies. */
+:root[data-gameday][data-animation="full"] .gd-popover {
+  animation: m-pop-panel calc(var(--m-pop) * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+}
+:root[data-gameday][data-animation="full"] .gd-backdrop {
+  animation: m-fade-only calc(200ms * var(--m-speed)) ease-out backwards;
+}
+:root[data-gameday][data-animation="full"] .gd-menu {
+  animation: m-pop-panel calc(200ms * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+}
+:root[data-gameday][data-animation="full"] .gd-popover:not(.flush) .gd-popover-body > * {
+  animation: m-fade calc(var(--m-fade) * var(--m-speed)) ease-out backwards;
+  animation-delay: calc(220ms * var(--m-speed));
+}
+
+/* Bars, charts and callouts. */
+:root[data-gameday][data-animation="full"] .gd-fc-fill {
+  transform-origin: left center;
+  animation: m-draw calc(var(--m-draw) * var(--m-speed)) cubic-bezier(.3,.7,.2,1) backwards;
+  animation-delay: calc(120ms * var(--m-speed));
+}
+:root[data-gameday][data-animation="full"] .gd-versus-bar.a.m-draw { transform-origin: right center; }
+:root[data-gameday][data-animation="full"] .stock-volume-bar.m-draw-y {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+:root[data-gameday][data-animation="full"] .stock-point-node {
+  animation: m-fade-only calc(300ms * var(--m-speed)) ease-out backwards;
+}
+:root[data-gameday][data-animation="full"] .gd-outlook-tag {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: m-pop calc(var(--m-pop) * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay: calc(350ms * var(--m-speed));
+}
+:root[data-gameday][data-animation="full"] .gd-radar {
+  transform-origin: 50% 50%;
+  animation: m-pop-panel calc(700ms * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+}
+:root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict {
+  animation: m-pop calc(var(--m-pop) * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay: calc(var(--i, 0) * var(--m-step) * var(--m-speed));
+}
+/* Lab pages render their cards directly; classed children keep the same timing. */
+:root[data-gameday][data-animation="full"] .gd-lab-page > .gd-card {
+  animation: m-pop calc(var(--m-pop) * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+  animation-delay: calc(var(--i, 0) * var(--m-step) * var(--m-speed));
+}
+
+/* Press feedback. Reduced and Off keep still. */
+:root[data-gameday][data-animation="full"] button:active,
+:root[data-gameday][data-animation="full"] .gd-pill:active,
+:root[data-gameday][data-animation="full"] [role="tab"]:active {
+  transform: scale(.97);
+  transition: transform 100ms;
+}
+
+:root[data-gameday][data-animation="reduced"] :is(.gd-popover, .gd-menu, .gd-backdrop, .gd-popover:not(.flush) .gd-popover-body > *, .gd-radar, .gd-outlook-tag, .gd-verdicts .gd-verdict, .stock-volume-bar, .gd-fc-fill, .stock-point-node, .gd-lab-page > .gd-card) {
+  animation: m-fade-only 150ms ease-out backwards;
+  animation-delay: 0ms;
+}

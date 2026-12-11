@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { PositionGrade } from "../../domain/lineups";
 import type { Model, Player } from "../../domain/valuation";
 import { lineup, roster } from "../../domain/lineups";
@@ -22,6 +22,17 @@ import {
   PlayerSignals,
 } from "../../ui/components";
 import { GradeBadge, PlayerTile } from "./Roster";
+import { staggerIndex, useValueFlash } from "../../ui/motion";
+
+// The grade text keeps its place while the number fades and the cell warms when the grade changes.
+function FlashText({ value, children }: { value: string; children: ReactNode }) {
+  const flash = useValueFlash(value);
+  return (
+    <span className={flash}>
+      <span key={value}>{children}</span>
+    </span>
+  );
+}
 
 // The players behind one grade cell; each opens the player card above this popover.
 function PositionList({
@@ -100,12 +111,13 @@ function PositionList({
         <p className="gd-muted">Starters filling FLEX; any RB, WR or TE can.</p>
       )}
       <div className="gd-tiles">
-        {tiles.map((tile) => (
+        {tiles.map((tile, index) => (
           <PlayerTile
             key={tile.id}
             tile={tile}
             player={m.byId.get(tile.id)!}
             max={max}
+            index={index}
           />
         ))}
       </div>
@@ -347,10 +359,10 @@ export function League({
                     <td key={cell.position}>
                       <button
                         type="button"
-                        className="gd-grade gd-grade-btn"
+                        className="gd-grade gd-grade-btn m-pop"
                         data-tone={cell.tone ?? "na"}
-                        // Let the grade grid arrive row by row instead of all at once.
-                        style={{ animationDelay: `${Math.min(line, 5) * 40}ms` }}
+                        // The grade grid arrives row by row from the first column outward.
+                        style={{ "--i": staggerIndex(line) } as React.CSSProperties}
                         aria-label={`${row.name} ${cell.position} grade ${cell.grade === "n.a." ? "unavailable" : cell.grade}`}
                         title={cell.reason || `Grade ${cell.grade}`}
                         onClick={() =>
@@ -369,7 +381,9 @@ export function League({
                           })
                         }
                       >
-                        {cell.grade === "n.a." ? "N/A" : cell.grade}
+                        <FlashText value={cell.grade}>
+                          {cell.grade === "n.a." ? "N/A" : cell.grade}
+                        </FlashText>
                       </button>
                     </td>
                   ))}

@@ -7,6 +7,7 @@ import { starterLineupsKey } from "../../domain/starter-lineups";
 import { PlayerName } from "../../ui/PlayerName";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { Chip } from "../../ui/primitives";
+import { staggerIndex } from "../../ui/motion";
 import { labelTone } from "../../domain/view/labels";
 import { StarterLineupEditor } from "../StarterLineupEditor";
 import { SimulationNote } from "./SimulationIssuePopover";
@@ -62,15 +63,22 @@ export function PlayerTile({
   tile,
   player,
   max,
+  index,
   onCut,
 }: {
   tile: DepthTile;
   player: Player;
   max: number;
+  index: number;
   onCut?: (id: string) => void;
 }) {
   return (
-    <article className="gd-tile" data-role={tile.role} data-player-row="">
+    <article
+      className="gd-tile m-pop"
+      style={{ "--i": staggerIndex(index) } as React.CSSProperties}
+      data-role={tile.role}
+      data-player-row=""
+    >
       {/* League roster tiles use a soft full-card portrait behind their statistics. */}
       <span className="gd-tile-photo"><PlayerPhoto player={player} size="fill" /></span>
       <div className="gd-tile-ident">
@@ -160,6 +168,7 @@ export function Roster({
   return (
     <div className="gd-roster">
       {simulator}
+      <div data-scenario-root>
       {m.simulation ? <>
         <SimulationNote simulation={m.simulation} team={team} onApplyDrop={onApplyDrop} onSwitchToLive={onSwitchToLive} />
         <SwapFinder real={real} m={m} team={team} filters={filters} tryPair={tryPair} onUndo={undoScenario} onRedo={redoScenario} onBackToLive={onSwitchToLive} canUndo={m.simulation.scenario.cursor > 0} canRedo={m.simulation.scenario.cursor < m.simulation.scenario.moves.length} />
@@ -195,6 +204,7 @@ export function Roster({
           change={onFilters}
         />
       )}
+      </div>
     </div>
   );
 }

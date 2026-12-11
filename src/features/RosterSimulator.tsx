@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { replay, swipeDirection, swipeOutClone } from "../ui/motion";
 import { num, type AppState } from "../domain/contracts";
 import type { Model } from "../domain/valuation";
 import {
@@ -62,6 +63,14 @@ export function RosterSimulator({
   const read = readRosterScenarios(state.filters[rosterScenariosKey]),
     collection = read.collection;
   const current = activeRosterScenario(state.filters[rosterScenariosKey]);
+  function prepareSwitch(from: string, to: string, order: readonly string[]) {
+    if (from === to) return;
+    const root = document.querySelector<HTMLElement>(".gd-roster > [data-scenario-root]");
+    if (!root) return;
+    const direction = swipeDirection(from, to, order);
+    root.dataset.swipe = direction;
+    swipeOutClone(root, direction, 300, true);
+  }
   // Local UI state for user inputs, active search, feedback messages, selected roster save slot, switch prompt, and toast notifications
   const [name, setName] = useState(""),
     [player, setPlayer] = useState(""),
@@ -74,6 +83,20 @@ export function RosterSimulator({
       null,
     ),
     [toastMessage, setToastMessage] = useState("");
+  // Null while hidden or unmounted, so becoming visible never counts as a scenario change.
+  const previousScenario = useRef<string | null>(null);
+  useLayoutEffect(() => () => {
+    previousScenario.current = null;
+    document.querySelector(".gd-roster > [data-scenario-root]")?.classList.remove("m-scenario");
+  }, []);
+  useLayoutEffect(() => {
+    const key = `${current?.id}:${selectedSlot}`;
+    const from = previousScenario.current;
+    previousScenario.current = key;
+    if (from === null || from === key) return;
+    const root = document.querySelector<HTMLElement>(".gd-roster > [data-scenario-root]");
+    if (root) replay(root, "m-scenario");
+  }, [current?.id, selectedSlot]);
 
   // Keep selected slot in sync with external activeSlot updates
   useEffect(() => {
@@ -100,6 +123,7 @@ export function RosterSimulator({
   // All writes enforce the existing total cloud-state budget and report failures without discarding a saved scenario.
   function persist(next: typeof collection) {
     try {
+      prepareSwitch(collection.active, next.active, ["", ...collection.scenarios.map((scenario) => scenario.id), ...next.scenarios.filter((scenario) => !collection.scenarios.some((old) => old.id === scenario.id)).map((scenario) => scenario.id)]);
       if (!change(writeRosterScenarios(state, next))) return false;
       setMessage("");
       return true;
@@ -128,6 +152,7 @@ export function RosterSimulator({
 
   // Switches to the specified slot, auto-loading any existing snapshot or resetting to clean live roster
   function switchToSlot(targetSlot: RosterSaveSlot) {
+    prepareSwitch(String(selectedSlot), String(targetSlot), rosterSaveSlots.map(String));
     setSelectedSlot(targetSlot);
     const updatedCollection = { ...collection, activeSlot: targetSlot };
     const hasSnapshot = collection.snapshots?.some(
@@ -424,7 +449,7 @@ export function RosterSimulator({
               {/* Transient toast feedback for auto-saves and slot actions */}
               {toastMessage && (
                 <div
-                  className="slot-toast-notification"
+                  className="slot-toast-notification m-fade"
                   role="status"
                   aria-live="polite"
                 >

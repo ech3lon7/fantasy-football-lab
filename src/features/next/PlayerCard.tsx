@@ -27,6 +27,7 @@ import { useFeedback } from "../../ui/feel/feedback";
 import { PlayerHero } from "./PlayerHero";
 import { calculatePlayerTiers } from "../../domain/player-tier";
 import { heroShade } from "../../domain/view/player-hero";
+import { staggerIndex } from "../../ui/motion";
 
 export const tabs = ["story", "numbers", "why", "calc"] as const;
 export type CardTab = (typeof tabs)[number];
@@ -183,10 +184,11 @@ function CardView({
         <div className="gd-card-nums">
           {/* 3.2 ▲ MPPG · Week N leads */}
           <div
-            className="gd-card-stat gd-card-mppg"
+            className="gd-card-stat gd-card-mppg m-pop"
+            style={{ "--i": 0 } as React.CSSProperties}
             aria-label="Matchup points per game"
           >
-            <small>
+            <small className="m-fade">
               ▲ MPPG · WEEK {m.current}{" "}
               <span
                 role="button"
@@ -203,46 +205,47 @@ function CardView({
             </strong>
             {h.mppg.value !== null ? (
               <>
-                <small>
+                <small className="m-fade">
                   {h.mppg.range && h.mppg.value !== 0 ? `Typical ${h.mppg.range.typical.toFixed(1)} · usually ${h.mppg.range.lowerMiddle.toFixed(1)}–${h.mppg.range.upperMiddle.toFixed(1)} (half of weeks)` : ""}
                   {h.mppg.importedAt ? `${h.mppg.range && h.mppg.value !== 0 ? " · " : ""}as of import ${new Date(h.mppg.importedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ""}
                 </small>
                 {h.mppg.range && h.mppg.value !== 0 && (
                   <>
-                    <small>8 in 10 weeks: {h.mppg.range.low.toFixed(1)}–{h.mppg.range.high.toFixed(1)}</small>
-                    <small>1 in 10 weeks above {h.mppg.range.high.toFixed(1)}</small>
+                    <small className="m-fade">8 in 10 weeks: {h.mppg.range.low.toFixed(1)}–{h.mppg.range.high.toFixed(1)}</small>
+                    <small className="m-fade">1 in 10 weeks above {h.mppg.range.high.toFixed(1)}</small>
                   </>
                 )}
                 {h.mppg.buildLine && (
-                  <small title={h.mppg.buildLine} style={{ opacity: 0.85, fontSize: "11px" }}>
+                  <small className="m-fade" title={h.mppg.buildLine} style={{ opacity: 0.85, fontSize: "11px" }}>
                     {h.mppg.buildLine}
                   </small>
                 )}
               </>
             ) : (
-              <small>{h.mppg.reason || "Unavailable"}</small>
+              <small className="m-fade">{h.mppg.reason || "Unavailable"}</small>
             )}
           </div>
           <div
-            className="gd-card-stat gd-card-eppg"
+            className="gd-card-stat gd-card-eppg m-pop"
+            style={{ "--i": 1 } as React.CSSProperties}
             aria-label="Expected points per game"
           >
-            <small>▲ EXPECTED PPG · SEASON</small>
+            <small className="m-fade">▲ EXPECTED PPG · SEASON</small>
             <strong style={{ fontSize: "54px", lineHeight: 1 }}>{h.eppg ?? "—"}</strong>
             {h.floor !== null && h.ceiling !== null ? (
-              <small>
+              <small className="m-fade">
                 Next game floor {h.floor} · ceiling {h.ceiling}
               </small>
             ) : (
-              <small title={h.rangeReason}>Range unavailable</small>
+              <small className="m-fade" title={h.rangeReason}>Range unavailable</small>
             )}
           </div>
-          <div className="gd-card-stat">
-            <small>● RECENT 3</small>
+          <div className="gd-card-stat m-pop" style={{ "--i": 2 } as React.CSSProperties}>
+            <small className="m-fade">● RECENT 3</small>
             <strong>{h.recent ?? "—"}</strong>
           </div>
-          <div className="gd-card-stat">
-            <small>▲ SURPLUS</small>
+          <div className="gd-card-stat m-pop" style={{ "--i": 3 } as React.CSSProperties}>
+            <small className="m-fade">▲ SURPLUS</small>
             <strong>{h.surplus ?? "—"}</strong>
           </div>
         </div>
@@ -328,21 +331,22 @@ function CardView({
                   gap: "8px",
                 }}
               >
-                <span className="gd-kick">MATCHUPS · REST OF SEASON</span>
+                <span className="gd-kick m-fade">MATCHUPS · REST OF SEASON</span>
                 <span style={{ fontSize: "13px", opacity: 0.85, fontWeight: 600 }}>
                   {card.matchups.filter((mu) => mu.tone === "soft").length} soft ·{" "}
                   {card.matchups.filter((mu) => mu.tone === "tough").length} tough
                 </span>
               </div>
               <div className="mu-strip" role="list" aria-label="Rest of season matchups">
-                {card.matchups.map((mu) => (
+                {card.matchups.map((mu, index) => (
                   <div
                     key={mu.week}
-                    className="mu-cell"
+                    className="mu-cell m-pop"
+                    style={{ "--i": staggerIndex(4 + index) } as React.CSSProperties}
                     data-tone={mu.tone}
                     role="listitem"
                   >
-                    <small>W{mu.week}</small>
+                    <small className="m-fade">W{mu.week}</small>
                     <b>{mu.bye ? "BYE" : mu.opponent}</b>
                     <span>
                       {mu.bye
@@ -385,7 +389,7 @@ function CardView({
                   role="region"
                   aria-label={`Moving-average chart for ${h.name}`}
                 >
-                  <span className="gd-kick">
+                  <span className="gd-kick m-fade">
                     Performance momentum &amp; moving averages
                   </span>
                   <PlayerStockChart
@@ -397,7 +401,7 @@ function CardView({
                   />
                 </div>
                 <div className="gd-story-panel">
-                  <span className="gd-kick">Profile vs average {h.pos}</span>
+                  <span className="gd-kick m-fade">Profile vs average {h.pos}</span>
                   <Radar axes={card.radar} />
                 </div>
               </div>

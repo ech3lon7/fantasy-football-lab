@@ -107,7 +107,7 @@ test.describe("hero header", () => {
   // On phones the bust ends with the stats row, fades at its lower edge and remains decorative.
   test("phone photo ends at the stats row and uses the approved fade", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 1000 });
-    const card = await openCard(page, ids.superstar);
+    const card = await openCard(page, ids.superstar, { feelAnimation: "off" });
     const geometry = await card.locator(".gd-hx-photo").evaluate((el) => {
       const photo = el.getBoundingClientRect();
       const hero = el.closest(".gd-hx")!.getBoundingClientRect();

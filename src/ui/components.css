@@ -1005,7 +1005,6 @@
   stroke: var(--gd-surface);
   stroke-width: 1.5;
   transition: r 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-  animation: stockFadeIn 2s ease-out forwards;
 }
 :root[data-gameday] .stock-point-node:hover {
   r: 5;
@@ -1514,13 +1513,5 @@
 @keyframes trade-search-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes stockFadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }

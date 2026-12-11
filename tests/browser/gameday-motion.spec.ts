@@ -50,12 +50,12 @@ test("Full wipes every screen in and animates its cards or charts", async ({
     );
 
     expect(
-      started.some((a) => a.name === "gd-wipe" && a.cls.includes(route.screen)),
-      `${route.hash} should wipe its screen container in`,
+      started.some((a) => (a.name === "m-swipe-in-r" || a.name === "m-swipe-in-l") && a.cls.includes(route.screen)),
+      `${route.hash} should swipe its screen container in`,
     ).toBe(true);
     expect(
-      started.some((a) => (a.name === "gd-cardin" || (route.hash === "#/roster" && a.name === "gd-fc-rise")) && a.cls.includes(route.card)),
-      `${route.hash} should rise its ${route.card} cards in`,
+      started.some((a) => a.name === "m-pop" && a.cls.includes(route.card)),
+      `${route.hash} should pop its ${route.card} cards in`,
     ).toBe(true);
   }
 });
@@ -74,7 +74,7 @@ test("Reduced fades and Off removes every animation", async ({ page }) => {
       transform: style.transform,
     };
   });
-  expect(reduced.animation).toBe("gd-fade");
+  expect(reduced.animation).toBe("m-fade-only");
   expect(reduced.transform).toBe("none");
 
   // Choose Off from the Feel menu; the ticker stops too because it is gated on Full.

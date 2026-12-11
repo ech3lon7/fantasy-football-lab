@@ -24,7 +24,7 @@ export const resolveAnimation = (
   pref: AnimationPref,
   prefersReduced: boolean,
 ): AnimationLevel =>
-  pref === "system" ? (prefersReduced ? "reduced" : "full") : pref;
+  pref === "system" ? (prefersReduced ? "off" : "full") : pref;
 
 // Sound and haptics are off unless explicitly turned on.
 export const readFlag = (raw?: string): boolean => raw === "on";

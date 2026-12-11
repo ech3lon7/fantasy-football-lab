@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { lineupBasisLabel } from "../domain/trade-impact";
 import { num, str, type AppState } from "../domain/contracts";
 import { evidenceKey, roleScenarioKey } from "../domain/opportunity";
@@ -22,6 +22,7 @@ import { Panel } from "../ui/layout";
 import { PlayerName } from "../ui/PlayerName";
 import { fmt, signed, Signal } from "../ui/components";
 import { sourceDataset } from "../domain/roster-scenarios";
+import { flipSiblings } from "../ui/motion";
 
 // Saved summaries are recalculated by the existing trade worker, not on the interface thread.
 export function SavedTrades({
@@ -42,6 +43,8 @@ export function SavedTrades({
     Record<string, { summary?: SavedTradeSummary; error?: string }>
   >({});
   const [message, setMessage] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const beforeRef = useRef<Map<Element, DOMRect> | null>(null);
   // Hide old summaries immediately when the source/settings identity changes.
   const [evaluatedKey, setEvaluatedKey] = useState("");
   const evaluationKey = JSON.stringify([
@@ -159,6 +162,46 @@ export function SavedTrades({
       );
     }
   }
+  // A delayed delete must edit the latest records, not the ones from the click.
+  const latestEdit = useRef(edit);
+  latestEdit.current = edit;
+  // A deleted card shrinks away and its neighbours close the gap without animating layout.
+  function remove(id: string, el: HTMLElement | null) {
+    if (!el || document.documentElement.dataset.animation !== "full") {
+      edit(id);
+      return;
+    }
+    const container = el.parentElement;
+    beforeRef.current = container
+      ? new Map(
+          Array.from(container.children).map((child) => [
+            child,
+            child.getBoundingClientRect(),
+          ]),
+        )
+      : null;
+    el.classList.add("m-removing");
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      el.removeEventListener("animationend", end);
+      clearTimeout(timer);
+      latestEdit.current(id);
+    };
+    const end = (event: AnimationEvent) => {
+      if (event.target === el) run();
+    };
+    el.addEventListener("animationend", end);
+    const timer = setTimeout(run, 200);
+  }
+  const idsKey = read.trades.map((trade) => trade.id).join("|");
+  useLayoutEffect(() => {
+    if (beforeRef.current && listRef.current) {
+      flipSiblings(listRef.current, beforeRef.current);
+      beforeRef.current = null;
+    }
+  }, [idsKey]);
   return (
     <Panel
       title="Saved trades"
@@ -183,18 +226,21 @@ export function SavedTrades({
           No saved trades yet. Save one from the analyzer or a search result.
         </p>
       )}
-      {read.trades.map((trade) => (
-        <SavedTradeCard
-          key={trade.id}
-          trade={trade}
-          m={m}
-          current={
-            evaluatedKey === evaluationKey ? results[trade.id] : undefined
-          }
-          edit={edit}
-          load={() => load(trade)}
-        />
-      ))}
+      <div ref={listRef}>
+        {read.trades.map((trade) => (
+          <SavedTradeCard
+            key={trade.id}
+            trade={trade}
+            m={m}
+            current={
+              evaluatedKey === evaluationKey ? results[trade.id] : undefined
+            }
+            edit={edit}
+            remove={remove}
+            load={() => load(trade)}
+          />
+        ))}
+      </div>
     </Panel>
   );
 }
@@ -205,14 +251,17 @@ function SavedTradeCard({
   m,
   current,
   edit,
+  remove,
   load,
 }: {
   trade: SavedTrade;
   m: Model;
   current?: { summary?: SavedTradeSummary; error?: string };
   edit: (id: string, name?: string, notes?: string) => void;
+  remove: (id: string, el: HTMLElement | null) => void;
   load: () => void;
 }) {
+  const cardRef = useRef<HTMLDetailsElement>(null);
   const [name, setName] = useState(trade.name),
     [notes, setNotes] = useState(trade.notes);
   useEffect(() => {
@@ -237,7 +286,7 @@ function SavedTradeCard({
   const points = (value: number | null) =>
     value === null ? "Unavailable" : signed(value);
   return (
-    <details>
+    <details ref={cardRef}>
       <summary>
         {trade.scenario && (
           <span className="signal conditional">
@@ -299,7 +348,7 @@ function SavedTradeCard({
         >
           Load saved trade
         </button>
-        <button className="subtle" onClick={() => edit(trade.id)}>
+        <button className="subtle" onClick={() => remove(trade.id, cardRef.current)}>
           Delete saved trade
         </button>
       </div>

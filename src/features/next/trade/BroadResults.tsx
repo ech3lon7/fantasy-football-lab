@@ -1,7 +1,8 @@
-import { useDeferredValue, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Model } from "../../../domain/valuation";
 import type { SearchRow } from "../../../domain/trade-search";
 import { readLineupBasis } from "../../../domain/trade-impact";
+import { staggerIndex } from "../../../ui/motion";
 import { defaultTradeFilters, showAllTradeFilters } from "../../../domain/trade-filters";
 import { PlayerName } from "../../../ui/PlayerName";
 import { tradeDebugReport } from "../../../domain/trade-tools";
@@ -50,6 +51,16 @@ export function BroadResults({
   const job = useDeferredValue(s.job),
     model = s.resultModel.current ?? m;
   const listRef = useRef<HTMLDivElement>(null);
+  // A row animates only the first time it arrives; rows already shown keep their key and stay still.
+  // Each row keeps its arrival index, so a later render cannot shorten a running stagger.
+  const arrived = useRef(new Map<string, number>());
+  const batchIndex = new Map(arrived.current);
+  let nextBatchIndex = 0;
+  for (const row of job?.rows ?? []) {
+    if (!batchIndex.has(row.key))
+      batchIndex.set(row.key, staggerIndex(nextBatchIndex++));
+  }
+  useEffect(() => { arrived.current = batchIndex; });
   // Rows slide, collapse and draw in as filters, sort and the search change them (A11, A13).
   useFlipList(
     listRef,
@@ -93,7 +104,7 @@ export function BroadResults({
     mustGetStarts: "A must player you get doesn't start every week for you",
     looksBetter: "Doesn't look better to them",
   };
-  const show = (row: SearchRow, variant = false): React.ReactNode => (
+  const show = (row: SearchRow, index = 0, variant = false): React.ReactNode => (
     <div key={row.key} data-key={row.key} className="gd-res-group">
       <ResultRow
         model={model}
@@ -101,6 +112,7 @@ export function BroadResults({
         s={s}
         canSave={canSave}
         onAnalyze={onAnalyze}
+        index={index}
         variant={variant}
       />
       {/* One disclosure lists the differences for packages built from this seed. */}
@@ -251,7 +263,7 @@ export function BroadResults({
           <span>Status</span>
           <span />
         </div>
-        {job.rows.map((row) => show(row))}
+        {job.rows.map((row) => show(row, batchIndex.get(row.key) ?? 0))}
       </div>
       {(job.groupsTotal ?? 0) > job.rows.length && (
         <button

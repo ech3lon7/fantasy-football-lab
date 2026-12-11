@@ -24,6 +24,7 @@ import { GradeBadge } from "../../ui/GradeBadge";
 import { PlayerName } from "../../ui/PlayerName";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { Chip } from "../../ui/primitives";
+import { staggerIndex, useValueFlash } from "../../ui/motion";
 
 // The photo is a translucent full-card layer; missing images retain the initials fallback.
 function FieldPhoto({ player }: { player: Player }) {
@@ -119,7 +120,7 @@ function SlotCard({
 }) {
   const player = card.playerId ? (m.byId.get(card.playerId) ?? null) : null;
   return (
-    <article className={`gd-fc gd-fc-${card.tone}${isNew ? " gd-fc-new" : ""}`} draggable={!!player} onDragStart={(event) => { if (player) event.dataTransfer.setData("text/plain", player.id); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); onMove(event.dataTransfer.getData("text/plain")); }}>
+    <article className={`gd-fc m-pop gd-fc-${card.tone}${isNew ? " gd-fc-new" : ""}`} draggable={!!player} onDragStart={(event) => { if (player) event.dataTransfer.setData("text/plain", player.id); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); onMove(event.dataTransfer.getData("text/plain")); }}>
       <div className="gd-fc-ph">
         {/* Reuse the player profile's masked dot texture over the matchup-colored hero background. */}
         <span className="gd-hx-dots" aria-hidden="true" />
@@ -191,6 +192,7 @@ function Slot({
         {
           "--gd-col": card.column,
           "--gd-stagger": index,
+          "--i": staggerIndex(index),
         } as CSSProperties
       }
     >
@@ -278,11 +280,12 @@ function FormationBar({
 }) {
   const canOptimize = preview.changes.length > 0 && preview.conflicts.length === 0;
   const label = manual ? "Unsaved lineup" : optimized ? "Optimized lineup" : view.source;
+  const totalFlash = useValueFlash(view.total);
   return (
     <div className="gd-fm-bar">
       <div className="gd-fm-tot">
         <small>{label} · MPPG</small>
-        <b>{view.total.toFixed(1)}</b>
+        <b className={totalFlash}><span key={view.total}>{view.total.toFixed(1)}</span></b>
         <span>± {view.spread.toFixed(1)}</span>
       </div>
       {manual ? (

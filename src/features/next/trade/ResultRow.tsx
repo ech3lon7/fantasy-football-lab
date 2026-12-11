@@ -39,6 +39,7 @@ export function ResultRow({
   s,
   canSave,
   onAnalyze,
+  index,
   variant = false,
 }: {
   model: Model;
@@ -46,6 +47,7 @@ export function ResultRow({
   s: TradeSearchState;
   canSave: boolean;
   onAnalyze: () => void;
+  index: number;
   variant?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -80,6 +82,7 @@ export function ResultRow({
   return (
     <article
       className="gd-res-grid gd-res-row"
+      style={{ "--i": index } as React.CSSProperties}
       data-variant={variant || undefined}
     >
       <span className="gd-who">

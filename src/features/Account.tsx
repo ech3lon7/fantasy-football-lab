@@ -64,7 +64,7 @@ export function Account({
 
   return (
     <>
-      <section className="gd-card gd-account-card">
+      <section className="gd-card gd-account-card m-pop" style={{ "--i": 0 } as React.CSSProperties}>
         <div className="gd-account-card-head">
           <h2 className="gd-h2">Current dataset</h2>
           <p className="gd-muted">
@@ -126,7 +126,7 @@ export function Account({
           your Supabase plan’s retention.
         </p>
       </section>
-      <section className="gd-card gd-account-card">
+      <section className="gd-card gd-account-card m-pop" style={{ "--i": 1 } as React.CSSProperties}>
         <div className="gd-account-card-head">
           <h2 className="gd-h2">Supabase synchronization</h2>
           <p className="gd-muted">

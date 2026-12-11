@@ -23,16 +23,12 @@
   transform: none !important;
 }
 :root[data-gameday][data-animation="reduced"] .gd-bar,
-:root[data-gameday][data-animation="reduced"] .gd-fc-fill,
-:root[data-gameday][data-animation="reduced"] .gd-versus-bar,
-:root[data-gameday][data-animation="reduced"] .stock-volume-bar,
 :root[data-gameday][data-animation="reduced"] .gd-outlook-svg path,
 :root[data-gameday][data-animation="reduced"] .player-stock-svg path,
 :root[data-gameday][data-animation="reduced"] .gd-pill[aria-pressed="true"],
 :root[data-gameday][data-animation="reduced"] .gd-opt[aria-pressed="true"],
 :root[data-gameday][data-animation="reduced"] .gd-preset[aria-pressed="true"],
 :root[data-gameday][data-animation="reduced"] .gd-seg button[aria-pressed="true"],
-:root[data-gameday][data-animation="reduced"] .gd-verdict[data-tone="bad"],
 :root[data-gameday][data-animation="reduced"] .gd-skeleton {
   animation: none !important;
   clip-path: none !important;
@@ -2349,31 +2345,7 @@
     transform: none;
   }
 }
-@keyframes gd-fc-fade {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes gd-fc-rise {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-:root[data-gameday][data-animation="full"] .gd-fm:not(.gd-fm-optimized) .gd-fc {
-  animation: gd-fc-rise 0.4s ease-out both;
-  animation-delay: calc(var(--gd-stagger, 0) * 40ms);
-}
-:root[data-gameday][data-animation="reduced"] .gd-fm .gd-fc.gd-fc-new {
-  animation: gd-fc-fade 150ms ease-out both;
-}
+
 @media (max-width: 1100px) {
   :root[data-gameday] .gd-fc-ph {
     height: 112px;
@@ -3684,21 +3656,6 @@
   font-weight: 700;
   font-size: 13px;
   text-align: center;
-}
-:root[data-gameday][data-animation="full"] .srow {
-  animation: gd-slidein 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-:root[data-gameday][data-animation="full"] .srow:nth-child(2) {
-  animation-delay: 0.08s;
-}
-:root[data-gameday][data-animation="full"] .srow:nth-child(3) {
-  animation-delay: 0.16s;
-}
-:root[data-gameday][data-animation="full"] .srow:nth-child(4) {
-  animation-delay: 0.24s;
-}
-:root[data-gameday][data-animation="full"] .slot {
-  animation: gd-cardin 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 :root[data-gameday] .gd-side-send,
 :root[data-gameday] .gd-side-receive {
@@ -5375,85 +5332,14 @@
 }
 
 /* Motion System · Section A of the design-fidelity plan.
-   The design's keyframes are ported name for name; every entrance uses backwards fill only.
-   A finished transform or clip-path would re-anchor position: fixed children (the phone
-   verdicts) and would override the hover lifts on cards. */
-@keyframes gd-wipe {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes gd-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes gd-slidein {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes gd-grow-y {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes gd-grow-x {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
+   The shared helpers in motion.css now own entrances; these keyframes remain for
+   the effects that are deliberately not part of the shared vocabulary. */
 @keyframes gd-reveal {
   from {
     clip-path: inset(0 100% 0 0);
   }
   to {
     clip-path: inset(0 0 0 0);
-  }
-}
-
-@keyframes gd-popin {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -80%) scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -100%) scale(1);
-  }
-}
-
-/* SVG callouts cannot use the centred popin transform, so they pop in place. */
-@keyframes gd-callout-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
@@ -5472,61 +5358,6 @@
   }
   to {
     background-position: -200% 0;
-  }
-}
-
-@keyframes gd-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes gd-popup {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes gd-tdrop {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -12px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
-@keyframes gd-scale-in {
-  from {
-    transform: scale(0);
-    opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes gd-cardin {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
@@ -5576,94 +5407,9 @@
   }
 }
 
-/* Screen changes: the whole screen wipes in from the left on every route change. */
-:root[data-gameday][data-animation="full"] .gd-week,
-:root[data-gameday][data-animation="full"] .gd-roster,
-:root[data-gameday][data-animation="full"] .gd-scout,
-:root[data-gameday][data-animation="full"] .gd-league,
-:root[data-gameday][data-animation="full"] .gd-trade,
-:root[data-gameday][data-animation="full"] .gd-lab {
-  animation: gd-wipe 550ms cubic-bezier(0.7, 0, 0.2, 1) backwards;
-}
+/* Screens, headings and lists now enter through the shared motion.css helpers. */
 
-/* Page headings slide in from the left just after the wipe starts. */
-:root[data-gameday][data-animation="full"] .gd-hero > div:first-child,
-:root[data-gameday][data-animation="full"] .gd-roster > .gd-pairs > h2,
-:root[data-gameday][data-animation="full"] .gd-league > section:first-child > h2,
-:root[data-gameday][data-animation="full"] .gd-trade-head > h2,
-:root[data-gameday][data-animation="full"] .gd-lab-head > h2 {
-  animation: gd-slidein 600ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-/* Cards rise in: scouting cards, move cards, roster tiles, League grade tiles,
-   both sides of the Manual analyzer and the Lab's own cards. */
-:root[data-gameday][data-animation="full"] .gd-cards > .gd-pcard,
-:root[data-gameday][data-animation="full"] .gd-moves > .gd-move,
-:root[data-gameday][data-animation="full"] .gd-tiles > .gd-tile,
-:root[data-gameday][data-animation="full"] .gd-grade-btn,
-/* Trade sides now sit inside layout wrappers; retain their entrance animation. */
-:root[data-gameday][data-animation="full"] .gd-sides > div > .gd-side,
-:root[data-gameday][data-animation="full"] .gd-lab-page > .gd-card {
-  animation: gd-cardin 450ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-/* A short stagger so a group arrives as a sequence, not one block. */
-:root[data-gameday][data-animation="full"] .gd-cards > .gd-pcard:nth-child(2),
-:root[data-gameday][data-animation="full"] .gd-moves > .gd-move:nth-child(2),
-:root[data-gameday][data-animation="full"] .gd-tiles > .gd-tile:nth-child(2),
-:root[data-gameday][data-animation="full"] .gd-sides > div:last-child > .gd-side {
-  animation-delay: 60ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-cards > .gd-pcard:nth-child(3),
-:root[data-gameday][data-animation="full"] .gd-moves > .gd-move:nth-child(3),
-:root[data-gameday][data-animation="full"] .gd-tiles > .gd-tile:nth-child(3) {
-  animation-delay: 120ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-cards > .gd-pcard:nth-child(4),
-:root[data-gameday][data-animation="full"] .gd-tiles > .gd-tile:nth-child(4) {
-  animation-delay: 180ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-cards > .gd-pcard:nth-child(5),
-:root[data-gameday][data-animation="full"] .gd-tiles > .gd-tile:nth-child(5) {
-  animation-delay: 240ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-cards > .gd-pcard:nth-child(6),
-:root[data-gameday][data-animation="full"] .gd-tiles > .gd-tile:nth-child(6) {
-  animation-delay: 300ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-cards > .gd-pcard:nth-child(n + 7),
-:root[data-gameday][data-animation="full"] .gd-tiles > .gd-tile:nth-child(n + 7) {
-  animation-delay: 360ms;
-}
-
-/* Charts: bars grow from their baseline, lines and areas reveal left to right,
-   volume bars rise from the axis and callouts pop in. */
-:root[data-gameday][data-animation="full"] .gd-bar > i,
-:root[data-gameday][data-animation="full"] .gd-fc-fill {
-  transform-origin: left center;
-  animation: gd-grow-x 700ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-:root[data-gameday][data-animation="full"] .gd-versus-bar {
-  transform-origin: left center;
-  animation: gd-grow-x 700ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-:root[data-gameday][data-animation="full"] .gd-versus-bar.a {
-  transform-origin: right center;
-}
-
-:root[data-gameday][data-animation="full"] .stock-volume-bar {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: gd-grow-y 700ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
+/* Charts: lines and areas reveal left to right; the bars themselves use m-draw. */
 :root[data-gameday][data-animation="full"] .gd-outlook-mine,
 :root[data-gameday][data-animation="full"] .gd-outlook-median,
 :root[data-gameday][data-animation="full"] .player-stock-svg .stock-fast-ma-line,
@@ -5673,39 +5419,7 @@
   animation: gd-reveal 1s 200ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
 }
 
-:root[data-gameday][data-animation="full"] .gd-outlook-tag {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: gd-callout-pop 500ms 350ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
-}
-
-/* Radar draws in from its centre. */
-:root[data-gameday][data-animation="full"] .gd-radar {
-  transform-origin: 50% 50%;
-  animation: gd-scale-in 700ms 150ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-/* Trade verdict rows slide in one after another; a failed legality check shakes once after arriving. */
-:root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict {
-  animation: gd-slidein 450ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-:root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict:nth-child(2) {
-  animation-delay: 80ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict:nth-child(3) {
-  animation-delay: 160ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict:nth-child(4) {
-  animation-delay: 240ms;
-}
-
-:root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict:nth-child(5) {
-  animation-delay: 320ms;
-}
-
+/* A failed legality check shakes once after arriving. */
 :root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict[data-verdict="legality"][data-tone="bad"] summary {
   animation: gd-shake 360ms ease-in-out 620ms backwards;
 }
@@ -5718,41 +5432,7 @@
   animation: gd-spring-select 200ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
-/* Popovers, the player card they carry, and the Feel menu. */
-:root[data-gameday][data-animation="full"] .gd-popover {
-  animation: gd-popup 350ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-:root[data-gameday][data-animation="full"] .gd-backdrop {
-  animation: gd-fade 200ms ease-out backwards;
-}
-
-:root[data-gameday][data-animation="full"] .gd-menu {
-  animation: gd-drop 250ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-@media (max-width: 719px) {
-  :root[data-gameday][data-animation="full"] .gd-popover {
-    animation: gd-sheet-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  }
-}
-
-@keyframes gd-sheet-enter {
-  from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Inline toasts drop in; they are not centred, so they use the plain drop rather than tdrop. */
-:root[data-gameday][data-animation="full"] .slot-toast-notification,
-:root[data-gameday][data-animation="full"] .trade-toast {
-  animation: gd-drop 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
+/* Popovers, sheets and the Feel menu now pop through motion.css. */
 
 /* Skeleton shimmer while a screen's data is computing. */
 :root[data-gameday][data-animation="full"] .gd-skeleton {
@@ -5772,16 +5452,7 @@
   animation: gd-shimmer 1.2s ease-in-out infinite;
 }
 
-/* Reduced keeps short fades only: the wipe becomes a fade and nothing transforms. */
-:root[data-gameday][data-animation="reduced"] .gd-week,
-:root[data-gameday][data-animation="reduced"] .gd-roster,
-:root[data-gameday][data-animation="reduced"] .gd-scout,
-:root[data-gameday][data-animation="reduced"] .gd-league,
-:root[data-gameday][data-animation="reduced"] .gd-trade,
-:root[data-gameday][data-animation="reduced"] .gd-lab,
-:root[data-gameday][data-animation="reduced"] .gd-popover {
-  animation: gd-fade 180ms ease backwards;
-}
+/* Reduced follows the shared fades in motion.css; nothing transforms. */
 
 /* ==========================================================================
    Section 6: Roster, Depth Chart, Simulator and Starters Lineup

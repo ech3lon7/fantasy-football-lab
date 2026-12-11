@@ -86,7 +86,7 @@ test("Feel menu sets the animation level and closes with Escape", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await enablePreview(page);
   const root = page.locator("html");
-  await expect(root).toHaveAttribute("data-animation", "reduced");
+  await expect(root).toHaveAttribute("data-animation", "off");
   await page.getByRole("button", { name: "Feel", exact: true }).click();
   const group = page.getByRole("group", { name: "Animation" });
   await group.getByRole("button", { name: "Full" }).click();

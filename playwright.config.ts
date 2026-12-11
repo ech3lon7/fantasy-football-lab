@@ -27,6 +27,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.APP_URL ?? "http://127.0.0.1:5174",
     headless: true,
+    // Existing cases measure settled screens: System animation resolves to Off. Motion cases choose Full themselves.
+    reducedMotion: "reduce",
     // Keep evidence for a failed browser case instead of requiring another run to reproduce it.
     trace: "retain-on-failure",
     launchOptions: fs.existsSync(bundled) ? { executablePath: bundled } : {},

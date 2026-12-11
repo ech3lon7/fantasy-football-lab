@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { Draft } from "../../domain/contracts";
 import type { PositionGrade } from "../../domain/lineups";
 import type { Model } from "../../domain/valuation";
@@ -18,6 +18,7 @@ import { useOpenPlayer } from "./PlayerCard";
 import { MPPG_METHOD_NOTE } from "../../domain/mppg";
 import { availabilityTag } from "../../domain/availability";
 import { Chip } from "../../ui/primitives";
+import { replay, staggerIndex, useValueFlash } from "../../ui/motion";
 
 // The outlook line chart: the user's modeled starters against the league median, one point per remaining week.
 function OutlookChart({ summary }: { summary: WeekSummary }) {
@@ -190,6 +191,13 @@ export function Week({
   );
   const { outlook } = s;
   const wl = useMemo(() => weeklyLineup(m, team), [m, team]);
+  const totalFlash = useValueFlash(wl.totalMppg);
+  const bars = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    bars.current
+      ?.querySelectorAll<HTMLElement>(".gd-bar > i")
+      .forEach((el) => replay(el, "m-draw"));
+  }, [s, wl]);
   const openPlayer = useOpenPlayer();
   return (
     <div className="gd-week">
@@ -258,7 +266,7 @@ export function Week({
                 ▲ Starters · Week {wl.week} MPPG
               </div>
               <div className="wtot-score">
-                <strong>{wl.totalMppg.toFixed(1)}</strong>
+                <strong className={totalFlash}><span key={wl.totalMppg}>{wl.totalMppg.toFixed(1)}</span></strong>
                 <span>± {wl.totalSpread.toFixed(1)}</span>
               </div>
             </div>
@@ -318,7 +326,8 @@ export function Week({
               return (
                 <div
                   key={`${row.slot}-${idx}`}
-                  className={`wl${row.isNewStarter ? " wl-diff" : ""}`}
+                  className={`wl m-pop${row.isNewStarter ? " wl-diff" : ""}`}
+                  style={{ "--i": staggerIndex(idx) } as CSSProperties}
                 >
                   <b className="wl-slot" style={{ fontFamily: "var(--gd-font-mono, monospace)", fontSize: "14px" }}>
                     {row.slot}
@@ -448,7 +457,7 @@ export function Week({
             {s.moves.length === 1 ? "" : "s"} this week
           </h2>
           <div className="gd-moves">
-            {s.moves.map((move) => {
+            {s.moves.map((move, index) => {
               const p = move.playerId ? m.byId.get(move.playerId) : undefined;
               const buttonLabel =
                 move.kind === "trade"
@@ -459,7 +468,8 @@ export function Week({
               return (
                 <a
                   key={move.kind}
-                  className={`gd-move gd-move-${move.kind}`}
+                  className={`gd-move gd-move-${move.kind} m-pop`}
+                  style={{ "--i": staggerIndex(index) } as CSSProperties}
                   href={move.href}
                 >
                   {/* Move recommendations use the player's photo as a translucent card background. */}
@@ -501,6 +511,7 @@ export function Week({
       <section aria-label="Scoreboard" className="gd-score">
         <h2 className="gd-h2">Scoreboard · you vs league median</h2>
         <div
+          ref={bars}
           className="gd-score-rows"
           role="table"
           aria-label="Starter value by position"
@@ -511,8 +522,13 @@ export function Week({
             <span role="columnheader">Median</span>
             <span role="columnheader">Grade</span>
           </div>
-          {s.scoreboard.rows.map((r) => (
-            <div className="gd-score-row" role="row" key={r.position}>
+          {s.scoreboard.rows.map((r, index) => (
+            <div
+              className="gd-score-row m-pop"
+              style={{ "--i": staggerIndex(index) } as CSSProperties}
+              role="row"
+              key={r.position}
+            >
               <b role="rowheader">{r.position}</b>
               <span
                 className="gd-bar"

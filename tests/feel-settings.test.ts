@@ -12,7 +12,7 @@ import {
 
 describe("animation level", () => {
   it("System follows the reduced-motion request", () => {
-    expect(resolveAnimation("system", true)).toBe("reduced");
+    expect(resolveAnimation("system", true)).toBe("off");
     expect(resolveAnimation("system", false)).toBe("full");
   });
   it("explicit choices ignore the device", () => {

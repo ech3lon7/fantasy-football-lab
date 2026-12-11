@@ -1,24 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Model } from "../../domain/valuation";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
 import type { MppgRange } from "../../domain/mppg-range";
 import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, swapRangeGeometry, swapRangeScale, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
 import { backupLastName, cardNameParts } from "../../domain/view/formation";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
+import { firstOpen, flipSiblings, replay, staggerIndex, useValueFlash } from "../../ui/motion";
 import { useOpenPlayer } from "./PlayerCard";
 
 const decimal = (value: number | null) => value === null ? "—" : value.toFixed(1);
 const valueClass = (value: number | null) => value === null || value === 0 ? "" : value > 0 ? "gd-sf-positive" : "gd-sf-negative";
 const toneWords = { good: "good matchup", neutral: "neutral matchup", bad: "bad matchup", out: "bye/out" };
-const rowStyle = (index: number) => ({ "--sf-index": Math.min(index, 12) }) as CSSProperties;
+const rowStyle = (index: number) => ({ "--i": staggerIndex(index) }) as CSSProperties;
 
 function SwapRangeBar({ range, value, scale, tone }: { range: MppgRange | null; value: number | null; scale: { low: number; high: number }; tone: string }) {
   if (range === null) return <span>—</span>;
   const geometry = swapRangeGeometry(range, value, scale);
   return <span className={`gd-sf-range gd-fc-${tone}`} role="img" aria-label={`Range ${decimal(range.low)} to ${decimal(range.high)}`}>
-    <i className="gd-sf-outer" style={{ left: `${geometry.outerLeft}%`, width: `${geometry.outerWidth}%` }} />
-    <i className="gd-sf-inner" style={{ left: `${geometry.innerLeft}%`, width: `${geometry.innerWidth}%` }} />
-    {value !== null && <i className="gd-sf-tick" style={{ left: `${geometry.tick}%` }} />}
+    <i className="gd-sf-outer m-draw" style={{ left: `${geometry.outerLeft}%`, width: `${geometry.outerWidth}%` }} />
+    <i className="gd-sf-inner m-draw" style={{ left: `${geometry.innerLeft}%`, width: `${geometry.innerWidth}%` }} />
+    {value !== null && <i className="gd-sf-tick m-fade" style={{ left: `${geometry.tick}%` }} />}
   </span>;
 }
 
@@ -32,11 +33,17 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
   const signature = JSON.stringify(scenario);
   const ctx = useMemo<SwapContext>(() => ({ real, projected: m, scenario, team, lineupsRaw }), [real, m, scenario, team, lineupsRaw]);
   const view = useMemo(() => swapFinderView(ctx), [ctx]);
+  const totalFlash = useValueFlash(view.total);
+  const diffFlash = useValueFlash(view.diff);
+  const countFlash = useValueFlash(`${view.active}/${view.capacity}`);
   const openPlayer = useOpenPlayer();
+  const listRef = useRef<HTMLElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const beforeRef = useRef<Map<Element, DOMRect> | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
-  const [first] = useState(() => !sessionStorage.getItem("ffl-sf-opened"));
-  useEffect(() => { sessionStorage.setItem("ffl-sf-opened", "1"); }, []);
+  const [first] = useState(() => firstOpen("swap-finder"));
   const [bestState, setBest] = useState<{ ctx: SwapContext; rows: SwapRow[] }>();
   const best = bestState?.ctx === ctx ? bestState.rows : cachedBestSwaps(ctx);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -45,6 +52,19 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
   const selectionActive = useRef(false);
   const selectedView = view.rows.find((row) => row.player.id === selected) ?? null;
   const selectedId = selectedView?.player.id;
+  useLayoutEffect(() => {
+    if (cardRef.current) replay(cardRef.current, "m-swipe-in-r");
+  }, [selectedId]);
+  useLayoutEffect(() => {
+    if (status?.message && statusRef.current) replay(statusRef.current, "m-fade");
+  }, [status?.message]);
+  // Removed roster rows leave a gap; the siblings close it with a transform-only FLIP.
+  useLayoutEffect(() => {
+    if (beforeRef.current && listRef.current) {
+      flipSiblings(listRef.current, beforeRef.current);
+      beforeRef.current = null;
+    }
+  }, [signature]);
   const [candidateState, setCandidateState] = useState<{ ctx: SwapContext; cutId: string; done: number; total: number; result?: CandidateResult }>();
   const candidates = selectedId ? cachedCandidates(ctx, selectedId) ?? (candidateState?.ctx === ctx && candidateState.cutId === selectedId ? candidateState.result : undefined) : undefined;
   const selectionProgress = candidateState?.ctx === ctx && candidateState.cutId === selectedId ? candidateState : { done: 0, total: 0 };
@@ -137,51 +157,69 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
   const nameParts = selectedView ? cardNameParts(selectedView.player) : null;
   const scale = swapRangeScale([selectedView?.mppg.range ?? null, ...replacements.map((entry) => entry.view?.mppg.range ?? null)]);
   const apply = (moves: ScenarioMove[], message: string) => setStatus(tryPair(moves, message));
+  // A delayed cut must apply on top of whatever changed while its row was leaving.
+  const latestTryPair = useRef(tryPair);
+  latestTryPair.current = tryPair;
   const swap = (row: SwapRow) => {
     const cut = m.byId.get(row.cutId)!.name;
     const message = row.addId === null
       ? `Cut ${cut} (${fmt(row.week)} this week, ${fmt(row.rest)}/wk rest of season). Kept — Undo steps back.`
       : `Add ${m.byId.get(row.addId)!.name}, cut ${cut} (${fmt(row.week)} this week, ${fmt(row.rest)}/wk rest of season). Kept — Undo steps back.`;
-    apply(swapClickMoves(ctx, row), message);
+    const container = listRef.current;
+    const removed = container?.querySelector<HTMLElement>(`[data-player="${row.cutId}"]`);
+    const animate = !!container && !!removed && document.documentElement.dataset.animation === "full";
+    if (animate) {
+      beforeRef.current = new Map(
+        Array.from(container!.children).map((child) => [child, child.getBoundingClientRect()]),
+      );
+      removed!.classList.add("m-removing");
+    }
+    const moves = swapClickMoves(ctx, row);
+    if (!animate) { apply(moves, message); return; }
+    setTimeout(() => {
+      const result = latestTryPair.current(moves, message);
+      if (!result.ok) removed!.classList.remove("m-removing");
+      setStatus(result);
+    }, 200);
   };
   return <section className="gd-sf" aria-label="Swap finder" data-feel={filters.animation} data-first={first ? "1" : undefined}>
-    <section className="gd-sf-list" aria-label="Simulation roster">
-      <header><h2>Roster</h2><span className="gd-sf-count" data-over={view.excess > 0 ? "1" : undefined}>{view.active}/{view.capacity}</span></header>
+    <section ref={listRef} className="gd-sf-list" aria-label="Simulation roster">
+      <header><h2>Roster</h2><span className={`gd-sf-count ${countFlash}`} data-over={view.excess > 0 ? "1" : undefined}><span key={`${view.active}/${view.capacity}`}>{view.active}/{view.capacity}</span></span></header>
       {view.excess > 0 && <p>Roster is {view.active}/{view.capacity} — cut {view.excess} to make it legal</p>}
-      {view.rows.map((row, index) => <div key={`${signature}/${row.player.id}`} style={rowStyle(index)} className="gd-sf-roster-row" data-player={row.player.id} data-selected={selected === row.player.id ? "1" : undefined} data-added={row.added ? "1" : undefined}>
-        <small>{row.label}</small><PlayerPhoto player={row.player} size={30} />
+      {view.rows.map((row, index) => <div key={row.player.id} style={rowStyle(index)} className={`gd-sf-roster-row${row.added ? " gd-fcswap" : " m-pop"}`} data-player={row.player.id} data-selected={selected === row.player.id ? "1" : undefined} data-added={row.added ? "1" : undefined}>
+        <small className="m-fade">{row.label}</small><PlayerPhoto player={row.player} size={30} />
         <button className="gd-sf-name" aria-pressed={selected === row.player.id} onClick={() => setSelected(selected === row.player.id ? null : row.player.id)}>{row.player.name}</button>
-        <b className="gd-sf-number">{decimal(row.mppg.value)}</b>
+        <b className="gd-sf-number m-fade">{decimal(row.mppg.value)}</b>
         {row.action && <button title={`${row.starter ? "Bench" : "Start"} ${row.player.name}${row.starter ? "" : ` at ${row.action.slot}`} (${fmt(row.action.week)})`} onClick={() => apply([row.action!.move], row.starter
           ? `Benched ${row.player.name} (${fmt(row.action!.week)} this week). Kept — Undo steps back.`
           : `Started ${row.player.name} at ${row.action!.slot} (${fmt(row.action!.week)} this week). Kept — Undo steps back.`)}>{row.starter ? "Bench" : "Start"}</button>}
       </div>)}
     </section>
     {!selectedView ? <section className="gd-sf-best" aria-label="Best swaps"><h2>Best swaps this week</h2>
-      {best === undefined ? <p role="status">Checking free agents… {progress.done}/{progress.total}</p> : best.length === 0 ? <p>No free agent improves this week's lineup or the rest of the season.</p> : best.map((row, index) => <div className="gd-sf-best-row" style={rowStyle(index)} key={`${signature}/${row.cutId}/${row.addId}`}>
+      {best === undefined ? <p role="status">Checking free agents… {progress.done}/{progress.total}</p> : best.length === 0 ? <p>No free agent improves this week's lineup or the rest of the season.</p> : best.map((row, index) => <div className="gd-sf-best-row m-pop" style={rowStyle(index)} key={`${signature}/${row.cutId}/${row.addId}`}>
         <div><b>Add <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${m.byId.get(row.addId!)!.name}`} onClick={() => openPlayer(row.addId!, [row.addId!, row.cutId])}><PlayerPhoto player={m.byId.get(row.addId!)!} size={30} />{m.byId.get(row.addId!)!.name}</button> · cut <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${m.byId.get(row.cutId)!.name}`} onClick={() => openPlayer(row.cutId, [row.addId!, row.cutId])}>{m.byId.get(row.cutId)!.name}</button></b><p><span className={valueClass(row.week)}>{fmt(row.week)} this week</span> · <span className={valueClass(row.rest)}>{fmt(row.rest)}/wk rest of season</span></p></div>
         <button onClick={() => setSelected(row.cutId)}>Compare</button><button onClick={() => swap(row)}>Swap</button>
       </div>)}
     </section> : <section className="gd-sf-pick" aria-label="Replacement finder"><h2>Replace {selectedView.player.name}?</h2>
-      <article key={selectedView.player.id} className={`gd-sf-card gd-fc gd-fc-ph gd-fc-${selectedView.tone}`}>
+      <article ref={cardRef} className={`gd-sf-card gd-fc gd-fc-ph gd-fc-${selectedView.tone} m-swipe-in-r`}>
         <span className="gd-hx-dots" /><span className="gd-sf-portrait"><PlayerPhoto player={selectedView.player} size="fill" /></span>
         <strong className="gd-sf-badge">{decimal(selectedView.mppg.value)}</strong>
-        <button type="button" className="gd-sf-card-name gd-sf-plink" aria-label={`Open player card: ${selectedView.player.name}`} onClick={() => openPlayer(selectedView.player.id)}>{nameParts!.first && <span>{nameParts!.first}</span>}<b>{nameParts!.last}</b><span>{selectedView.player.pos} · {selectedView.player.nfl}</span>{selectedView.player.injury && selectedView.player.injury.toUpperCase() !== "ACTIVE" && <span>{selectedView.player.injury}</span>}<small>vs {selectedView.matchup?.opponent ?? "—"} · {toneWords[selectedView.tone]}</small></button>
+        <button type="button" className="gd-sf-card-name gd-sf-plink" aria-label={`Open player card: ${selectedView.player.name}`} onClick={() => openPlayer(selectedView.player.id)}>{nameParts!.first && <span>{nameParts!.first}</span>}<b>{nameParts!.last}</b><span>{selectedView.player.pos} · {selectedView.player.nfl}</span>{selectedView.player.injury && selectedView.player.injury.toUpperCase() !== "ACTIVE" && <span>{selectedView.player.injury}</span>}<small className="m-fade">vs {selectedView.matchup?.opponent ?? "—"} · {toneWords[selectedView.tone]}</small></button>
       </article>
-      <div className="gd-sf-card-range"><SwapRangeBar range={selectedView.mppg.range} value={selectedView.mppg.value} scale={scale} tone={selectedView.tone} /><small>bad · normal · great</small></div>
+      <div className="gd-sf-card-range"><SwapRangeBar range={selectedView.mppg.range} value={selectedView.mppg.value} scale={scale} tone={selectedView.tone} /><small className="m-fade">bad · normal · great</small></div>
       {candidates === undefined ? <p role="status">Finding replacements… {selectionProgress.done}/{selectionProgress.total}</p> : candidates.blocked ? <p className="gd-sf-blocked">Undroppable in ESPN — he can't be cut, so no swap is possible</p> : <table className="gd-sf-table" data-cut-id={candidates.rows[0]?.cutId}><thead><tr><th>Replacement</th><th>MPPG</th><th>Range</th><th>Season EPPG</th><th>Best lineup wk {m.current}</th><th>Rest of season /wk</th><th /></tr></thead><tbody>
-        {replacements.map(({ row, view: replacement }, index) => <tr style={rowStyle(index)} key={`${signature}/${selected}/${row.addId ?? "cut"}`}>
-          <td className="gd-sf-replacement">{replacement ? <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${replacement.player.name}`} onClick={() => openPlayer(replacement.player.id, replacementIds)}><PlayerPhoto player={replacement.player} size={28} /><span className="gd-sf-replacement-ident"><b>{replacement.player.name}</b><small>{replacement.player.pos} · {replacement.player.nfl} vs {replacement.matchup?.opponent ?? "—"}{replacement.player.injury && replacement.player.injury.toUpperCase() !== "ACTIVE" ? ` · ${replacement.player.injury}` : ""} · <span>FA</span></small></span></button> : "Nobody — just cut him"}</td>
-          <td data-label="MPPG" className="gd-sf-number">{decimal(row.mppg)}</td><td className="gd-sf-table-range">{replacement ? <SwapRangeBar range={replacement.mppg.range} value={row.mppg} scale={scale} tone={replacement.tone} /> : "—"}</td>
-          <td data-label="Season EPPG" className="gd-sf-number">{decimal(row.eppg)} {row.eppg !== null && <span className={valueClass(row.eppgDiff)}>({fmt(row.eppgDiff)})</span>}</td>
-          <td data-label={`Best lineup wk ${m.current}`} className={`gd-sf-number ${valueClass(row.week)}`}>{fmt(row.week)}</td><td data-label="Rest of season /wk" className={`gd-sf-number ${valueClass(row.rest)}`}>{fmt(row.rest)}</td>
+        {replacements.map(({ row, view: replacement }, index) => <tr className="m-pop" style={rowStyle(index)} key={`${signature}/${selected}/${row.addId ?? "cut"}`}>
+          <td className="gd-sf-replacement">{replacement ? <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${replacement.player.name}`} onClick={() => openPlayer(replacement.player.id, replacementIds)}><PlayerPhoto player={replacement.player} size={28} /><span className="gd-sf-replacement-ident"><b>{replacement.player.name}</b><small className="m-fade">{replacement.player.pos} · {replacement.player.nfl} vs {replacement.matchup?.opponent ?? "—"}{replacement.player.injury && replacement.player.injury.toUpperCase() !== "ACTIVE" ? ` · ${replacement.player.injury}` : ""} · <span>FA</span></small></span></button> : "Nobody — just cut him"}</td>
+          <td data-label="MPPG" className="gd-sf-number m-fade">{decimal(row.mppg)}</td><td className="gd-sf-table-range">{replacement ? <SwapRangeBar range={replacement.mppg.range} value={row.mppg} scale={scale} tone={replacement.tone} /> : "—"}</td>
+          <td data-label="Season EPPG" className="gd-sf-number m-fade">{decimal(row.eppg)} {row.eppg !== null && <span className={valueClass(row.eppgDiff)}>({fmt(row.eppgDiff)})</span>}</td>
+          <td data-label={`Best lineup wk ${m.current}`} className={`gd-sf-number m-fade ${valueClass(row.week)}`}>{fmt(row.week)}</td><td data-label="Rest of season /wk" className={`gd-sf-number m-fade ${valueClass(row.rest)}`}>{fmt(row.rest)}</td>
           <td className="gd-sf-action"><button onClick={() => swap(row)}>{row.addId === null ? "Cut" : "Swap"}</button></td>
         </tr>)}
       </tbody></table>}
     </section>}
     <section className="gd-sf-strip" aria-label="Simulation lineup">
       <div role="status" className="gd-sf-status" data-ok={status?.ok ? "1" : "0"}>{status?.message}</div>
-      <div className="gd-sf-strip-controls"><strong className="gd-sf-total">Live {decimal(view.liveTotal)} → {decimal(view.total)}</strong><span className="gd-sf-diff">{fmt(view.diff)}</span>
+      <div className="gd-sf-strip-controls"><strong className={`gd-sf-total ${totalFlash}`}><span key={view.total}>Live {decimal(view.liveTotal)} → {decimal(view.total)}</span></strong><span className={`gd-sf-diff ${diffFlash}`}><span key={view.diff}>{fmt(view.diff)}</span></span>
         {view.bestGain > 0 && <><span>Best lineup would add {fmt(view.bestGain)}</span><button onClick={() => apply([bestLineupMove(ctx)], `Best lineup set (${fmt(view.bestGain)} this week). Kept — Undo steps back.`)}>Use best lineup</button></>}
         <button disabled={!canUndo} onClick={onUndo}>Undo</button><button disabled={!canRedo} onClick={onRedo}>Redo</button><button onClick={onBackToLive}>Back to live</button>
       </div>

@@ -131,7 +131,7 @@ export function PlayerHero({
             <span>Form</span>
             <i aria-hidden="true">
               {form.widthPct !== null && (
-                <b style={{ width: `${form.widthPct}%` }} />
+                <b className="m-draw" style={{ width: `${form.widthPct}%` }} />
               )}
             </i>
             <span>{form.label}</span>
