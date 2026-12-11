@@ -2,7 +2,8 @@ import { performance } from "node:perf_hooks";
 import { swapFinderFixture } from "../fixtures";
 import { evaluate } from "../../src/domain/valuation";
 import { appendScenarioMove, applyRosterScenario, scenarioTeamImpact, type RosterScenario } from "../../src/domain/roster-scenarios";
-import { swapCandidates, bestSwaps, bestSwapCutIds, bestLineupTotal, candidatePlan, scoreSwap, type SwapContext } from "../../src/domain/swap-finder";
+import { swapCandidates, bestSwaps, bestSwapCutIds, bestLineupTotal, candidatePlan, historyRows, scoreSwap, swapFinderView, type SwapContext } from "../../src/domain/swap-finder";
+import { movePauseFixture } from "../swap-finder-move-fixture";
 
 export interface SwapSpeedReport {
   roster: number;
@@ -12,6 +13,9 @@ export interface SwapSpeedReport {
   starterCandidatesMs: number;
   bestSwapsMs: number;
   fourScoresMs: number;
+  viewZeroMs: number;
+  viewSixMs: number;
+  appendedHistoryMs: number;
   score: { cutId: string; addId: string; applyRosterScenarioMs: number; bestLineupTotalMs: number; scenarioTeamImpactMs: number };
   calls: { swapCandidates: number; scoredRowsPerCut: number[]; applyRosterScenarioScoring: number; applyRosterScenarioIncludingSetup: number };
 }
@@ -66,13 +70,28 @@ export async function measureSwapFinder(): Promise<SwapSpeedReport> {
   scenarioTeamImpact(impact.real, impactAfter, "1");
   const scenarioTeamImpactMs = performance.now() - start;
 
+  const rebuild = await movePauseFixture();
+  const zero = rebuild.at(0);
+  start = performance.now();
+  swapFinderView(zero);
+  const viewZeroMs = performance.now() - start;
+  for (let n = 1; n < 6; n++) swapFinderView(rebuild.at(n));
+  const six = rebuild.at(6);
+  start = performance.now();
+  swapFinderView(six);
+  const viewSixMs = performance.now() - start;
+  const seven = rebuild.at(7);
+  start = performance.now();
+  historyRows(seven);
+  const appendedHistoryMs = performance.now() - start;
+
   const cuts = bestSwapCutIds(best);
   const scoredRowsPerCut = cuts.map((id) => candidatePlan(best, id).toScore.length);
   const applyRosterScenarioScoring = scoredRowsPerCut.reduce((total, rows) => total + rows, 0);
   return {
     roster: best.projected.players.filter((p) => p.owner === "1").length,
     freeAgents: best.projected.players.filter((p) => p.owner === "0").length,
-    candidateLimit: 40, swapCandidatesMs, starterCandidatesMs, bestSwapsMs, fourScoresMs,
+    candidateLimit: 40, swapCandidatesMs, starterCandidatesMs, bestSwapsMs, fourScoresMs, viewZeroMs, viewSixMs, appendedHistoryMs,
     score: { cutId, addId, applyRosterScenarioMs, bestLineupTotalMs, scenarioTeamImpactMs },
     calls: { swapCandidates: cuts.length, scoredRowsPerCut, applyRosterScenarioScoring, applyRosterScenarioIncludingSetup: applyRosterScenarioScoring + 1 },
   };

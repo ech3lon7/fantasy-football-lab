@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { Model } from "../../domain/valuation";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
 import type { MppgRange } from "../../domain/mppg-range";
-import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, swapRangeGeometry, swapRangeScale, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
+import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, rowAction, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, swapRangeGeometry, swapRangeScale, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
 import { backupLastName, cardNameParts } from "../../domain/view/formation";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { firstOpen, flipSiblings, replay, staggerIndex, useValueFlash } from "../../ui/motion";
@@ -21,6 +21,26 @@ function SwapRangeBar({ range, value, scale, tone }: { range: MppgRange | null; 
     <i className="gd-sf-inner m-draw" style={{ left: `${geometry.innerLeft}%`, width: `${geometry.innerWidth}%` }} />
     {value !== null && <i className="gd-sf-tick m-fade" style={{ left: `${geometry.tick}%` }} />}
   </span>;
+}
+
+function RowActionButton({ ctx, row, apply, fail }: {
+  ctx: SwapContext; row: ReturnType<typeof swapFinderView>["rows"][number];
+  apply: (moves: ScenarioMove[], message: string) => void;
+  fail: (message: string) => void;
+}) {
+  const [title, setTitle] = useState<{ ctx: SwapContext; text: string }>();
+  const actionName = `${row.starter ? "Bench" : "Start"} ${row.player.name}`;
+  const describe = () => {
+    const action = rowAction(ctx, row.player.id);
+    if (action) setTitle({ ctx, text: `${actionName}${row.starter ? "" : ` at ${action.slot}`} (${fmt(action.week)})` });
+  };
+  return <button title={title?.ctx === ctx ? title.text : actionName} onPointerEnter={describe} onFocus={describe} onClick={() => {
+    const action = rowAction(ctx, row.player.id);
+    if (!action) { fail(`${row.player.name} can't start in any open slot.`); return; }
+    apply([action.move], row.starter
+      ? `Benched ${row.player.name} (${fmt(action.week)} this week). Kept — Undo steps back.`
+      : `Started ${row.player.name} at ${action.slot} (${fmt(action.week)} this week). Kept — Undo steps back.`);
+  }}>{row.starter ? "Bench" : "Start"}</button>;
 }
 
 export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, onBackToLive, canUndo, canRedo }: {
@@ -196,9 +216,7 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
         <small className="m-fade">{row.label}</small><PlayerPhoto player={row.player} size={30} />
         <button className="gd-sf-name" aria-pressed={selected === row.player.id} onClick={() => setSelected(selected === row.player.id ? null : row.player.id)}>{row.player.name}</button>
         <b className="gd-sf-number m-fade">{decimal(row.mppg.value)}</b>
-        {row.action && <button title={`${row.starter ? "Bench" : "Start"} ${row.player.name}${row.starter ? "" : ` at ${row.action.slot}`} (${fmt(row.action.week)})`} onClick={() => apply([row.action!.move], row.starter
-          ? `Benched ${row.player.name} (${fmt(row.action!.week)} this week). Kept — Undo steps back.`
-          : `Started ${row.player.name} at ${row.action!.slot} (${fmt(row.action!.week)} this week). Kept — Undo steps back.`)}>{row.starter ? "Bench" : "Start"}</button>}
+        {row.canAct && <RowActionButton ctx={ctx} row={row} apply={apply} fail={(message) => setStatus({ ok: false, message })} />}
       </div>)}
     </section>
     {!selectedView ? <section className="gd-sf-best" aria-label="Best swaps"><h2>Best swaps this week</h2>

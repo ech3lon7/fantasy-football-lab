@@ -34,11 +34,12 @@ const current = (m: Model, team: string, raw?: string) => optimizeLineup(m, team
 const descending = (a: number | null, b: number | null) => a === null ? b === null ? 0 : 1 : b === null ? -1 : b - a;
 
 export type CandidateResult = { blocked: string | null; rows: SwapRow[] };
-let candidateCache: { real: Model; projected: Model; team: string; signature: string; lineupsRaw?: string; results: Map<string, CandidateResult>; baseline?: { week: number; rest: number | null } } | undefined;
+type RowAction = { move: ScenarioMove; week: number; slot: string };
+let candidateCache: { real: Model; projected: Model; team: string; signature: string; lineupsRaw?: string; results: Map<string, CandidateResult>; actions: Map<string, RowAction | null>; baseline?: { week: number; rest: number | null } } | undefined;
 function candidatesForContext(ctx: SwapContext) {
   const signature = JSON.stringify(ctx.scenario);
   if (!candidateCache || candidateCache.real !== ctx.real || candidateCache.projected !== ctx.projected || candidateCache.team !== ctx.team || candidateCache.signature !== signature || candidateCache.lineupsRaw !== ctx.lineupsRaw) {
-    candidateCache = { real: ctx.real, projected: ctx.projected, team: ctx.team, signature, lineupsRaw: ctx.lineupsRaw, results: new Map() };
+    candidateCache = { real: ctx.real, projected: ctx.projected, team: ctx.team, signature, lineupsRaw: ctx.lineupsRaw, results: new Map(), actions: new Map() };
   }
   return candidateCache;
 }
@@ -154,6 +155,29 @@ export function benchMove(ctx: SwapContext, id: string): ScenarioMove {
   const assignments = formationLineup(ctx.projected, ctx.team, ctx.lineupsRaw).lineup.map((slot) => slot.playerId === id ? null : slot.playerId);
   return { kind: "lineup", team: ctx.team, ids: assignments.filter((x): x is string => x !== null), assignments };
 }
+export function rowAction(ctx: SwapContext, id: string): { move: ScenarioMove; week: number; slot: string } | null {
+  const cache = candidatesForContext(ctx).actions;
+  if (cache.has(id)) return cache.get(id)!;
+  const player = ctx.projected.byId.get(id);
+  let action: RowAction | null = null;
+  if (player?.owner === ctx.team) {
+    const lineup = formationLineup(ctx.projected, ctx.team, ctx.lineupsRaw).lineup;
+    const labels = slotLabels(lineup.map((slot) => slot.slot));
+    const index = lineup.findIndex((slot) => slot.playerId === id);
+    if (index !== -1) {
+      const move = benchMove(ctx, id);
+      const after = applyRosterScenario(ctx.real, appendScenarioMove(ctx.scenario, move), ctx.lineupsRaw);
+      const week = round1(current(after, ctx.team, after.simulation?.lineupsRaw).currentTotal - scenarioTotal(ctx));
+      action = { move, week, slot: labels[index] };
+    } else if (player.slot !== 21) {
+      const start = slotForStart(ctx, id);
+      const target = start?.assignments.indexOf(id) ?? -1;
+      if (start) action = { move: { kind: "lineup", team: ctx.team, ids: start.assignments.filter((value): value is string => value !== null), assignments: start.assignments }, week: start.week, slot: labels[target] };
+    }
+  }
+  cache.set(id, action);
+  return action;
+}
 export function bestLineupMove(ctx: SwapContext): ScenarioMove {
   const assignments = current(ctx.projected, ctx.team, ctx.lineupsRaw).slots.map((slot) => slot.playerId);
   return { kind: "lineup", team: ctx.team, ids: assignments.filter((x): x is string => x !== null), assignments };
@@ -163,6 +187,29 @@ export function scenarioTotal(ctx: SwapContext): number { return current(ctx.pro
 
 export interface HistoryRow { label: string; delta: number | null }
 let historyCache: { real: Model; projected: Model; team: string; signature: string; lineupsRaw?: string; rows: HistoryRow[] } | undefined;
+type PrefixTotals = { best: number; current: number; touches: boolean; ids: string[] };
+let prefixCache: { real: Model; team: string; lineupsRaw?: string; totals: Map<string, PrefixTotals> } | undefined;
+function historyPrefix(ctx: SwapContext, end: number): PrefixTotals {
+  if (!prefixCache || prefixCache.real !== ctx.real || prefixCache.team !== ctx.team || prefixCache.lineupsRaw !== ctx.lineupsRaw) {
+    prefixCache = { real: ctx.real, team: ctx.team, lineupsRaw: ctx.lineupsRaw, totals: new Map() };
+  }
+  const moves = ctx.scenario.moves.slice(0, end);
+  const signature = JSON.stringify(moves);
+  const cached = prefixCache.totals.get(signature);
+  if (cached) return cached;
+  const model = applyRosterScenario(ctx.real, { ...ctx.scenario, moves, cursor: end }, ctx.lineupsRaw);
+  let start = Math.max(0, end - 1);
+  const group = moves[start]?.group;
+  while (group && start > 0 && moves[start - 1].group === group) start--;
+  const totals: PrefixTotals = {
+    best: bestLineupTotal(model, ctx.team, model.simulation?.lineupsRaw),
+    current: current(model, ctx.team, model.simulation?.lineupsRaw).currentTotal,
+    touches: moves.slice(start).some((move) => move.kind === "move" ? move.from === ctx.team || move.to === ctx.team : move.kind === "trade" ? move.teamA === ctx.team || move.teamB === ctx.team : move.team === ctx.team),
+    ids: formationLineup(model, ctx.team, model.simulation?.lineupsRaw).lineup.map((slot) => slot.playerId).filter((id): id is string => id !== null),
+  };
+  prefixCache.totals.set(signature, totals);
+  return totals;
+}
 export function historyRows(ctx: SwapContext): HistoryRow[] {
   const signature = JSON.stringify(ctx.scenario);
   if (historyCache && historyCache.real === ctx.real && historyCache.projected === ctx.projected && historyCache.team === ctx.team && historyCache.signature === signature && historyCache.lineupsRaw === ctx.lineupsRaw) return historyCache.rows;
@@ -174,10 +221,8 @@ export function historyRows(ctx: SwapContext): HistoryRow[] {
     const group = ctx.scenario.moves[start].group;
     while (group && end < ctx.scenario.cursor && ctx.scenario.moves[end].group === group) end++;
     const steps = ctx.scenario.moves.slice(start, end);
-    const replay = (cursor: number) => applyRosterScenario(ctx.real, { ...ctx.scenario, moves: ctx.scenario.moves.slice(0, cursor), cursor }, ctx.lineupsRaw);
-    const before = replay(start), after = replay(end);
-    const beforeIds = formationLineup(before, ctx.team, before.simulation?.lineupsRaw).lineup.map((s) => s.playerId).filter((id): id is string => id !== null);
-    const afterIds = formationLineup(after, ctx.team, after.simulation?.lineupsRaw).lineup.map((s) => s.playerId).filter((id): id is string => id !== null);
+    const before = historyPrefix(ctx, start), after = historyPrefix(ctx, end);
+    const beforeIds = before.ids, afterIds = after.ids;
     const label = (moves: ScenarioMove[]): string => {
       const trade = moves.find((move) => move.kind === "trade");
       if (trade?.kind === "trade") return trade.teamA === ctx.team || trade.teamB === ctx.team ? `Trade with ${teamName(trade.teamA === ctx.team ? trade.teamB : trade.teamA)}` : `Trade: ${teamName(trade.teamA)} ↔ ${teamName(trade.teamB)}`;
@@ -206,11 +251,10 @@ export function historyRows(ctx: SwapContext): HistoryRow[] {
       }
       return moves.map((move) => label([move])).join(" + ");
     };
-    const touches = steps.some((move) => move.kind === "move" ? move.from === ctx.team || move.to === ctx.team : move.kind === "trade" ? move.teamA === ctx.team || move.teamB === ctx.team : move.team === ctx.team);
     const lineupOnly = steps.every((move) => move.kind === "lineup");
-    const delta = !touches ? null : round1(lineupOnly
-      ? current(after, ctx.team, after.simulation?.lineupsRaw).currentTotal - current(before, ctx.team, before.simulation?.lineupsRaw).currentTotal
-      : bestLineupTotal(after, ctx.team, after.simulation?.lineupsRaw) - bestLineupTotal(before, ctx.team, before.simulation?.lineupsRaw));
+    const delta = !after.touches ? null : round1(lineupOnly
+      ? after.current - before.current
+      : after.best - before.best);
     rows.push({ label: label(steps), delta });
     start = end;
   }
@@ -240,18 +284,13 @@ export function swapFinderView(ctx: SwapContext) {
   const livePoints = liveTotal({ ...ctx, lineupsRaw: ctx.scenario.baseLineups ?? ctx.lineupsRaw });
   const starters = lineup.flatMap((slot, index) => {
     if (!slot.playerId) return [];
-    const move = benchMove(ctx, slot.playerId);
-    const after = applyRosterScenario(ctx.real, appendScenarioMove(ctx.scenario, move), ctx.lineupsRaw);
-    const week = round1(current(after, ctx.team, after.simulation?.lineupsRaw).currentTotal - total);
-    return [{ ...playerView(slot.playerId), label: labels[index], action: { move, week, slot: labels[index] }, starter: true }];
+    return [{ ...playerView(slot.playerId), label: labels[index], canAct: true, starter: true }];
   });
   const backups = bench.map((view) => {
-    const start = slotForStart(ctx, view.player.id);
-    const target = start?.assignments.indexOf(view.player.id) ?? -1;
-    const move: ScenarioMove | null = start ? { kind: "lineup", team: ctx.team, ids: start.assignments.filter((id): id is string => id !== null), assignments: start.assignments } : null;
-    return { ...view, label: "BN", starter: false, action: start && move ? { move, week: start.week, slot: labels[target] } : null };
+    const canAct = lineup.some((slot) => slot.slot === "FLEX" ? ["RB", "WR", "TE"].includes(view.player.pos) : slot.slot === view.player.pos);
+    return { ...view, label: "BN", starter: false, canAct };
   });
-  const reserves = ids.filter((id) => ctx.projected.byId.get(id)!.slot === 21).map((id) => ({ ...playerView(id), label: "IR", starter: false, action: null }));
+  const reserves = ids.filter((id) => ctx.projected.byId.get(id)!.slot === 21).map((id) => ({ ...playerView(id), label: "IR", starter: false, canAct: false }));
   const active = ids.filter((id) => !ir.has(id)).length;
   const cap = capacity(ctx.projected);
   return {

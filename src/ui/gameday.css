@@ -5398,14 +5398,7 @@
   }
 }
 
-@keyframes gd-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
+
 
 /* Screens, headings and lists now enter through the shared motion.css helpers. */
 
@@ -5478,10 +5471,6 @@
   transition: all 120ms ease;
 }
 
-:root[data-gameday] .gd-move-status { position: sticky; top: 8px; z-index: 50; margin: 0 0 8px; max-width: 560px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 14px; color: #fff; background: #0f5e3a; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
-:root[data-gameday] .gd-move-status[data-tone="error"] { background: #8c1d16; }
-:root[data-gameday] .gd-move-status button { border: 0; background: transparent; color: #fff; font-size: 18px; line-height: 1; min-width: 32px; min-height: 32px; cursor: pointer; }
-:root[data-gameday][data-animation="full"] .gd-move-status { animation: gd-fade-in 200ms ease-out both; }
 
 :root[data-gameday] .gd-tile-cut:hover {
   background: var(--gd-negative-bg, rgba(220, 38, 38, 0.12));

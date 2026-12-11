@@ -38,3 +38,19 @@ test("starter swapCandidates 80 ms budget @speed", () => {
   console.log(`starter swapCandidates: ${report.starterCandidatesMs.toFixed(3)} ms; budget 80 ms; limit 160 ms`);
   expect(report.starterCandidatesMs).toBeLessThanOrEqual(80);
 });
+
+test("six-move swapFinderView stays within 25% of v1.19.1 and 100 ms @speed", () => {
+  // Measured on unmodified v1.19.1 with the identical owner-approved warm-up.
+  const movePauseBaseline = { zeroMs: 174.3904, sixMs: 425.9954 };
+  const budget = Math.min(movePauseBaseline.sixMs * .25, 100);
+  test.setTimeout(budget * 2);
+  console.log(`swapFinderView: 0 moves ${report.viewZeroMs.toFixed(3)} ms; 6 moves ${report.viewSixMs.toFixed(3)} ms; baseline ${movePauseBaseline.sixMs.toFixed(3)} ms; budget ${budget} ms; limit ${budget * 2} ms`);
+  expect(report.viewSixMs).toBeLessThanOrEqual(movePauseBaseline.sixMs * .25);
+  expect(report.viewSixMs).toBeLessThanOrEqual(100);
+});
+
+test("historyRows appended seventh move 40 ms budget @speed", () => {
+  test.setTimeout(80);
+  console.log(`historyRows appended prefix: ${report.appendedHistoryMs.toFixed(3)} ms; budget 40 ms; limit 80 ms`);
+  expect(report.appendedHistoryMs).toBeLessThanOrEqual(40);
+});

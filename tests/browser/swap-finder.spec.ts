@@ -253,6 +253,41 @@ test("bench selection stays clickable while finding replacements and never shows
   await expect(page.locator(".gd-sf-table")).toHaveAttribute("data-cut-id", "16");
 });
 
+test("hovering Start computes its signed tooltip and clicking keeps the same change", async ({ page }) => {
+  await seed(page);
+  const row = page.locator('.gd-sf-roster-row[data-player="10"]');
+  const name = await row.locator(".gd-sf-name").innerText();
+  const button = row.getByRole("button", { name: "Start", exact: true });
+  await expect(button).toHaveAttribute("title", `Start ${name}`);
+  await button.hover();
+  await expect(button).toHaveAttribute("title", /\([+−][\d.]+\)$/);
+  const title = (await button.getAttribute("title"))!;
+  const change = title.match(/\(([+−][\d.]+)\)$/)![1];
+  await button.click();
+  await expect(page.locator(".gd-sf-status")).toContainText(`Started ${name} at `);
+  await expect(page.locator(".gd-sf-status")).toContainText(`(${change} this week). Kept — Undo steps back.`);
+});
+
+test("Swap click-to-status paint timing on the synthetic fixture @speed", async ({ page }) => {
+  await seed(page);
+  await selectStarter(page);
+  const button = page.locator(".gd-sf-table tbody tr").first().getByRole("button", { name: "Swap", exact: true });
+  await expect(button).toBeVisible();
+  const elapsed = await button.evaluate((element) => new Promise<number>((resolve) => {
+    const status = document.querySelector(".gd-sf-status")!;
+    const start = performance.now();
+    const observer = new MutationObserver(() => {
+      if (!status.textContent?.startsWith("Add ")) return;
+      observer.disconnect();
+      requestAnimationFrame(() => resolve(performance.now() - start));
+    });
+    observer.observe(status, { childList: true, subtree: true, characterData: true });
+    (element as HTMLButtonElement).click();
+  }));
+  console.log(`Swap click-to-status paint: ${elapsed.toFixed(3)} ms (informational, no budget)`);
+  await expect(page.locator(".gd-sf-status")).toContainText("Kept — Undo steps back.");
+});
+
 test.describe("bench selection paint @speed", () => {
   let page: Page;
   test.beforeAll(async ({ browser }) => {
