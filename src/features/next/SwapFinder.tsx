@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { Model } from "../../domain/valuation";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
 import type { MppgRange } from "../../domain/mppg-range";
-import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, fmt, rankBestSwaps, storeBestSwaps, swapCandidates, swapClickMoves, swapFinderView, swapPlayerView, swapRangeGeometry, swapRangeScale, type SwapContext, type SwapRow } from "../../domain/swap-finder";
+import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, swapRangeGeometry, swapRangeScale, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
+import { backupLastName, cardNameParts } from "../../domain/view/formation";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
+import { useOpenPlayer } from "./PlayerCard";
 
 const decimal = (value: number | null) => value === null ? "—" : value.toFixed(1);
 const valueClass = (value: number | null) => value === null || value === 0 ? "" : value > 0 ? "gd-sf-positive" : "gd-sf-negative";
 const toneWords = { good: "good matchup", neutral: "neutral matchup", bad: "bad matchup", out: "bye/out" };
-const lastName = (name: string) => name.trim().split(/\s+/).slice(-1).join(" ").toUpperCase();
 const rowStyle = (index: number) => ({ "--sf-index": Math.min(index, 12) }) as CSSProperties;
 
 function SwapRangeBar({ range, value, scale, tone }: { range: MppgRange | null; value: number | null; scale: { low: number; high: number }; tone: string }) {
@@ -31,34 +32,95 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
   const signature = JSON.stringify(scenario);
   const ctx = useMemo<SwapContext>(() => ({ real, projected: m, scenario, team, lineupsRaw }), [real, m, scenario, team, lineupsRaw]);
   const view = useMemo(() => swapFinderView(ctx), [ctx]);
+  const openPlayer = useOpenPlayer();
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [first] = useState(() => !sessionStorage.getItem("ffl-sf-opened"));
   useEffect(() => { sessionStorage.setItem("ffl-sf-opened", "1"); }, []);
-  const [best, setBest] = useState<SwapRow[] | undefined>(() => cachedBestSwaps(ctx));
+  const [bestState, setBest] = useState<{ ctx: SwapContext; rows: SwapRow[] }>();
+  const best = bestState?.ctx === ctx ? bestState.rows : cachedBestSwaps(ctx);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const runId = useRef(0);
+  const selectionRunId = useRef(0);
+  const selectionActive = useRef(false);
+  const selectedView = view.rows.find((row) => row.player.id === selected) ?? null;
+  const selectedId = selectedView?.player.id;
+  const [candidateState, setCandidateState] = useState<{ ctx: SwapContext; cutId: string; done: number; total: number; result?: CandidateResult }>();
+  const candidates = selectedId ? cachedCandidates(ctx, selectedId) ?? (candidateState?.ctx === ctx && candidateState.cutId === selectedId ? candidateState.result : undefined) : undefined;
+  const selectionProgress = candidateState?.ctx === ctx && candidateState.cutId === selectedId ? candidateState : { done: 0, total: 0 };
+  useEffect(() => {
+    const run = ++selectionRunId.current;
+    if (!selectedId || cachedCandidates(ctx, selectedId) !== undefined) {
+      selectionActive.current = false;
+      return;
+    }
+    selectionActive.current = true;
+    let plan: ReturnType<typeof candidatePlan> | undefined;
+    let done = 0;
+    const scored: SwapRow[] = [];
+    setCandidateState({ ctx, cutId: selectedId, done, total: 0 });
+    const step = () => {
+      if (run !== selectionRunId.current) return;
+      plan ??= candidatePlan(ctx, selectedId);
+      if (plan.blocked) {
+        selectionActive.current = false;
+        setCandidateState({ ctx, cutId: selectedId, done, total: 0, result: cachedCandidates(ctx, selectedId) });
+        return;
+      }
+      for (let count = 0; count < 4 && done < plan.toScore.length; count++, done++) scored.push(scoreSwap(ctx, selectedId, plan.toScore[done]));
+      if (done < plan.toScore.length) {
+        setCandidateState({ ctx, cutId: selectedId, done, total: plan.toScore.length });
+        timer = setTimeout(step, 0);
+      } else {
+        const result = finishCandidates(ctx, selectedId, scored);
+        selectionActive.current = false;
+        setCandidateState({ ctx, cutId: selectedId, done, total: plan.toScore.length, result });
+      }
+    };
+    let timer: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => { timer = setTimeout(step, 0); });
+    return () => { ++selectionRunId.current; selectionActive.current = false; cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [ctx, selectedId]);
   useEffect(() => {
     const run = ++runId.current;
     const cached = cachedBestSwaps(ctx);
-    setBest(cached);
+    setBest(cached === undefined ? undefined : { ctx, rows: cached });
     if (cached !== undefined) return;
     const ids = bestSwapCutIds(ctx);
     let done = 0;
+    let plan: ReturnType<typeof candidatePlan> | undefined;
+    let offset = 0;
+    let scored: SwapRow[] = [];
     const rows: SwapRow[] = [];
     setProgress({ done, total: ids.length });
     const step = () => {
       if (run !== runId.current) return;
+      if (selectionActive.current) { timer = setTimeout(step, 0); return; }
       if (done < ids.length) {
-        rows.push(...swapCandidates(ctx, ids[done]).rows.filter((row) => row.addId !== null));
-        done++;
+        const cutId = ids[done];
+        let result = cachedCandidates(ctx, cutId);
+        if (result === undefined) {
+          plan ??= candidatePlan(ctx, cutId);
+          if (plan.blocked) result = cachedCandidates(ctx, cutId);
+          else {
+            for (let count = 0; count < 4 && offset < plan.toScore.length; count++, offset++) scored.push(scoreSwap(ctx, cutId, plan.toScore[offset]));
+            if (offset === plan.toScore.length) result = finishCandidates(ctx, cutId, scored);
+          }
+        }
+        if (result !== undefined) {
+          rows.push(...result.rows.filter((row) => row.addId !== null));
+          done++;
+          plan = undefined;
+          offset = 0;
+          scored = [];
+        }
         setProgress({ done, total: ids.length });
       }
       if (done < ids.length) timer = setTimeout(step, 0);
       else {
         const result = rankBestSwaps(rows);
         storeBestSwaps(ctx, result);
-        setBest(result);
+        setBest({ ctx, rows: result });
       }
     };
     let timer = setTimeout(step, 0);
@@ -69,9 +131,10 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, []);
-  const selectedView = selected && m.byId.get(selected)?.owner === team ? swapPlayerView(ctx, selected) : null;
-  const candidates = useMemo(() => selectedView ? swapCandidates(ctx, selectedView.player.id) : null, [ctx, selectedView?.player.id]);
   const replacements = candidates?.rows.map((row) => ({ row, view: row.addId === null ? null : swapPlayerView(ctx, row.addId) })) ?? [];
+  const replacementIds = replacements.flatMap(({ row }) => row.addId === null ? [] : [row.addId]);
+  const starterIds = view.slots.flatMap((slot) => slot.playerId === null ? [] : [slot.playerId]);
+  const nameParts = selectedView ? cardNameParts(selectedView.player) : null;
   const scale = swapRangeScale([selectedView?.mppg.range ?? null, ...replacements.map((entry) => entry.view?.mppg.range ?? null)]);
   const apply = (moves: ScenarioMove[], message: string) => setStatus(tryPair(moves, message));
   const swap = (row: SwapRow) => {
@@ -96,19 +159,19 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
     </section>
     {!selectedView ? <section className="gd-sf-best" aria-label="Best swaps"><h2>Best swaps this week</h2>
       {best === undefined ? <p role="status">Checking free agents… {progress.done}/{progress.total}</p> : best.length === 0 ? <p>No free agent improves this week's lineup or the rest of the season.</p> : best.map((row, index) => <div className="gd-sf-best-row" style={rowStyle(index)} key={`${signature}/${row.cutId}/${row.addId}`}>
-        <PlayerPhoto player={m.byId.get(row.addId!)!} size={30} /><div><b>Add {m.byId.get(row.addId!)!.name} · cut {m.byId.get(row.cutId)!.name}</b><p><span className={valueClass(row.week)}>{fmt(row.week)} this week</span> · <span className={valueClass(row.rest)}>{fmt(row.rest)}/wk rest of season</span></p></div>
+        <div><b>Add <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${m.byId.get(row.addId!)!.name}`} onClick={() => openPlayer(row.addId!, [row.addId!, row.cutId])}><PlayerPhoto player={m.byId.get(row.addId!)!} size={30} />{m.byId.get(row.addId!)!.name}</button> · cut <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${m.byId.get(row.cutId)!.name}`} onClick={() => openPlayer(row.cutId, [row.addId!, row.cutId])}>{m.byId.get(row.cutId)!.name}</button></b><p><span className={valueClass(row.week)}>{fmt(row.week)} this week</span> · <span className={valueClass(row.rest)}>{fmt(row.rest)}/wk rest of season</span></p></div>
         <button onClick={() => setSelected(row.cutId)}>Compare</button><button onClick={() => swap(row)}>Swap</button>
       </div>)}
     </section> : <section className="gd-sf-pick" aria-label="Replacement finder"><h2>Replace {selectedView.player.name}?</h2>
       <article key={selectedView.player.id} className={`gd-sf-card gd-fc gd-fc-ph gd-fc-${selectedView.tone}`}>
         <span className="gd-hx-dots" /><span className="gd-sf-portrait"><PlayerPhoto player={selectedView.player} size="fill" /></span>
         <strong className="gd-sf-badge">{decimal(selectedView.mppg.value)}</strong>
-        <div className="gd-sf-card-name"><span>{selectedView.player.name.split(/\s+/).slice(0, -1).join(" ")}</span><b>{lastName(selectedView.player.name)}</b><span>{selectedView.player.pos} · {selectedView.player.nfl}</span>{selectedView.player.injury && selectedView.player.injury.toUpperCase() !== "ACTIVE" && <span>{selectedView.player.injury}</span>}<small>vs {selectedView.matchup?.opponent ?? "—"} · {toneWords[selectedView.tone]}</small></div>
+        <button type="button" className="gd-sf-card-name gd-sf-plink" aria-label={`Open player card: ${selectedView.player.name}`} onClick={() => openPlayer(selectedView.player.id)}>{nameParts!.first && <span>{nameParts!.first}</span>}<b>{nameParts!.last}</b><span>{selectedView.player.pos} · {selectedView.player.nfl}</span>{selectedView.player.injury && selectedView.player.injury.toUpperCase() !== "ACTIVE" && <span>{selectedView.player.injury}</span>}<small>vs {selectedView.matchup?.opponent ?? "—"} · {toneWords[selectedView.tone]}</small></button>
       </article>
       <div className="gd-sf-card-range"><SwapRangeBar range={selectedView.mppg.range} value={selectedView.mppg.value} scale={scale} tone={selectedView.tone} /><small>bad · normal · great</small></div>
-      {candidates?.blocked ? <p className="gd-sf-blocked">Undroppable in ESPN — he can't be cut, so no swap is possible</p> : <table className="gd-sf-table"><thead><tr><th>Replacement</th><th>MPPG</th><th>Range</th><th>Season EPPG</th><th>Best lineup wk {m.current}</th><th>Rest of season /wk</th><th /></tr></thead><tbody>
+      {candidates === undefined ? <p role="status">Finding replacements… {selectionProgress.done}/{selectionProgress.total}</p> : candidates.blocked ? <p className="gd-sf-blocked">Undroppable in ESPN — he can't be cut, so no swap is possible</p> : <table className="gd-sf-table" data-cut-id={candidates.rows[0]?.cutId}><thead><tr><th>Replacement</th><th>MPPG</th><th>Range</th><th>Season EPPG</th><th>Best lineup wk {m.current}</th><th>Rest of season /wk</th><th /></tr></thead><tbody>
         {replacements.map(({ row, view: replacement }, index) => <tr style={rowStyle(index)} key={`${signature}/${selected}/${row.addId ?? "cut"}`}>
-          <td className="gd-sf-replacement">{replacement ? <><PlayerPhoto player={replacement.player} size={28} /><div><b>{replacement.player.name}</b><small>{replacement.player.pos} · {replacement.player.nfl} vs {replacement.matchup?.opponent ?? "—"}{replacement.player.injury && replacement.player.injury.toUpperCase() !== "ACTIVE" ? ` · ${replacement.player.injury}` : ""} · <span>FA</span></small></div></> : "Nobody — just cut him"}</td>
+          <td className="gd-sf-replacement">{replacement ? <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${replacement.player.name}`} onClick={() => openPlayer(replacement.player.id, replacementIds)}><PlayerPhoto player={replacement.player} size={28} /><span className="gd-sf-replacement-ident"><b>{replacement.player.name}</b><small>{replacement.player.pos} · {replacement.player.nfl} vs {replacement.matchup?.opponent ?? "—"}{replacement.player.injury && replacement.player.injury.toUpperCase() !== "ACTIVE" ? ` · ${replacement.player.injury}` : ""} · <span>FA</span></small></span></button> : "Nobody — just cut him"}</td>
           <td data-label="MPPG" className="gd-sf-number">{decimal(row.mppg)}</td><td className="gd-sf-table-range">{replacement ? <SwapRangeBar range={replacement.mppg.range} value={row.mppg} scale={scale} tone={replacement.tone} /> : "—"}</td>
           <td data-label="Season EPPG" className="gd-sf-number">{decimal(row.eppg)} {row.eppg !== null && <span className={valueClass(row.eppgDiff)}>({fmt(row.eppgDiff)})</span>}</td>
           <td data-label={`Best lineup wk ${m.current}`} className={`gd-sf-number ${valueClass(row.week)}`}>{fmt(row.week)}</td><td data-label="Rest of season /wk" className={`gd-sf-number ${valueClass(row.rest)}`}>{fmt(row.rest)}</td>
@@ -123,7 +186,7 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
         <button disabled={!canUndo} onClick={onUndo}>Undo</button><button disabled={!canRedo} onClick={onRedo}>Redo</button><button onClick={onBackToLive}>Back to live</button>
       </div>
       <div className="gd-sf-mini-list">{view.slots.map((slot) => <div key={`${slot.index}/${slot.playerId ?? "empty"}`} className={`gd-sf-mini gd-fc gd-fc-ph gd-fc-${slot.view?.tone ?? "neutral"}`} data-label={slot.label} data-slot={slot.slot} data-changed={slot.changed ? "1" : undefined}>
-        {slot.view && <span className="gd-sf-portrait"><PlayerPhoto player={slot.view.player} size="fill" /></span>}<small>{slot.label}</small><span className="gd-sf-mini-nm">{slot.view ? slot.view.player.name.trim().split(/\s+/).at(-1) : "—"}</span>
+        {slot.view && <span className="gd-sf-portrait"><PlayerPhoto player={slot.view.player} size="fill" /></span>}<small>{slot.label}</small>{slot.view ? <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${slot.view.player.name}`} onClick={() => openPlayer(slot.view!.player.id, starterIds)}><span className="gd-sf-mini-nm">{backupLastName(slot.view.player)}</span></button> : <span className="gd-sf-mini-nm">—</span>}
       </div>)}</div>
       <p className="gd-sf-history">{view.history.map((row, index) => `${index + 1}. ${row.label} (${fmt(row.delta)})`).join(" · ")}</p>
     </section>

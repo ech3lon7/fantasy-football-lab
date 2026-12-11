@@ -5,7 +5,7 @@ import { openRosterTools } from "./roster-workspace-helpers";
 
 async function seed(page: Page, undroppable = false, animation = "off") {
   const dataset: Dataset = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e",
-    `import {swapFinderFixture} from './tests/fixtures.ts'; const d=await swapFinderFixture(20); if(${undroppable}) d.tables.ModelPlayers.find(p=>String(p.PlayerID)==='1').Droppable=false; process.stdout.write(JSON.stringify(d));`,
+    `import {swapFinderFixture} from './tests/fixtures.ts'; const d=await swapFinderFixture(20); d.tables.ModelPlayers.find(p=>String(p.PlayerID)==='1').Player='Jalen Mercer III'; if(${undroppable}) d.tables.ModelPlayers.find(p=>String(p.PlayerID)==='1').Droppable=false; process.stdout.write(JSON.stringify(d));`,
   ], { encoding: "utf8" }));
   const state = initialState(dataset);
   const workspace: Workspace = { owner: "local", dataset, state: { ...state, filters: { ...state.filters, feelAnimation: animation } }, datasetRevision: 0, stateRevision: 0, pendingDataset: false, pendingState: false, requestId: "synthetic-swap", stateRequestId: "synthetic-swap" };
@@ -79,7 +79,7 @@ test("one undo restores both players from a swap group", async ({ page }) => {
   await page.locator(".gd-sf-strip").getByRole("button", { name: "Undo", exact: true }).click();
   await expect(starter(page)).toBeVisible();
   await expect(page.locator(".gd-sf-list").getByRole("button", { name, exact: true })).toHaveCount(0);
-  await expect(page.locator('.gd-sf-mini[data-slot="QB"] .gd-sf-mini-nm')).toHaveText("Mercer");
+  await expect(page.locator('.gd-sf-mini[data-slot="QB"] .gd-sf-mini-nm')).toHaveText("MERCER");
   await expect(page.locator(".gd-sf-strip").getByRole("button", { name: "Redo", exact: true })).toBeEnabled();
 });
 
@@ -112,7 +112,7 @@ test("candidate rows render as cards at 375 px", async ({ page }) => {
   await expect(page.locator(".gd-sf-table thead")).toBeHidden();
   const dimensions = await row.evaluate((element) => {
     const rect = element.getBoundingClientRect();
-    const button = element.querySelector("button")!.getBoundingClientRect();
+    const button = element.querySelector(".gd-sf-action button")!.getBoundingClientRect();
     return { left: rect.left, right: rect.right, viewport: innerWidth, button: button.width, cell: element.querySelector(".gd-sf-action")!.getBoundingClientRect().width };
   });
   expect(dimensions.left).toBeGreaterThanOrEqual(0);
@@ -137,4 +137,143 @@ test("Feel Animation Off leaves no running Swap finder animations", async ({ pag
   await expect(page.locator("html")).toHaveAttribute("data-animation", "off");
   expect(await page.locator(".gd-sf").evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
   await page.locator(".gd-sf").screenshot({ path: "test-results/swap-finder-desktop.png" });
+});
+
+async function savedScenario(page: Page, beforeFirstMove = false) {
+  return page.evaluate(async (allowAbsent) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("fantasy-football-lab", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const workspace = await new Promise<Workspace>((resolve, reject) => {
+      const request = db.transaction("current").objectStore("current").get("local");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    const raw = workspace.state.filters.rosterScenarios;
+    if (raw === undefined && allowAbsent) return { cursor: 0, moves: [] };
+    const collection = JSON.parse(raw);
+    return collection.scenarios.find((scenario: { id: string }) => scenario.id === collection.active) as { cursor: number; moves: unknown[] };
+  }, beforeFirstMove);
+}
+
+test("Live roster keeps the Depth chart without the Swap finder", async ({ page }) => {
+  await seed(page);
+  await page.getByRole("group", { name: "Roster in use", exact: true }).getByRole("button", { name: "Live roster", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Depth chart", exact: true })).toBeVisible();
+  await expect(page.locator(".gd-sf")).toHaveCount(0);
+});
+
+test("a simulation pill shows its Swap finder and named Depth chart", async ({ page }) => {
+  await seed(page);
+  const name = await page.getByRole("textbox", { name: "Simulation name", exact: true }).inputValue();
+  const pills = page.getByRole("group", { name: "Roster in use", exact: true });
+  await pills.getByRole("button", { name: "Live roster", exact: true }).click();
+  await pills.getByRole("button", { name, exact: true }).click();
+  await expect(page.locator(".gd-sf")).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Depth chart · ${name}`, exact: true })).toBeVisible();
+});
+
+test("a swap refreshes the Depth chart and agrees with the strip total", async ({ page }) => {
+  await seed(page);
+  const cutName = await starter(page).locator(".gd-sf-name").innerText();
+  await selectStarter(page);
+  const candidate = page.locator(".gd-sf-table tbody tr").first();
+  const addedName = await candidate.locator(".gd-sf-replacement b").innerText();
+  await candidate.getByRole("button", { name: "Swap", exact: true }).click();
+  await expect.poll(async () => (await savedScenario(page)).cursor).toBeGreaterThan(0);
+  await expect(page.locator(".gd-depth").getByRole("link", { name: `${addedName},` })).toBeVisible();
+  await expect(page.locator(".gd-depth").getByRole("link", { name: `${cutName},` })).toHaveCount(0);
+  const total = (await page.locator(".gd-sf-total").innerText()).split("→")[1].trim();
+  await expect(page.locator(".gd-depth .gd-fm-tot > b")).toHaveText(total);
+});
+
+test("Depth chart Optimize and Save is one undoable simulation step", async ({ page }) => {
+  await seed(page);
+  const before = await page.locator(".gd-sf-mini-list").innerText();
+  const cursor = (await savedScenario(page, true)).cursor;
+  await page.locator(".gd-depth").getByRole("button", { name: "Optimize lineup" }).click();
+  await page.locator(".gd-depth").getByRole("button", { name: "Save lineup", exact: true }).click();
+  await expect(page.locator(".gd-sf-mini-list")).not.toHaveText(before, { useInnerText: true });
+  await expect.poll(async () => (await savedScenario(page)).cursor).toBe(cursor + 1);
+  await page.locator(".gd-sf-strip").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.locator(".gd-sf-mini-list")).toHaveText(before, { useInnerText: true });
+  await expect.poll(async () => (await savedScenario(page)).cursor).toBe(cursor);
+});
+
+test("Swap finder big and mini photo wrappers have no rings", async ({ page }) => {
+  await seed(page);
+  await selectStarter(page);
+  const photos = page.locator(".gd-sf-portrait .gd-photo");
+  expect(await photos.count()).toBeGreaterThan(1);
+  for (const photo of await photos.all()) {
+    await expect(photo).toHaveCSS("border-top-width", "0px");
+    await expect(photo).toHaveCSS("border-radius", "0px");
+  }
+});
+
+test("suffix names keep the surname on mini cards and surname plus suffix on the big card", async ({ page }) => {
+  await seed(page);
+  await expect(page.locator('.gd-sf-mini[data-slot="QB"] .gd-sf-mini-nm')).toHaveText("MERCER");
+  await selectStarter(page);
+  await expect(page.locator(".gd-sf-card-name > b")).toHaveText("MERCER III");
+  await expect(page.locator(".gd-sf-card-name > span").first()).toHaveText("Jalen");
+});
+
+test("replacement player cards preserve moves and Escape restores the opener focus", async ({ page }) => {
+  await seed(page);
+  await selectStarter(page);
+  const button = page.locator(".gd-sf-table .gd-sf-plink").first();
+  const name = await button.locator("b").innerText();
+  const before = await savedScenario(page, true);
+  await button.click();
+  await expect(page.getByRole("dialog")).toContainText(name);
+  expect(await savedScenario(page, true)).toEqual(before);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+test("Best swaps cut-player names open that player's card", async ({ page }) => {
+  await seed(page);
+  const button = page.locator(".gd-sf-best-row").first().locator(".gd-sf-plink").nth(1);
+  const name = await button.innerText();
+  await button.click();
+  await expect(page.getByRole("dialog")).toContainText(name);
+});
+
+test("bench selection stays clickable while finding replacements and never shows stale rows", async ({ page }) => {
+  await seed(page);
+  await page.locator('.gd-sf-roster-row[data-player="15"] .gd-sf-name').click();
+  await expect(page.locator(".gd-sf-pick")).toContainText(/Finding replacements…|Nobody — just cut him/);
+  await page.locator('.gd-sf-roster-row[data-player="16"] .gd-sf-name').click();
+  await expect(page.locator(".gd-sf-card-name > b")).toHaveText("CARR");
+  await expect(page.locator(".gd-sf-table")).toHaveAttribute("data-cut-id", "16");
+});
+
+test.describe("bench selection paint @speed", () => {
+  let page: Page;
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage();
+    await seed(page);
+  });
+  test.afterAll(async () => { await page.close(); });
+  test("bench card appears within 300 ms @speed", async () => {
+    test.setTimeout(600);
+    const elapsed = await page.evaluate(() => new Promise<number>((resolve) => {
+      const button = document.querySelector<HTMLButtonElement>('.gd-sf-roster-row[data-player="15"] .gd-sf-name')!;
+      const start = performance.now();
+      button.click();
+      const check = () => {
+        const card = document.querySelector(".gd-sf-card");
+        if (card?.textContent?.includes("REYES") && card.getBoundingClientRect().height > 0) resolve(performance.now() - start);
+        else requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    }));
+    console.log(`Bench selection paint: ${elapsed.toFixed(3)} ms; budget 300 ms; limit 600 ms`);
+    expect(elapsed).toBeLessThanOrEqual(300);
+  });
 });

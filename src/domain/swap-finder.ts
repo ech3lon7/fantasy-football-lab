@@ -33,36 +33,72 @@ const current = (m: Model, team: string, raw?: string) => optimizeLineup(m, team
 });
 const descending = (a: number | null, b: number | null) => a === null ? b === null ? 0 : 1 : b === null ? -1 : b - a;
 
-export function swapCandidates(ctx: SwapContext, cutId: string): { blocked: string | null; rows: SwapRow[] } {
-  const { real, projected, scenario, team, lineupsRaw } = ctx;
+export type CandidateResult = { blocked: string | null; rows: SwapRow[] };
+let candidateCache: { real: Model; projected: Model; team: string; signature: string; lineupsRaw?: string; results: Map<string, CandidateResult>; baseline?: { week: number; rest: number | null } } | undefined;
+function candidatesForContext(ctx: SwapContext) {
+  const signature = JSON.stringify(ctx.scenario);
+  if (!candidateCache || candidateCache.real !== ctx.real || candidateCache.projected !== ctx.projected || candidateCache.team !== ctx.team || candidateCache.signature !== signature || candidateCache.lineupsRaw !== ctx.lineupsRaw) {
+    candidateCache = { real: ctx.real, projected: ctx.projected, team: ctx.team, signature, lineupsRaw: ctx.lineupsRaw, results: new Map() };
+  }
+  return candidateCache;
+}
+export function cachedCandidates(ctx: SwapContext, cutId: string): CandidateResult | undefined {
+  return candidatesForContext(ctx).results.get(cutId);
+}
+
+export function candidatePlan(ctx: SwapContext, cutId: string): { blocked: string | null; starter: boolean; toScore: (string | null)[] } {
+  const { projected, team, lineupsRaw } = ctx;
   const cut: ScenarioMove = { kind: "move", player: cutId, from: team, to: "0" };
-  const blocked = scenarioMoveBlocker(projected, cut);
-  if (blocked) return { blocked, rows: [] };
-  const player = projected.byId.get(cutId)!;
   const starter = formationLineup(projected, team, lineupsRaw).lineup.some((slot) => slot.playerId === cutId);
+  const blocked = scenarioMoveBlocker(projected, cut);
+  if (blocked) {
+    candidatesForContext(ctx).results.set(cutId, { blocked, rows: [] });
+    return { blocked, starter, toScore: [] };
+  }
+  const player = projected.byId.get(cutId)!;
   const pool = projected.players.filter((p) => p.owner === "0" && p.expected !== null && (!starter || p.pos === player.pos))
     .sort((a, b) => b.expected! - a.expected! || cmpId(a.id, b.id)).slice(0, 40);
-  const beforeWeek = bestLineupTotal(projected, team, lineupsRaw);
-  const beforeRest = scenarioTeamImpact(real, projected, team).gain;
-  const score = (addId: string | null): SwapRow => {
-    let next = appendScenarioMove(scenario, cut);
-    if (addId !== null) next = appendScenarioMove(next, { kind: "move", player: addId, from: "0", to: team });
-    const after = applyRosterScenario(real, next, lineupsRaw);
-    const add = addId === null ? null : projected.byId.get(addId)!;
-    const rest = scenarioTeamImpact(real, after, team).gain;
-    return {
-      addId, cutId, mppg: add ? calculateMppg(projected, add).value : null,
-      eppg: add?.expected ?? null,
-      eppgDiff: add?.expected != null && player.expected !== null ? add.expected - player.expected : null,
-      week: round1(bestLineupTotal(after, team, after.simulation?.lineupsRaw) - beforeWeek),
-      rest: rest === null || beforeRest === null ? null : round1(rest - beforeRest),
-    };
+  const shown = starter ? pool.map((p) => ({ p, mppg: calculateMppg(projected, p).value }))
+    .sort((a, b) => descending(a.mppg, b.mppg) || cmpId(a.p.id, b.p.id)).slice(0, 7).map(({ p }) => p) : pool;
+  return { blocked: null, starter, toScore: [...shown.map((p) => p.id), null] };
+}
+
+export function scoreSwap(ctx: SwapContext, cutId: string, addId: string | null): SwapRow {
+  const { real, projected, scenario, team, lineupsRaw } = ctx;
+  const cache = candidatesForContext(ctx);
+  const before = cache.baseline ??= { week: bestLineupTotal(projected, team, lineupsRaw), rest: scenarioTeamImpact(real, projected, team).gain };
+  const player = projected.byId.get(cutId)!;
+  let next = appendScenarioMove(scenario, { kind: "move", player: cutId, from: team, to: "0" });
+  if (addId !== null) next = appendScenarioMove(next, { kind: "move", player: addId, from: "0", to: team });
+  const after = applyRosterScenario(real, next, lineupsRaw);
+  const add = addId === null ? null : projected.byId.get(addId)!;
+  const rest = scenarioTeamImpact(real, after, team).gain;
+  return {
+    addId, cutId, mppg: add ? calculateMppg(projected, add).value : null,
+    eppg: add?.expected ?? null,
+    eppgDiff: add?.expected != null && player.expected !== null ? add.expected - player.expected : null,
+    week: round1(bestLineupTotal(after, team, after.simulation?.lineupsRaw) - before.week),
+    rest: rest === null || before.rest === null ? null : round1(rest - before.rest),
   };
-  const rows = pool.map((p) => score(p.id)).sort((a, b) =>
+}
+
+export function finishCandidates(ctx: SwapContext, cutId: string, scored: SwapRow[]): { blocked: null; rows: SwapRow[] } {
+  const starter = formationLineup(ctx.projected, ctx.team, ctx.lineupsRaw).lineup.some((slot) => slot.playerId === cutId);
+  const rows = scored.filter((row) => row.addId !== null).sort((a, b) =>
     (!starter ? descending(a.rest, b.rest) : 0) || descending(a.mppg, b.mppg) || cmpId(a.addId!, b.addId!),
   ).slice(0, 7);
-  rows.push(score(null));
-  return { blocked: null, rows };
+  rows.push(scored.find((row) => row.addId === null)!);
+  const result = { blocked: null, rows };
+  candidatesForContext(ctx).results.set(cutId, result);
+  return result;
+}
+
+export function swapCandidates(ctx: SwapContext, cutId: string): CandidateResult {
+  const saved = cachedCandidates(ctx, cutId);
+  if (saved !== undefined) return saved;
+  const plan = candidatePlan(ctx, cutId);
+  if (plan.blocked) return cachedCandidates(ctx, cutId)!;
+  return finishCandidates(ctx, cutId, plan.toScore.map((id) => scoreSwap(ctx, cutId, id)));
 }
 
 let cached: { real: Model; projected: Model; team: string; signature: string; lineupsRaw?: string; rows: SwapRow[] } | undefined;

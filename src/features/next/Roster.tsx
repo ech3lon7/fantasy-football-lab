@@ -163,16 +163,17 @@ export function Roster({
       {m.simulation ? <>
         <SimulationNote simulation={m.simulation} team={team} onApplyDrop={onApplyDrop} onSwitchToLive={onSwitchToLive} />
         <SwapFinder real={real} m={m} team={team} filters={filters} tryPair={tryPair} onUndo={undoScenario} onRedo={redoScenario} onBackToLive={onSwitchToLive} canUndo={m.simulation.scenario.cursor > 0} canRedo={m.simulation.scenario.cursor < m.simulation.scenario.moves.length} />
-      </> : <section aria-label="Depth chart" className="gd-depth">
-        <h2>Depth chart</h2>
-        <SimulationNote
+      </> : null}
+      <section aria-label="Depth chart" className="gd-depth">
+        <h2>{m.simulation ? `Depth chart · ${m.simulation.scenario.name}` : "Depth chart"}</h2>
+        {!m.simulation && <SimulationNote
           simulation={m.simulation}
           team={team}
           onApplyDrop={onApplyDrop}
           onSwitchToLive={onSwitchToLive}
-        />
+        />}
         <Formation
-          key={`${team}/${m.dataset.hash}/live//${filters[starterLineupsKey] ?? ""}`}
+          key={m.simulation ? `${team}/${m.dataset.hash}/${m.simulation.scenario.id}/${m.simulation.scenario.cursor}/${filters[starterLineupsKey] ?? ""}` : `${team}/${m.dataset.hash}/live//${filters[starterLineupsKey] ?? ""}`}
           m={m}
           team={team}
           grades={grades}
@@ -183,7 +184,7 @@ export function Roster({
         {chart.every((group) => group.tiles.length === 0) && (
           <p>No players on this roster.</p>
         )}
-      </section>}
+      </section>
       {/* Starter choices keep their own saved setting; the editor is hidden while a simulation is active, as before. */}
       {!m.simulation && (
         <StarterLineupEditor

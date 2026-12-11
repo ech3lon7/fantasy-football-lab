@@ -126,13 +126,23 @@ export function shortName(p: { name: string; pos?: string }): string {
   return `${parts[0][0]}.${parts.slice(1).join(" ")}`.toUpperCase();
 }
 
+const nameSuffix = /^(?:jr\.?|sr\.?|ii|iii|iv|v)$/i;
+
 // The phone backup rule: the last name only, unless the name is a team defense.
 export function backupLastName(p: { name: string; pos?: string }): string {
   if (p.pos === "D/ST") return p.name.toUpperCase();
   const parts = p.name.trim().split(/\s+/).filter(Boolean);
   // Generational suffixes are not surnames; the full name remains accessible on the player link.
-  if (parts.length > 1 && /^(?:jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts[parts.length - 1])) parts.pop();
+  if (parts.length > 1 && nameSuffix.test(parts[parts.length - 1])) parts.pop();
   return (parts[parts.length - 1] ?? "").toUpperCase();
+}
+
+// First-name line and bold surname line for large player cards; suffixes stay with the surname.
+export function cardNameParts(p: { name: string; pos?: string }): { first: string; last: string } {
+  if (p.pos === "D/ST") return { first: "", last: p.name.toUpperCase() };
+  const parts = p.name.trim().split(/\s+/).filter(Boolean);
+  const surname = parts.length > 1 && nameSuffix.test(parts[parts.length - 1]) ? parts.splice(-2) : parts.splice(-1);
+  return { first: parts.join(" "), last: surname.join(" ").toUpperCase() };
 }
 
 // Good (soft), bad (tough), neutral for missing information, and grey for a bye or confirmed absence.

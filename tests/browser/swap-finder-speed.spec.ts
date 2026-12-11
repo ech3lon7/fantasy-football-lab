@@ -27,8 +27,14 @@ test("bestSwaps 6000 ms budget @speed", () => {
   expect(elapsed).toBeLessThanOrEqual(6000);
 });
 
-test("longest candidate step 400 ms budget @speed", () => {
-  test.setTimeout(800);
-  console.log(`longest step: ${report.longestStepMs.toFixed(3)} ms; budget 400 ms; limit 800 ms`);
-  expect(report.longestStepMs).toBeLessThanOrEqual(400);
+test("four scores 60 ms step budget @speed", () => {
+  test.setTimeout(120);
+  console.log(`four scores: ${report.fourScoresMs.toFixed(3)} ms; budget 60 ms; limit 120 ms`);
+  expect(report.fourScoresMs).toBeLessThanOrEqual(60);
+});
+
+test("starter swapCandidates 80 ms budget @speed", () => {
+  test.setTimeout(160);
+  console.log(`starter swapCandidates: ${report.starterCandidatesMs.toFixed(3)} ms; budget 80 ms; limit 160 ms`);
+  expect(report.starterCandidatesMs).toBeLessThanOrEqual(80);
 });
