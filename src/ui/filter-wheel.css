@@ -449,10 +449,10 @@
   opacity: 0;
 }
 :root[data-gameday][data-animation="full"] .chalk-puff {
-  animation: chalk-dust 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: chalk-dust calc(300ms * var(--m-slow)) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 :root[data-gameday][data-animation="full"] .gd-wheel-board .chalk-particle:not(.chalk-puff) {
-  animation: chalk-trail 400ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: chalk-trail calc(400ms * var(--m-slow)) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes chalk-dust {
   from {

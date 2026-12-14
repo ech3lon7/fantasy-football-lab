@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from "react";
 import type { FeedbackKind } from "../../../../ui/feel/settings";
+import { MOTION_SLOW } from "../../../../ui/motion";
 import {
   MotionRunner,
   chalkSpecs,
@@ -97,7 +98,7 @@ export function useWheelEffects(a: Args) {
           dy: Math.sin((i / PUFFS) * Math.PI * 2) * 34,
         })),
       );
-      window.setTimeout(() => setPuffs([]), 320);
+      window.setTimeout(() => setPuffs([]), 320 * MOTION_SLOW);
     }
     const draws = all<SVGElement>(".gd-mask-draw");
     draws.forEach((el, i) =>
@@ -200,7 +201,7 @@ export function useWheelEffects(a: Args) {
           ]);
           window.setTimeout(
             () => setTrail((t) => t.filter((c) => c.id !== id)),
-            420,
+            420 * MOTION_SLOW,
           );
         }
       }

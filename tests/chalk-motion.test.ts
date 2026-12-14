@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { MOTION_SLOW } from "../src/ui/motion";
 import {
   EASE,
   FULL_MAX_MS,
@@ -8,6 +9,7 @@ import {
   durationOf,
   motionLevel,
   variantFor,
+  tween,
 } from "../src/features/next/trade/wheel/chalk-motion";
 
 describe("motion level", () => {
@@ -103,6 +105,16 @@ function fake() {
 }
 
 describe("the runner", () => {
+  it("scales Full duration and delay by MOTION_SLOW and leaves Reduced unscaled", () => {
+    for (const level of ["full", "reduced"] as const) {
+      const { el, animations } = fake();
+      new MotionRunner(() => level).play("k", el, chalkSpecs.open, { delay: 40 });
+      expect(animations[0].options).toMatchObject({
+        duration: chalkSpecs.open[level]!.options.duration * (level === "full" ? MOTION_SLOW : 1),
+        delay: (chalkSpecs.open[level]!.options.delay ?? 40) * (level === "full" ? MOTION_SLOW : 1),
+      });
+    }
+  });
   it("plays nothing when motion is Off", () => {
     const { el, animations } = fake();
     expect(
@@ -142,4 +154,23 @@ describe("the runner", () => {
       new MotionRunner(() => "full").play("k", {} as Element, chalkSpecs.open),
     ).toBeNull();
   });
+});
+
+it("a Full tween reaches its target at 450 ms, not before", () => {
+  let next: FrameRequestCallback | undefined;
+  const update = vi.fn();
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { next = callback; return 1; });
+  try {
+    tween(0, 1_000_000_000, "full", update);
+    next!(250);
+    expect(update.mock.lastCall![0]).toBeLessThan(1_000_000_000);
+    next!(449);
+    expect(update.mock.lastCall![0]).toBeLessThan(1_000_000_000);
+    next!(450);
+    expect(update).toHaveBeenLastCalledWith(1_000_000_000);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

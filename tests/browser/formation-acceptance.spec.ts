@@ -217,7 +217,15 @@ for (const mode of ["reduced", "off"]) {
     await seedFormation(page, {}, { feelAnimation: mode });
     await page.getByRole("button", { name: /Optimize lineup/ }).click();
     const animation = await page.locator(".gd-fc-new").evaluate((el) => getComputedStyle(el).animationName);
-    expect(animation).not.toContain("gd-fcswap");
+    expect(animation).not.toContain("gd-fcrise");
     if (mode === "off") expect(animation).toBe("none");
   });
 }
+
+// Full motion lifts changed cards in flat after Optimize: no 3D turn.
+test("formation rises changed cards in after Optimize in full motion", async ({ page }) => {
+  await seedFormation(page, {}, { feelAnimation: "full" });
+  await page.getByRole("button", { name: /Optimize lineup/ }).click();
+  const animation = await page.locator(".gd-fc-new").first().evaluate((el) => getComputedStyle(el).animationName);
+  expect(animation).toBe("gd-fcrise");
+});

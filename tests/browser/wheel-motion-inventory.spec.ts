@@ -54,7 +54,7 @@ async function expectMotion(page: Page, id: string, act: () => Promise<unknown>)
   await expect.poll(async () => withId(await seen(page), id).length, { message: `${id} started an animation`, timeout: 3000 }).toBeGreaterThan(0);
   const started = withId(await seen(page), id);
   expect(started.some((s) => s.state === "running" || s.state === "pending"), `${id} is running`).toBe(true);
-  for (const s of started) expect(s.dur, `${id} lasts 420 ms or less`).toBeLessThanOrEqual(420);
+  for (const s of started) expect(s.dur, `${id} lasts 756 ms (420 ms × 1.8) or less`).toBeLessThanOrEqual(756);
 }
 
 test.describe("Full: every interaction animates", () => {
@@ -116,7 +116,8 @@ test.describe("Full: every interaction animates", () => {
     await expectMotion(page, "M7", () => slider.press("ArrowRight"));
     await expectMotion(page, "M7", () => slider.press("Home"));
     const ends = withId(await seen(page), "M7").map((s) => s.dur);
-    expect(ends).toContain(100);
+    // The end-stop thunk: 100 ms × 1.8 (MOTION_SLOW).
+    expect(ends).toContain(180);
   });
 
   test("M8: switching MIN and MAX pulses the active handle's ring", async ({ page }) => {

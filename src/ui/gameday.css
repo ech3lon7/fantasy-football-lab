@@ -1,7 +1,7 @@
 /* Gameday Plus component styles. Tokens only; every rule is scoped to the preview root. */
 /* Indicate a background trade search; animation is limited to full-motion mode. */
 :root[data-gameday] .gd-search-running { display: inline-block; width: 8px; height: 8px; margin-left: 5px; border-radius: 50%; background: var(--gd-edit); }
-:root[data-gameday][data-animation="full"] .gd-search-running { animation: gd-search-pulse 1.8s ease-in-out infinite; }
+:root[data-gameday][data-animation="full"] .gd-search-running { animation: gd-search-pulse calc(1.8s * var(--m-slow)) ease-in-out infinite; }
 @keyframes gd-search-pulse { 50% { opacity: 0.45; } }
 /* Every transition is gated on the effective animation level: Reduced keeps short fades only, Off removes all. */
 :root[data-gameday][data-animation="off"],
@@ -2318,25 +2318,12 @@
   animation-delay: calc(var(--gd-stagger, 0) * 40ms);
 }
 :root[data-gameday][data-animation="full"] .gd-fm.gd-fm-optimized .gd-fc-new {
-  animation: gd-fcswap 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: gd-fcrise calc(280ms * var(--m-slow)) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 :root[data-gameday][data-animation="full"] .gd-fm.gd-fm-optimized .gd-fc:not(.gd-fc-new) {
-  animation: gd-fcsettle 0.45s ease-out both;
+  animation: gd-fcsettle calc(0.45s * var(--m-slow)) ease-out both;
 }
-@keyframes gd-fcswap {
-  0% {
-    transform: perspective(600px) rotateY(90deg) scale(0.92);
-    filter: brightness(1.8);
-  }
-  60% {
-    transform: perspective(600px) rotateY(-8deg) scale(1.03);
-    filter: brightness(1.15);
-  }
-  100% {
-    transform: none;
-    filter: none;
-  }
-}
+@keyframes gd-fcrise { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes gd-fcsettle {
   0% {
     transform: translateY(-4px);
@@ -3292,7 +3279,7 @@
   display: inline;
 }
 :root[data-gameday][data-animation="full"] .gd-ticker-run {
-  animation: gd-marq 38s linear infinite;
+  animation: gd-marq calc(38s * var(--m-slow)) linear infinite;
 }
 :root[data-gameday][data-animation="full"] .gd-ticker:hover .gd-ticker-run {
   animation-play-state: paused;
@@ -5409,12 +5396,12 @@
 :root[data-gameday][data-animation="full"] .player-stock-svg .stock-slow-ma-line,
 :root[data-gameday][data-animation="full"] .player-stock-svg .stock-points-line,
 :root[data-gameday][data-animation="full"] .player-stock-svg .stock-area-fill {
-  animation: gd-reveal 1s 200ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+  animation: gd-reveal calc(1s * var(--m-slow)) calc(200ms * var(--m-slow)) cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
 }
 
 /* A failed legality check shakes once after arriving. */
 :root[data-gameday][data-animation="full"] .gd-verdicts .gd-verdict[data-verdict="legality"][data-tone="bad"] summary {
-  animation: gd-shake 360ms ease-in-out 620ms backwards;
+  animation: gd-shake calc(360ms * var(--m-slow)) ease-in-out calc(620ms * var(--m-slow)) backwards;
 }
 
 /* Selection springs on the chosen pill, option, preset or segment. */
@@ -5422,7 +5409,7 @@
 :root[data-gameday][data-animation="full"] .gd-opt[aria-pressed="true"],
 :root[data-gameday][data-animation="full"] .gd-preset[aria-pressed="true"],
 :root[data-gameday][data-animation="full"] .gd-seg button[aria-pressed="true"] {
-  animation: gd-spring-select 200ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation: gd-spring-select calc(200ms * var(--m-slow)) cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 /* Popovers, sheets and the Feel menu now pop through motion.css. */
@@ -5436,7 +5423,7 @@
     var(--gd-surface-2)
   );
   background-size: 200% 100%;
-  animation: gd-shim 1.1s linear infinite;
+  animation: gd-shim calc(1.1s * var(--m-slow)) linear infinite;
 }
 
 /* Recalculation: affected numbers dim and shimmer. */

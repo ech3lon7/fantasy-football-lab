@@ -43,15 +43,15 @@ test("Full wipes every screen in and animates its cards or charts", async ({
       (window as unknown as { __gdStarted: Started[] }).__gdStarted.length = 0;
     });
     await page.goto(`./${route.hash}`);
-    // Long enough for the delayed entrances (up to 360ms) to start.
-    await page.waitForTimeout(450);
+    // Long enough for the delayed entrances (up to 360ms × 1.8 full-mode slowdown) to start.
+    await page.waitForTimeout(450 * 1.8);
     const started = await page.evaluate(
       () => (window as unknown as { __gdStarted: Started[] }).__gdStarted,
     );
 
     expect(
-      started.some((a) => (a.name === "m-swipe-in-r" || a.name === "m-swipe-in-l") && a.cls.includes(route.screen)),
-      `${route.hash} should swipe its screen container in`,
+      started.some((a) => a.name === "m-rise" && a.cls.includes(route.screen)),
+      `${route.hash} should rise its screen container in`,
     ).toBe(true);
     expect(
       started.some((a) => a.name === "m-pop" && a.cls.includes(route.card)),

@@ -44,7 +44,7 @@ import {
 import { PopoverLayer, PopoverProvider } from "../ui/popover/PopoverStack";
 import { usePlayerRowKeys } from "../ui/popover/rowNavigation";
 import { labTabForRoute, pageForRoute, sections } from "../domain/view/shell";
-import { firstOpen, replay, swipeDirection } from "../ui/motion";
+import { firstOpen, MOTION_SLOW, replay, swipeDirection } from "../ui/motion";
 import { readThemePref, themeKey, useGamedayRoot } from "../ui/feel/theme";
 import { reconcileSavedTrades } from "../domain/saved-trades";
 import { withoutMppgSnapshots } from "../domain/mppg-tuning";
@@ -211,7 +211,7 @@ function MotionActivity({ active, section, screen, selector, direction, children
       if (firstOpen(screen) && full) root.dataset.first = "1";
       replay(root, "m-screen");
       // The first-open build outlasts the screen swipe; keep the slow speed until it finishes.
-      const built = root.dataset.first ? setTimeout(() => delete root.dataset.first, 2600) : undefined;
+      const built = root.dataset.first ? setTimeout(() => delete root.dataset.first, 2600 * MOTION_SLOW) : undefined;
       return () => clearTimeout(built);
     }
     delete root.dataset.first;
@@ -221,7 +221,7 @@ function MotionActivity({ active, section, screen, selector, direction, children
     root.setAttribute("aria-hidden", "true");
     root.classList.add("m-leaving");
     const finish = () => { isLeaving.current = false; setRetained(false); };
-    const timer = setTimeout(finish, 300);
+    const timer = setTimeout(finish, 300 * MOTION_SLOW);
     const end = (event: AnimationEvent) => { if (event.target === root) finish(); };
     root.addEventListener("animationend", end);
     return () => { isLeaving.current = false; clearTimeout(timer); root.removeEventListener("animationend", end); };

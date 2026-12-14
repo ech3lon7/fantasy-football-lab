@@ -450,11 +450,11 @@ test.describe("filter wheel motion levels", () => {
     expect(puffs).toBe(6);
     const durations = await running(page);
     expect(durations.length).toBeGreaterThan(10);
-    // The rings draw for 420 ms, the longest of the opening.
-    expect(Math.max(...durations)).toBe(420);
+    // The rings draw for 420 ms × 1.8 (MOTION_SLOW) = 756 ms, the longest of the opening.
+    expect(Math.max(...durations)).toBe(756);
   });
 
-  test("Full: no interaction animation lasts longer than 420 ms", async ({
+  test("Full: no interaction animation lasts longer than 756 ms (420 ms × 1.8)", async ({
     page,
   }) => {
     await searchFind(page, "search", { feelAnimation: "full" });
@@ -462,11 +462,11 @@ test.describe("filter wheel motion levels", () => {
     await wheel(page)
       .getByRole("menuitem", { name: "Their EPPG", exact: true })
       .click();
-    expect(Math.max(0, ...(await running(page)))).toBeLessThanOrEqual(420);
+    expect(Math.max(0, ...(await running(page)))).toBeLessThanOrEqual(756);
     await wheel(page)
       .getByRole("slider", { name: "Their EPPG at least" })
       .press("ArrowLeft");
-    expect(Math.max(0, ...(await running(page)))).toBeLessThanOrEqual(420);
+    expect(Math.max(0, ...(await running(page)))).toBeLessThanOrEqual(756);
   });
 
   test("Full: dragging the handle leaves at most eight crumbs of dust", async ({
@@ -621,9 +621,9 @@ test.describe("results move when filters change (A11, A13)", () => {
     expect(durations.length).toBeGreaterThan(0);
     // At most twenty rows draw in and twenty slide; a row may carry a second small animation of its own.
     expect(durations.length).toBeLessThanOrEqual(60);
-    expect(durations.filter((d) => d === 200).length).toBeLessThanOrEqual(20);
-    // New rows draw in over 200 ms and kept rows slide over 250 ms: nothing is longer than 420 ms.
-    expect(Math.max(...durations)).toBeLessThanOrEqual(420);
+    expect(durations.filter((d) => d === 360).length).toBeLessThanOrEqual(20);
+    // New rows draw in over 200 ms × 1.8 = 360 ms and kept rows slide over 250 ms × 1.8 = 450 ms: nothing is longer than 756 ms.
+    expect(Math.max(...durations)).toBeLessThanOrEqual(756);
     await expect
       .poll(async () => page.locator(".gd-res > .gd-res-group").count())
       .toBe(
@@ -671,7 +671,7 @@ test.describe("results move when filters change (A11, A13)", () => {
     expect(await rowAnimations(page)).toEqual([]);
   });
 
-  test("Full: streaming rows slide up and fade in over 180 ms while the search runs", async ({
+  test("Full: streaming rows slide up and fade in over 324 ms (180 ms × 1.8) while the search runs", async ({
     page,
   }) => {
     test.setTimeout(420000);
@@ -683,11 +683,11 @@ test.describe("results move when filters change (A11, A13)", () => {
       .click();
     const seen = new Set<number>();
     const deadline = Date.now() + 30000;
-    while (Date.now() < deadline && !seen.has(180)) {
+    while (Date.now() < deadline && !seen.has(324)) {
       for (const d of await rowAnimations(page)) seen.add(d);
       await page.waitForTimeout(100);
     }
-    expect(seen.has(180)).toBe(true);
+    expect(seen.has(324)).toBe(true);
   });
 });
 
@@ -1012,7 +1012,8 @@ test.describe("phone fan on the Chain planner (390px)", () => {
           );
         }),
     );
-    expect(durations).toContain(280);
+    // 280 ms × 1.8
+    expect(durations).toContain(504);
   });
 });
 

@@ -1,4 +1,5 @@
 import type { FeedbackKind } from "../../../../ui/feel/settings";
+import { MOTION_SLOW } from "../../../../ui/motion";
 
 // Motion for the filter wheel, as data: one spec per interaction of the handoff's section 6.2 (A1 to A16). Each spec holds the Full
 // variant, the Reduced variant (fades only, 150 ms at most) and the sound or haptic cue. Off plays nothing. The Web Animations API
@@ -555,7 +556,8 @@ export class MotionRunner {
     motion: MotionSpec,
     extra: { delay?: number; vars?: Record<string, string> } = {},
   ): Animation | null {
-    const variant = variantFor(motion, this.level());
+    const level = this.level();
+    const variant = variantFor(motion, level);
     if (!variant || typeof (el as Element).animate !== "function") return null;
     this.running.get(key)?.finish();
     const target = el as HTMLElement;
@@ -563,7 +565,8 @@ export class MotionRunner {
       target.style?.setProperty(name, value);
     const animation = el.animate(variant.keyframes, {
       ...variant.options,
-      delay: (variant.options.delay as number | undefined) ?? extra.delay ?? 0,
+      duration: variant.options.duration * (level === "full" ? MOTION_SLOW : 1),
+      delay: ((variant.options.delay as number | undefined) ?? extra.delay ?? 0) * (level === "full" ? MOTION_SLOW : 1),
     });
     this.running.set(key, animation);
     // When it ends the stylesheet takes over again: an effect never leaves an inline override behind.
@@ -604,7 +607,7 @@ export function tween(
   let frame = 0;
   const start = performance.now();
   const step = (now: number) => {
-    const t = Math.min(1, (now - start) / ms);
+    const t = Math.min(1, (now - start) / (ms * MOTION_SLOW));
     const eased = 1 - (1 - t) ** 3;
     onUpdate(Math.round(from + (to - from) * eased));
     if (t < 1) frame = requestAnimationFrame(step);

@@ -22,7 +22,7 @@ import { Panel } from "../ui/layout";
 import { PlayerName } from "../ui/PlayerName";
 import { fmt, signed, Signal } from "../ui/components";
 import { sourceDataset } from "../domain/roster-scenarios";
-import { flipSiblings } from "../ui/motion";
+import { flipSiblings, MOTION_SLOW } from "../ui/motion";
 
 // Saved summaries are recalculated by the existing trade worker, not on the interface thread.
 export function SavedTrades({
@@ -193,7 +193,7 @@ export function SavedTrades({
       if (event.target === el) run();
     };
     el.addEventListener("animationend", end);
-    const timer = setTimeout(run, 200);
+    const timer = setTimeout(run, 200 * MOTION_SLOW);
   }
   const idsKey = read.trades.map((trade) => trade.id).join("|");
   useLayoutEffect(() => {

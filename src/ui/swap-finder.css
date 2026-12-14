@@ -13,7 +13,6 @@
 :root[data-gameday] .gd-sf-best-row { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--gd-line); }
 :root[data-gameday] .gd-sf-best-row > div { flex: 1; min-width: 0; }
 :root[data-gameday] .gd-sf-best-row p { margin: 5px 0 0; }
-:root[data-gameday] .gd-sf-pick { perspective: 900px; }
 :root[data-gameday] .gd-sf-card,
 :root[data-gameday] .gd-sf-mini,
 :root[data-gameday] .gd-sf-card > .gd-sf-badge { box-sizing: border-box; }
@@ -50,10 +49,10 @@
 :root[data-gameday] .gd-sf-mini-nm { font-weight: bold; text-transform: uppercase; }
 :root[data-gameday] .gd-sf-history { font-size: 12px; overflow-wrap: anywhere; }
 :root[data-gameday][data-animation="full"] .gd-sf .gd-sf-mini[data-changed="1"] {
-  animation: gd-fcswap calc(700ms * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+  animation: gd-fcrise calc(var(--m-flip) * var(--m-speed) * var(--m-slow)) cubic-bezier(.2,.8,.2,1) backwards;
 }
 :root[data-gameday][data-animation="full"] .gd-sf .gd-sf-roster-row.gd-fcswap {
-  animation: gd-fcswap calc(var(--m-flip) * var(--m-speed)) cubic-bezier(.2,.8,.2,1) backwards;
+  animation: gd-fcrise calc(var(--m-flip) * var(--m-speed) * var(--m-slow)) cubic-bezier(.2,.8,.2,1) backwards;
 }
 :root[data-gameday][data-animation="reduced"] .gd-sf .gd-sf-roster-row.gd-fcswap { animation: m-fade-only 150ms ease-out backwards; }
 :root[data-gameday][data-animation="off"] .gd-sf *,

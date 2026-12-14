@@ -7,7 +7,7 @@ import type { ScenarioMove } from "../../domain/roster-scenarios";
 import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, rowAction, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
 import { backupLastName, cardNameParts } from "../../domain/view/formation";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
-import { firstOpen, flipSiblings, replay, staggerIndex, useValueFlash } from "../../ui/motion";
+import { firstOpen, flipSiblings, MOTION_SLOW, replay, staggerIndex, useValueFlash } from "../../ui/motion";
 import { useOpenPlayer } from "./PlayerCard";
 
 const decimal = (value: number | null) => value === null ? "—" : value.toFixed(1);
@@ -59,7 +59,7 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
   // The slow first build lasts as long as the longest build at ×2.6 (≈ 2.5 s); later changes play at normal speed.
   useEffect(() => {
     if (!first) return;
-    const timer = setTimeout(() => setFirst(false), 2600);
+    const timer = setTimeout(() => setFirst(false), 2600 * MOTION_SLOW);
     return () => clearTimeout(timer);
   }, [first]);
   const [bestState, setBest] = useState<{ ctx: SwapContext; rows: SwapRow[] }>();
@@ -199,7 +199,7 @@ export function SwapFinder({ real, m, team, filters, tryPair, onUndo, onRedo, on
       const result = latestTryPair.current(moves, message);
       if (!result.ok) removed!.classList.remove("m-removing");
       setStatus(result);
-    }, 200);
+    }, 200 * MOTION_SLOW);
   };
   return <section className="gd-sf" aria-label="Swap finder" data-feel={filters.animation} data-first={first ? "1" : undefined}>
     <section ref={listRef} className="gd-sf-list" aria-label="Simulation roster">

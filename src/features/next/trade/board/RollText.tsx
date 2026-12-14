@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type HTMLAttributes } from "react";
 import { motion, useBoardMotion } from "./board-motion";
 
-// Text that rolls in (120 ms) whenever it changes (M21), and a number that counts to its new value (250 ms) as it is written
+// Text that rolls in (120 ms) whenever it changes (M21), and a number that counts to its new value (250 ms × MOTION_SLOW in Full) as it is written
 // straight into the element. Neither one puts a frame of the animation through React.
 export function RollText({
   text,

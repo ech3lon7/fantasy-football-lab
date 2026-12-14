@@ -185,7 +185,7 @@ export class BoardMotion {
     this.notify(kind);
   }
 
-  // A number that counts to its new value in 250 ms, written straight into the element (never into React state).
+  // A number that counts to its new value in 250 ms × MOTION_SLOW in Full, written straight into the element (never into React state).
   tweenText(el: HTMLElement | null, from: number, to: number, format: (n: number) => string, key = "tween") {
     if (!el) return () => {};
     const stop = tween(
