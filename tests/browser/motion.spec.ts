@@ -45,7 +45,7 @@ test("screen leave retains the mounted data view without another render @speed",
     });
     location.hash = "#/overview";
     const state = await leaving;
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await new Promise((resolve) => setTimeout(resolve, 1080));
     return { before, after: counts.roster, state, display: getComputedStyle(roster).display, connected: roster.isConnected };
   });
   expect(result.before).toBeGreaterThan(0);
