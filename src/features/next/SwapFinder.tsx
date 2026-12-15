@@ -56,8 +56,14 @@ export function SwapFinder({ real, m, team, mine, filters, tryPair, onUndo, onRe
   const statusRef = useRef<HTMLDivElement>(null);
   const beforeRef = useRef<Map<Element, DOMRect> | null>(null);
   const [addPanel, setAddPanel] = useState<{ ctx: SwapContext; addId: string; plan: AddPlan } | null>(null);
-  const addOpener = useRef<HTMLButtonElement | null>(null);
-  const cancelAdd = () => { setAddPanel(null); requestAnimationFrame(() => addOpener.current?.focus()); };
+  const addOpener = useRef<string | null>(null);
+  const cancelAdd = () => {
+    const id = addOpener.current;
+    setAddPanel(null);
+    requestAnimationFrame(() => {
+      if (id !== null) document.querySelector<HTMLButtonElement>(`.gd-sf [data-add-id="${CSS.escape(id)}"]`)?.focus();
+    });
+  };
   const currentAddPanel = addPanel?.ctx === ctx ? addPanel : null;
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
@@ -182,13 +188,13 @@ export function SwapFinder({ real, m, team, mine, filters, tryPair, onUndo, onRe
   const selectedBar = selectedView ? mppgBar(selectedView.mppg) : null;
   const scale = mppgBarScale([selectedBar, ...replacements.map((entry) => entry.view ? mppgBar(entry.view.mppg) : null)]);
   const apply = (moves: ScenarioMove[], message: string) => setStatus(tryPair(moves, message));
-  const add = (addId: string, opener: HTMLButtonElement) => {
+  const add = (addId: string) => {
     const plan = addPlayerPlan(ctx, addId, mine);
     if (plan.kind === "add") {
       const name = m.byId.get(addId)!.name;
       apply(plan.moves, plan.ir ? `Added ${name} to the IR spot. Kept — Undo steps back.` : `Added ${name}. Kept — Undo steps back.`);
     } else {
-      addOpener.current = opener;
+      addOpener.current = addId;
       setAddPanel({ ctx, addId, plan });
     }
   };
@@ -231,7 +237,7 @@ export function SwapFinder({ real, m, team, mine, filters, tryPair, onUndo, onRe
     {currentAddPanel ? <AddPlayerPanel ctx={ctx} addId={currentAddPanel.addId} addName={m.byId.get(currentAddPanel.addId)!.name} plan={currentAddPanel.plan} onCut={(row) => { swap(row); setAddPanel(null); }} onBuildTrade={() => {}} onCancel={cancelAdd} /> : !selectedView ? <section className="gd-sf-best" aria-label="Best swaps"><h2>Best swaps this week</h2>
       {best === undefined ? <p role="status">Checking free agents… {progress.done}/{progress.total}</p> : best.length === 0 ? <p>No free agent improves this week's lineup or the rest of the season.</p> : best.map((row, index) => <div className="gd-sf-best-row m-pop" style={rowStyle(index)} key={`${signature}/${row.cutId}/${row.addId}`}>
         <div><b>Add <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${m.byId.get(row.addId!)!.name}`} onClick={() => openPlayer(row.addId!, [row.addId!, row.cutId])}><PlayerPhoto player={m.byId.get(row.addId!)!} size={30} />{m.byId.get(row.addId!)!.name}</button> · cut <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${m.byId.get(row.cutId)!.name}`} onClick={() => openPlayer(row.cutId, [row.addId!, row.cutId])}>{m.byId.get(row.cutId)!.name}</button></b><p><span className={valueClass(row.week)}>{fmt(row.week)} this week</span> · <span className={valueClass(row.rest)}>{fmt(row.rest)}/wk rest of season</span></p></div>
-        <button onClick={() => setSelected(row.cutId)}>Compare</button><button onClick={() => swap(row)}>Swap</button><button aria-label={`Add ${m.byId.get(row.addId!)!.name}`} onClick={(event) => add(row.addId!, event.currentTarget)}>Add</button>
+        <button onClick={() => setSelected(row.cutId)}>Compare</button><button onClick={() => swap(row)}>Swap</button><button data-add-id={row.addId} aria-label={`Add ${m.byId.get(row.addId!)!.name}`} onClick={() => add(row.addId!)}>Add</button>
       </div>)}
     </section> : <section className="gd-sf-pick" aria-label="Replacement finder"><h2>Replace {selectedView.player.name}?</h2>
       <article ref={cardRef} className={`gd-sf-card gd-fc gd-fc-ph gd-fc-${selectedView.tone} m-swipe-in-r`}>
@@ -246,7 +252,7 @@ export function SwapFinder({ real, m, team, mine, filters, tryPair, onUndo, onRe
           <td data-label="MPPG" className="gd-sf-number m-fade">{decimal(row.mppg)}{replacement && <MppgWarningButton warnings={mppgWarnings(replacement.mppg, replacement.player.pos)} playerName={replacement.player.name} />}{replacement?.mppg.value === null && <small>{replacement.mppg.reason}</small>}</td><td className="gd-sf-table-range">{replacement && mppgBar(replacement.mppg) && <MppgRangeBar variant="row" bar={mppgBar(replacement.mppg)!} scale={scale} />}</td>
           <td data-label="Season EPPG" className="gd-sf-number m-fade">{decimal(row.eppg)} {row.eppg !== null && <span className={valueClass(row.eppgDiff)}>({fmt(row.eppgDiff)})</span>}</td>
           <td data-label={`Best lineup wk ${m.current}`} className={`gd-sf-number m-fade ${valueClass(row.week)}`}>{fmt(row.week)}</td><td data-label="Rest of season /wk" className={`gd-sf-number m-fade ${valueClass(row.rest)}`}>{fmt(row.rest)}</td>
-          <td className="gd-sf-action"><button onClick={() => swap(row)}>{row.addId === null ? "Cut" : "Swap"}</button>{row.addId !== null && <button aria-label={`Add ${m.byId.get(row.addId)!.name}`} onClick={(event) => add(row.addId!, event.currentTarget)}>Add</button>}</td>
+          <td className="gd-sf-action"><button onClick={() => swap(row)}>{row.addId === null ? "Cut" : "Swap"}</button>{row.addId !== null && <button data-add-id={row.addId} aria-label={`Add ${m.byId.get(row.addId)!.name}`} onClick={() => add(row.addId!)}>Add</button>}</td>
         </tr>)}
       </tbody></table>}
     </section>}

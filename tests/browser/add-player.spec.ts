@@ -90,16 +90,25 @@ test("successful add from player address restores origin without an open card", 
 test("Swap finder Add buttons and Cancel or Escape preserve selected player", async ({ page }) => {
   await seed(page); await simulation(page);
   const best = page.locator(".gd-sf-best-row").first(); await expect(best).toBeVisible();
+  const bestAddName = (await best.getByRole("button", { name: /^Add / }).getAttribute("aria-label"))!;
+  const bestAdd = page.locator(".gd-sf-best").getByRole("button", { name: bestAddName, exact: true });
   await best.getByRole("button", { name: /^Add / }).click(); await expect(page.locator(".gd-add")).toBeVisible();
   await page.locator(".gd-add").getByRole("button", { name: "Cancel", exact: true }).click(); await expect(best).toBeVisible();
+  await expect(bestAdd).toBeFocused();
+  await bestAdd.click(); await expect(page.locator(".gd-add")).toBeVisible(); await page.keyboard.press("Escape");
+  await expect(bestAdd).toBeFocused();
   await page.locator('.gd-sf-roster-row[data-player="1"] .gd-sf-name').click();
   const row = page.locator(".gd-sf-pick tbody tr").first(); await expect(row).toBeVisible();
+  const replacementAddName = (await row.getByRole("button", { name: /^Add / }).getAttribute("aria-label"))!;
+  const replacementAdd = page.locator(".gd-sf-pick").getByRole("button", { name: replacementAddName, exact: true });
   await expect(page.locator(".gd-sf-pick tbody tr").last()).toContainText("Nobody — just cut him");
   await expect(page.locator(".gd-sf-pick tbody tr").last().getByRole("button", { name: /^Add / })).toHaveCount(0);
   await row.getByRole("button", { name: /^Add / }).click(); await page.keyboard.press("Escape");
   await expect(page.locator(".gd-sf-pick h2")).toHaveText("Replace Jalen Mercer?");
+  await expect(replacementAdd).toBeFocused();
   await row.getByRole("button", { name: /^Add / }).click(); await page.locator(".gd-add").getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.locator('.gd-sf-roster-row[data-player="1"]')).toHaveAttribute("data-selected", "1");
+  await expect(replacementAdd).toBeFocused();
 });
 test("cancel and denial leave live roster without creating a simulation", async ({ page }) => {
   await seed(page); await cardAdd(page); await page.locator(".gd-add").getByRole("button", { name: "Cancel", exact: true }).click();
