@@ -60,6 +60,7 @@ import {
   type Draft,
 } from "../domain/contracts";
 import type { Model } from "../domain/valuation";
+import type { SwapContext } from "../domain/swap-finder";
 import { evidenceKey, roleScenarioKey } from "../domain/opportunity";
 import { EvidenceSettings } from "../features/EvidenceSettings";
 import type { PositionGrade } from "../domain/lineups";
@@ -305,7 +306,12 @@ export default function App() {
   // Scenario edits remain in memory across routes; ordinary workspace/cloud saves never serialize this working draft.
   const [rosterDraft, setRosterDraft] = useState<string | null>(null);
   const rosterDraftRef = useRef<string | null>(null);
+  const [addNotice, setAddNotice] = useState<{ key: string; id: string; created: boolean; message: string } | null>(null);
   const scenarioRaw = rosterDraft ?? w?.state.filters[rosterScenariosKey];
+  const noticeScenario = activeRosterScenario(scenarioRaw);
+  const noticeKey = noticeScenario ? `${noticeScenario.id}/${noticeScenario.moves.length}/${noticeScenario.cursor}` : "";
+  const visibleAddNotice = addNotice?.key === noticeKey ? addNotice : null;
+  useEffect(() => { if (addNotice && addNotice.key !== noticeKey) setAddNotice(null); }, [noticeKey, addNotice]);
   const unsavedRosters = rosterScenarioDirty(
     w?.state.filters[rosterScenariosKey],
     scenarioRaw,
@@ -991,6 +997,49 @@ export default function App() {
   }
   function undoScenario(): boolean { return stepScenario(false); }
   function redoScenario(): boolean { return stepScenario(true); }
+  function addContext(): SwapContext | null {
+    const current = wRef.current;
+    if (!current?.dataset || !realModel || realModel.dataset.hash !== current.dataset.hash) return null;
+    const team = current.state.preferredTeam;
+    if (model?.simulation) return { real: realModel, projected: model, scenario: model.simulation.scenario, team, lineupsRaw: model.simulation.lineupsRaw };
+    const scenario: RosterScenario = {
+      id: crypto.randomUUID(), name: "Add and drop scenario", team,
+      season: num(current.dataset.tables.ModelContext[0].Season), sourceHash: current.dataset.hash,
+      baseLineups: current.state.filters[starterLineupsKey] ?? "", baseRoster: scenarioRosterBase(realModel), moves: [], cursor: 0,
+    };
+    const projected = applyRosterScenario(realModel, scenario, current.state.filters[starterLineupsKey]);
+    return { real: realModel, projected, scenario, team, lineupsRaw: projected.simulation?.lineupsRaw };
+  }
+  function applyCardAdd(moves: ScenarioMove[], text: { added: string; cut?: string; ir: boolean }) {
+    const current = wRef.current;
+    const before = activeRosterScenario(rosterDraftRef.current ?? current?.state.filters[rosterScenariosKey]);
+    const target = before ? before.name : "a new simulation";
+    const message = (text.cut
+      ? `Added ${text.added}, cut ${text.cut} in ${target}.`
+      : text.ir ? `Added ${text.added} to your IR spot in ${target}.` : `Added ${text.added} to ${target}.`) + (before ? "" : " Your live roster is unchanged.");
+    const result = trySimulationMoves(current?.state.preferredTeam ?? "", moves, message);
+    if (result.ok) {
+      setSimulationTeam(current!.state.preferredTeam);
+      const after = activeRosterScenario(rosterDraftRef.current ?? wRef.current?.state.filters[rosterScenariosKey])!;
+      setAddNotice({ id: after.id, created: !before, key: `${after.id}/${after.moves.length}/${after.cursor}`, message });
+    }
+    return result;
+  }
+  function buildAddTrade(owner: string, playerId: string) {
+    const current = wRef.current;
+    if (!current?.dataset) return;
+    const team = current.state.preferredTeam;
+    const selected = selectMyTeam(current.state, current.dataset, team);
+    updateState({ ...selected, draft: { teamA: team, teamB: owner, give: [], get: [playerId] }, filters: { ...selected.filters, [tradeTabKey]: "manual" } });
+  }
+  function undoCardAdd() {
+    const current = wRef.current;
+    const scenario = activeRosterScenario(rosterDraftRef.current ?? current?.state.filters[rosterScenariosKey]);
+    if (!addNotice || !scenario || `${scenario.id}/${scenario.moves.length}/${scenario.cursor}` !== addNotice.key) return;
+    if (addNotice.created) deleteScenario(addNotice.id);
+    else undoScenario();
+    setAddNotice(null);
+  }
   // Apply a suggested drop directly to the active simulation
   function applySimulationDrop(team: string, playerId: string) {
     const current = wRef.current;
@@ -1586,6 +1635,7 @@ export default function App() {
                   undoScenario={undoScenario}
                   redoScenario={redoScenario}
                   team={model.simulation && model.dataset.tables.ModelTeams.some((t) => String(t.TeamID) === simulationTeam) ? simulationTeam : w.state.preferredTeam}
+                  mine={(model.simulation && model.dataset.tables.ModelTeams.some((t) => String(t.TeamID) === simulationTeam) ? simulationTeam : w.state.preferredTeam) === w.state.preferredTeam}
                   grades={analysisGrades.get(model.simulation && model.dataset.tables.ModelTeams.some((t) => String(t.TeamID) === simulationTeam) ? simulationTeam : w.state.preferredTeam) ?? []}
                   filters={w.state.filters}
                   onFilters={(patch) =>
@@ -1757,6 +1807,7 @@ export default function App() {
         {/* The single player card replaces the anchored popover and the player page. */}
         <PlayerCardProvider
           m={model}
+          adding={{ team: w?.state.preferredTeam ?? "", context: addContext, apply: applyCardAdd, buildTrade: buildAddTrade }}
           returnRoute={navigation.origin}
           lastTab={readCardTab(w?.state.filters[cardTabKey])}
           versusRaw={w?.state.filters.versusIds ?? ""}
@@ -1779,6 +1830,12 @@ export default function App() {
           {content}
           {/* Popovers render here so player links inside them open the card above them. */}
           <PopoverLayer />
+          {visibleAddNotice && <div className="gd-add-notice" role="status">
+            <span>{visibleAddNotice.message}</span>
+            <button type="button" onClick={() => { location.hash = "#/roster"; }}>View roster</button>
+            <button type="button" onClick={undoCardAdd}>Undo</button>
+            <button type="button" aria-label="Dismiss" onClick={() => setAddNotice(null)}>×</button>
+          </div>}
         </PlayerCardProvider>
       </PopoverProvider>
       </FeedbackProvider>

@@ -140,6 +140,7 @@ export function Roster({
   real,
   m,
   team,
+  mine,
   grades,
   filters,
   onFilters,
@@ -155,6 +156,7 @@ export function Roster({
   m: Model;
   real: Model;
   team: string;
+  mine: boolean;
   grades: PositionGrade[];
   filters: Record<string, string>;
   onFilters: (patch: Record<string, string>) => void;
@@ -171,7 +173,7 @@ export function Roster({
       <div data-scenario-root>
       {m.simulation ? <>
         <SimulationNote simulation={m.simulation} team={team} onApplyDrop={onApplyDrop} onSwitchToLive={onSwitchToLive} />
-        <SwapFinder real={real} m={m} team={team} filters={filters} tryPair={tryPair} onUndo={undoScenario} onRedo={redoScenario} onBackToLive={onSwitchToLive} canUndo={m.simulation.scenario.cursor > 0} canRedo={m.simulation.scenario.cursor < m.simulation.scenario.moves.length} />
+        <SwapFinder real={real} m={m} team={team} mine={mine} filters={filters} tryPair={tryPair} onUndo={undoScenario} onRedo={redoScenario} onBackToLive={onSwitchToLive} canUndo={m.simulation.scenario.cursor > 0} canRedo={m.simulation.scenario.cursor < m.simulation.scenario.moves.length} />
       </> : null}
       <section aria-label="Depth chart" className="gd-depth">
         <h2>{m.simulation ? `Depth chart · ${m.simulation.scenario.name}` : "Depth chart"}</h2>

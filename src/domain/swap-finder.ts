@@ -3,7 +3,7 @@ import type { Model } from "./valuation";
 import { calculateMppg } from "./mppg";
 import { optimizeLineup, slotLabels } from "./lineup-optimizer";
 import { formationLineup, formationTone } from "./view/formation";
-import { capacity, irAssignments, roster } from "./lineups";
+import { capacity, irAssignments, roster, rosterExcess } from "./lineups";
 import { playerMatchups } from "./matchups";
 import { appendScenarioMove, applyRosterScenario, scenarioMoveBlocker, scenarioTeamImpact, type RosterScenario, type ScenarioMove } from "./roster-scenarios";
 
@@ -56,8 +56,16 @@ export function candidatePlan(ctx: SwapContext, cutId: string): { blocked: strin
     return { blocked, starter, toScore: [] };
   }
   const player = projected.byId.get(cutId)!;
-  const pool = projected.players.filter((p) => p.owner === "0" && p.expected !== null && (!starter || p.pos === player.pos))
-    .sort((a, b) => b.expected! - a.expected! || cmpId(a.id, b.id)).slice(0, 40);
+  const ids = roster(projected, team);
+  const excess = rosterExcess(projected, ids);
+  const withoutCut = ids.filter((id) => id !== cutId);
+  const sorted = projected.players.filter((p) => p.owner === "0" && p.expected !== null && (!starter || p.pos === player.pos))
+    .sort((a, b) => b.expected! - a.expected! || cmpId(a.id, b.id));
+  const pool: typeof sorted = [];
+  for (const p of sorted) {
+    if (rosterExcess(projected, [...withoutCut, p.id]) <= excess) pool.push(p);
+    if (pool.length === 40) break;
+  }
   const shown = starter ? pool.map((p) => ({ p, mppg: calculateMppg(projected, p).value }))
     .sort((a, b) => descending(a.mppg, b.mppg) || cmpId(a.p.id, b.p.id)).slice(0, 7).map(({ p }) => p) : pool;
   return { blocked: null, starter, toScore: [...shown.map((p) => p.id), null] };
@@ -285,10 +293,12 @@ export function swapFinderView(ctx: SwapContext) {
     if (!slot.playerId) return [];
     return [{ ...playerView(slot.playerId), label: labels[index], canAct: true, starter: true }];
   });
-  const backups = bench.map((view) => {
+  const addedIr = (view: (typeof bench)[number]) => view.added && ir.has(view.player.id);
+  const backups = bench.filter((view) => !addedIr(view)).map((view) => {
     const canAct = lineup.some((slot) => slot.slot === "FLEX" ? ["RB", "WR", "TE"].includes(view.player.pos) : slot.slot === view.player.pos);
     return { ...view, label: "BN", starter: false, canAct };
   });
+  backups.push(...bench.filter(addedIr).map((view) => ({ ...view, label: "IR", starter: false, canAct: false })));
   const reserves = ids.filter((id) => ctx.projected.byId.get(id)!.slot === 21).map((id) => ({ ...playerView(id), label: "IR", starter: false, canAct: false }));
   const active = ids.filter((id) => !ir.has(id)).length;
   const cap = capacity(ctx.projected);

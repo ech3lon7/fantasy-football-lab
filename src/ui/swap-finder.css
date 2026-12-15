@@ -77,3 +77,14 @@
   :root[data-gameday] .gd-sf-action button { width: 100%; }
   :root[data-gameday] .gd-sf-best-row { flex-wrap: wrap; }
 }
+:root[data-gameday] .gd-add { min-width: 0; padding: 16px; box-sizing: border-box; }
+:root[data-gameday] .gd-add > button { margin: 4px; }
+:root[data-gameday] .gd-add-notice { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 45; width: max-content; max-width: min(560px, calc(100% - 24px)); box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--gd-surface); color: var(--gd-ink); border: 1px solid var(--gd-line); border-radius: 8px; }
+:root[data-gameday] .gd-add-notice > span { flex: 1 1 100%; overflow-wrap: anywhere; }
+@media (max-width: 899px) {
+  :root[data-gameday] .gd-add button { min-height: 44px; }
+  :root[data-gameday] .gd-add-table .gd-add-name { grid-column: 1 / -1; }
+}
+@media (max-width: 719px) {
+  :root[data-gameday] .gd-add-notice { bottom: 72px; }
+}

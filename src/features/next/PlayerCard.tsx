@@ -31,6 +31,17 @@ import { PlayerHero } from "./PlayerHero";
 import { calculatePlayerTiers } from "../../domain/player-tier";
 import { heroShade } from "../../domain/view/player-hero";
 import { staggerIndex } from "../../ui/motion";
+import { addPlayerPlan, type AddPlan } from "../../domain/add-player";
+import type { ScenarioMove } from "../../domain/roster-scenarios";
+import { swapClickMoves, type SwapContext, type SwapRow } from "../../domain/swap-finder";
+import { AddPlayerPanel } from "./AddPlayerPanel";
+
+export interface PlayerAdding {
+  team: string;
+  context: () => SwapContext | null;
+  apply: (moves: ScenarioMove[], text: { added: string; cut?: string; ir: boolean }) => { ok: boolean; message: string };
+  buildTrade: (owner: string, playerId: string) => void;
+}
 
 export const tabs = ["story", "numbers", "why", "calc"] as const;
 export type CardTab = (typeof tabs)[number];
@@ -82,6 +93,7 @@ function CardView({
   scrollToChart,
   saveTab,
   addToVersus,
+  adding,
   close,
 }: {
   m: Model;
@@ -91,6 +103,7 @@ function CardView({
   scrollToChart: boolean;
   saveTab: (tab: CardTab) => void;
   addToVersus: (id: string) => void;
+  adding: () => PlayerAdding;
   close: () => void;
 }) {
   const notify = useFeedback();
@@ -98,6 +111,8 @@ function CardView({
     [tab, setTab] = useState<CardTab>(startTab),
     chart = useRef<HTMLDivElement>(null),
     swipe = useRef<{ x: number; y: number } | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [addPanel, setAddPanel] = useState<{ ctx: SwapContext | null; plan: AddPlan } | null>(null);
   const card = useMemo(() => playerCard(m, id), [m, id]),
     p = m.byId.get(id),
     at = list ? list.indexOf(id) : -1;
@@ -110,6 +125,7 @@ function CardView({
       if (next) {
         notify("tap");
         setId(next);
+        setAddPanel(null);
       }
     },
     [list, at, notify],
@@ -126,6 +142,19 @@ function CardView({
       </div>
     );
   const h = card.header;
+  const cancelAdd = () => { setAddPanel(null); requestAnimationFrame(() => addButton.current?.focus()); };
+  const applyAdd = (ctx: SwapContext, moves: ScenarioMove[], ir: boolean, cut?: SwapRow) => {
+    const result = adding().apply(moves, { added: p.name, ...(cut ? { cut: ctx.projected.byId.get(cut.cutId)!.name } : {}), ir });
+    if (result.ok) close();
+    else setAddPanel({ ctx, plan: { kind: "denied", message: result.message } });
+  };
+  const add = () => {
+    const ctx = adding().context();
+    if (!ctx) { setAddPanel({ ctx: null, plan: { kind: "denied", message: "Import a workbook before changing a simulation." } }); return; }
+    const plan = addPlayerPlan(ctx, id, true);
+    if (plan.kind === "add") applyAdd(ctx, plan.moves, plan.ir);
+    else setAddPanel({ ctx, plan });
+  };
   return (
     <div
       className="gd-card-view"
@@ -235,6 +264,7 @@ function CardView({
           </div>
         </div>
         <div className="gd-card-actions">
+          {p.owner === adding().team ? <span>On your roster</span> : <button type="button" className="gd-card-versus" ref={addButton} onClick={add}>Add to roster</button>}
           <button
             type="button"
             className="gd-card-versus"
@@ -270,6 +300,9 @@ function CardView({
           )}
         </div>
       </header>
+      {addPanel && <AddPlayerPanel ctx={addPanel.ctx} addId={id} addName={p.name} plan={addPanel.plan} onCancel={cancelAdd}
+        onCut={(row) => { if (addPanel.ctx) applyAdd(addPanel.ctx, swapClickMoves(addPanel.ctx, row), false, row); }}
+        onBuildTrade={() => { if (addPanel.plan.kind === "trade") { adding().buildTrade(addPanel.plan.owner, id); close(); location.hash = "#/trade"; } }} />}
       <div
         className="gd-tabs gd-ptabs"
         role="tablist"
@@ -483,6 +516,7 @@ export function PlayerCardProvider({
   versusRaw,
   saveVersus,
   returnRoute = "overview",
+  adding,
   children,
 }: {
   m: Model | null;
@@ -492,13 +526,14 @@ export function PlayerCardProvider({
   versusRaw: string;
   saveVersus: (raw: string) => void;
   returnRoute?: string;
+  adding: PlayerAdding;
   children: ReactNode;
 }) {
   const popovers = usePopovers(),
     [active, setActive] = useState<string | null>(null),
     keyRef = useRef<number | null>(null),
-    latest = useRef({ m, lastTab, saveTab, versusRaw, saveVersus, returnRoute });
-  latest.current = { m, lastTab, saveTab, versusRaw, saveVersus, returnRoute };
+    latest = useRef({ m, lastTab, saveTab, versusRaw, saveVersus, returnRoute, adding });
+  latest.current = { m, lastTab, saveTab, versusRaw, saveVersus, returnRoute, adding };
   // Open the comparison for the two saved players; it stacks above any open card.
   const openVersus = useCallback(
     (ids?: string[]) => {
@@ -556,6 +591,7 @@ export function PlayerCardProvider({
             scrollToChart={target === "chart"}
             saveTab={(t) => latest.current.saveTab(t)}
             addToVersus={(pid) => addVersus(pid)}
+            adding={() => latest.current.adding}
             close={close}
           />
         ),

@@ -27,6 +27,8 @@ const limits = {
   K: "KLimit",
   "D/ST": "DSTLimit",
 };
+export const positionLimit = (m: Model, pos: Position): number =>
+  num(m.dataset.tables.ModelContext[0][limits[pos]]);
 export const roster = (m: Model, team: string) =>
   m.players.filter((p) => p.owner === team).map((p) => p.id);
 export const capacity = (m: Model) =>
