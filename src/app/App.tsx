@@ -63,6 +63,8 @@ import type { Model } from "../domain/valuation";
 import type { SwapContext } from "../domain/swap-finder";
 import { evidenceKey, roleScenarioKey } from "../domain/opportunity";
 import { leagueSummary } from "../domain/league";
+import { lineupPinsKey } from "../domain/lineup-pins";
+import { addForecast, forecastUse, readWeeklyNumber, weeklyNumberKey } from "../domain/weekly-forecast";
 import { EvidenceSettings } from "../features/EvidenceSettings";
 import type { PositionGrade } from "../domain/lineups";
 import { teamsAssessment } from "../domain/lineups";
@@ -242,6 +244,8 @@ export default function App() {
     [ready, setReady] = useState(false),
     [linesRaw, setLinesRaw] = useState(""),
     [nflverseData, setNflverseData] = useState<NflverseData | null>(null),
+    // False until the nightly files have loaded or failed, so no "no forecast" notice flashes while they load.
+    [nflverseReady, setNflverseReady] = useState(false),
     nflverseLoad = useRef<Promise<NflverseData | null> | null>(null),
     [realModel, setModel] = useState<Model | null>(null),
     lastComputedModel = useRef<{ owner: string; hash: string } | null>(null),
@@ -260,10 +264,17 @@ export default function App() {
     [updateReady, setUpdateReady] = useState(false);
   // Feel choices made before an import are kept on this device and used until the workspace stores its own.
   const [localFeel, setLocalFeel] = useState<Record<string, string>>(readLocalFeel);
+  const weeklyNumber = readWeeklyNumber(w?.state.filters[weeklyNumberKey]);
   const availabilityRaw = useMemo(() => {
     const context = w?.dataset?.tables.ModelContext[0];
-    return context ? buildAvailability(nflverseData, num(context.Season), num(context.CurrentWeek)) : "";
-  }, [nflverseData, w?.dataset?.hash]);
+    if (!context) return "";
+    const season = num(context.Season), week = num(context.CurrentWeek);
+    return addForecast(buildAvailability(nflverseData, season, week), nflverseData, season, week, weeklyNumber);
+  }, [nflverseData, w?.dataset?.hash, weeklyNumber]);
+  const forecastNotice = useMemo(() => {
+    const context = w?.dataset?.tables.ModelContext[0];
+    return context && nflverseReady ? forecastUse(nflverseData, num(context.Season), num(context.CurrentWeek), weeklyNumber).notice : null;
+  }, [nflverseData, nflverseReady, w?.dataset?.hash, weeklyNumber]);
   // The simulator's team selector also controls the hypothetical depth chart without changing My Team.
   const [simulationTeam, setSimulationTeam] = useState("");
   const feelFilters: Record<string, string> = {
@@ -385,7 +396,7 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     nflverseLoad.current ??= loadNflverseData();
-    void nflverseLoad.current.then((data) => { if (alive) setNflverseData(data); });
+    void nflverseLoad.current.then((data) => { if (alive) { setNflverseData(data); setNflverseReady(true); } });
     load()
       .then((x) => {
         if (alive) {
@@ -1379,6 +1390,10 @@ export default function App() {
       <ModelView
         part="settings"
         nflverseData={nflverseData}
+        weeklyNumber={weeklyNumber}
+        onWeeklyNumber={(choice) =>
+          updateState({ filters: { ...wRef.current!.state.filters, [weeklyNumberKey]: choice === "old" ? "old" : "" } })
+        }
         m={realModel!}
         change={(settings) => updateState({ settings })}
       />
@@ -1397,6 +1412,7 @@ export default function App() {
     <ModelView
       part="audits"
       nflverseData={nflverseData}
+      weeklyNumber={weeklyNumber}
       m={realModel!}
       change={(settings) => updateState({ settings })}
     />
@@ -1681,6 +1697,9 @@ export default function App() {
                   draft={w.state.draft}
                   basis={w.state.filters[lineupBasisKey]}
                   digest={digest}
+                  forecastNotice={forecastNotice}
+                  pinsRaw={w.state.filters[lineupPinsKey]}
+                  lineupsRaw={w.state.filters[starterLineupsKey]}
                   onApplyDrop={applySimulationDrop}
                   onSwitchToLive={switchToLiveRoster}
                 />

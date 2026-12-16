@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import type { Model } from "../domain/valuation";
 import { settingsSchema, tableNames, type Settings } from "../domain/contracts";
 import { leagueMatchupRows } from "../domain/league";
+import { forecastUse, type WeeklyNumber } from "../domain/weekly-forecast";
+import { Segmented } from "../ui/primitives";
 import type { GemTrackingState } from "../domain/gem-tracking";
 import { historicalLabelAudit } from "../domain/historical-label-reference";
 import { effectiveLabelRules } from "../domain/label-rules";
@@ -345,6 +347,8 @@ export function ModelView({
   tracking = null,
   part,
   nflverseData = null,
+  weeklyNumber = "new",
+  onWeeklyNumber,
 }: {
   // The Gameday Plus Lab shows the settings and the audits on separate pages; omitted shows everything, as before.
   part?: "settings" | "audits";
@@ -352,6 +356,8 @@ export function ModelView({
   change: (s: Settings) => void;
   tracking?: Promise<GemTrackingState> | null;
   nflverseData?: NflverseData | null;
+  weeklyNumber?: WeeklyNumber;
+  onWeeklyNumber?: (choice: WeeklyNumber) => void;
 }) {
   const [message, setMessage] = useState("");
   const coverage = nflverseCoverage(m, nflverseData?.players ?? null);
@@ -384,6 +390,17 @@ export function ModelView({
             <p className="notice danger" role="alert">
               {message}
             </p>
+          )}
+          {onWeeklyNumber && (
+            <section className="gd-card gd-settings-group">
+              <div className="gd-settings-group-header">
+                <h3 className="gd-settings-group-title">Weekly number</h3>
+                <p className="gd-muted">
+                  New MPPG is half the nightly forecast and half ESPN&apos;s weekly projection. Old uses the previous formula. Applies everywhere and syncs with your account.
+                </p>
+              </div>
+              <Segmented label="Weekly number" options={["new", "old"] as const} value={weeklyNumber} onChange={onWeeklyNumber} />
+            </section>
           )}
           {SETTING_GROUPS.map((group) => (
             <section key={group.title} className="gd-card gd-settings-group">
@@ -457,8 +474,9 @@ export function ModelView({
                   </tr>)}
                 </tbody></table>
               </> : <p>nflverse data not built (run npm run nflverse:fetch, or use the published site).</p>}
-              <p>{m.availability ? `Availability for Week ${m.availability.week}: ${Object.values(m.availability.entries).filter((entry) => entry.reserve || entry.report !== null).length} players with a status` : `Availability: no report for Week ${m.current} yet`}</p>
+              <p>{m.availability && (m.availability.injuriesUTC || m.availability.rostersUTC) ? `Availability for Week ${m.availability.week}: ${Object.values(m.availability.entries).filter((entry) => entry.reserve || entry.report !== null).length} players with a status` : `Availability: no report for Week ${m.current} yet`}</p>
               <p>{forecastStatus}</p>
+              <p>{forecastUse(nflverseData, Number(m.dataset.tables.ModelContext[0].Season), m.current, weeklyNumber).text}</p>
               {nflverseData && <>
                 <p>Rostered players matched: {coverage.matched} of {coverage.total}</p>
                 {coverage.matched < coverage.total && <p>Unmatched: {coverage.unmatched.join(", ")}</p>}

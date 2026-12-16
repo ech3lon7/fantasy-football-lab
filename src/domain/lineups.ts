@@ -979,9 +979,11 @@ export function weeklyLineup(m: Model, team: string): WeeklyLineup {
     const currMatchup = matchupList.find((mu) => mu.week === week);
     const chipText = currMatchup ? currMatchup.text : "";
 
-    // Explain the betting-line matchup used by the weekly forecast.
+    // Explain the numbers behind each weekly forecast.
     const matchupReason = (result: MppgResult, player: Player) => result.espnZero
       ? "ESPN projects 0"
+      : result.forecast
+        ? `forecast ${result.forecast.entry.model.toFixed(1)}, ESPN ${result.espnWeekly!.toFixed(1)}`
       : result.lineTeam !== null && result.lineImplied !== null
         ? `${player.pos === "D/ST" ? "opp " : ""}${result.lineTeam} expected ${result.lineImplied.toFixed(1)} pts`
         : "betting lines unavailable";

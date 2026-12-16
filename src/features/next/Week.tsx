@@ -18,8 +18,10 @@ import { SimulationNote } from "./SimulationIssuePopover";
 import { weeklyLineup } from "../../domain/lineups";
 import { playerMatchups } from "../../domain/matchups";
 import { useOpenPlayer } from "./PlayerCard";
-import { MPPG_METHOD_NOTE } from "../../domain/mppg";
 import { leagueWeekLine } from "../../domain/league";
+import { pinsFor } from "../../domain/lineup-pins";
+import { mppgMethodNote } from "../../domain/mppg";
+import { WinChanceBar } from "./WinChance";
 import { availabilityTag } from "../../domain/availability";
 import { Chip } from "../../ui/primitives";
 import { replay, staggerIndex, useValueFlash } from "../../ui/motion";
@@ -175,11 +177,19 @@ export function Week({
   draft,
   basis,
   digest,
+  forecastNotice,
+  pinsRaw,
+  lineupsRaw,
   onApplyDrop,
   onSwitchToLive,
 }: {
   // What changed since the previous import; null hides the section entirely.
   digest: Digest | null;
+  // Shown when the weekly number has no forecast for this week, or an old one.
+  forecastNotice: string | null;
+  // Locked players and saved starters from Roster, used by the win chance.
+  pinsRaw: string | undefined;
+  lineupsRaw: string | undefined;
   m: Model;
   team: string;
   teamName: string;
@@ -196,6 +206,7 @@ export function Week({
   const { outlook } = s;
   const wl = useMemo(() => weeklyLineup(m, team), [m, team]);
   const leagueLine = useMemo(() => leagueWeekLine(m.dataset, team, m.current), [m, team]);
+  const pins = useMemo(() => pinsFor(pinsRaw, team, m.current), [pinsRaw, team, m]);
   const sharedScale = useMemo(() => mppgBarScale(wl.slots.map((row) => row.mppg ? mppgBar(row.mppg) : null)), [wl]);
   const totalFlash = useValueFlash(wl.totalMppg);
   const bars = useRef<HTMLDivElement>(null);
@@ -220,6 +231,8 @@ export function Week({
           </small>
           <h2>{s.headline}</h2>
           {leagueLine && <p className="gd-week-league">{leagueLine}</p>}
+          <WinChanceBar m={m} team={team} pins={pins} lineupsRaw={lineupsRaw} />
+          {forecastNotice && <p className="gd-forecast-note" role="status">{forecastNotice}</p>}
           <p>{s.deck}</p>
           <div className="gd-row">
             <a className="gd-cta" href="#/trade">
@@ -283,7 +296,7 @@ export function Week({
           </div>
 
           <div className="gd-muted" style={{ fontSize: "12.5px", lineHeight: "1.4" }}>
-            {MPPG_METHOD_NOTE}
+            {mppgMethodNote(m)}
           </div>
 
           {wl.hasSwaps && (

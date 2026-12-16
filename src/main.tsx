@@ -7,6 +7,7 @@ import "./ui/trade-tabs.css";
 import "./ui/gameday.css";
 import "./ui/motion.css";
 import "./ui/mppg-bar.css";
+import "./ui/win-chance.css";
 import "./ui/player-hero.css";
 import "./ui/swap-finder.css";
 import "./ui/filter-wheel.css";

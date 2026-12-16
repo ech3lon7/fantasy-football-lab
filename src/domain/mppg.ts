@@ -4,12 +4,17 @@ import type { Model, Player } from "./valuation";
 import { nextRefreshDefaults } from "./next-refresh";
 import { mppgRange, type MppgRange } from "./mppg-range";
 import { computeDefenseStats, type DefensePositionStat } from "./matchups";
+import { FORECAST_POSITIONS, FORECAST_SHARE, type ForecastEntry } from "./weekly-forecast";
 import { AVAILABILITY_QUESTIONABLE_DNP, availabilityExplanation, playerAvailability, type PlayerAvailability } from "./availability";
 
 export const MPPG_EARLY_GAMES = 3;
 export const MPPG_EARLY_RELIABILITY = 0.5;
 export const MPPG_CAP = 0.5;
 export const MPPG_METHOD_NOTE = "MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. Normal: half of weeks. Bad / great: 1 in 10 below / above. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Injury reports and rosters update nightly. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).";
+
+export const MPPG_FORECAST_NOTE = "MPPG is this week's starter forecast. For QB, RB, WR and TE it is half the nightly forecast and half ESPN's weekly projection. The nightly forecast already counts scoring history, usage, depth-chart moves and betting lines. A player without both numbers uses the old formula and is marked Old formula. Kickers and defences always use the old formula: ESPN's projection, mixed with Expected PPG for defences, adjusted for the betting lines. If ESPN projects 0, MPPG is 0. Normal: half of weeks. Bad / great: 1 in 10 below / above. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Forecasts, injury reports and rosters update nightly. Lab → Settings can switch back to the old formula. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).";
+// The explanation that matches the formula in use.
+export const mppgMethodNote = (m: Model) => (m.availability?.forecast ? MPPG_FORECAST_NOTE : MPPG_METHOD_NOTE);
 
 // The position mix and hot-streak fade are unchanged; betting lines provide the matchup.
 export const MPPG_ESPN_SHARE: Record<string, number> = { QB: 0.75, RB: 0.45, WR: 0.55, TE: 0, K: 1, "D/ST": 0.6 };
@@ -43,6 +48,8 @@ export interface MppgResult {
   matchupIgnored: boolean;
   espnZero: boolean;
   availability: (PlayerAvailability & { factor: number }) | null;
+  // Present only while the new weekly number is in use: its parts, or null when this player fell back to the old formula.
+  forecast?: { entry: ForecastEntry; oldValue: number } | null;
 }
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -89,6 +96,11 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
   const effect = weighted === null ? null : espnZero ? 0 : Math.max(-MPPG_EFFECT_CAP, Math.min(MPPG_EFFECT_CAP, weighted));
   let value = espnZero ? 0 : Math.max(0, round1(base * (1 + (effect ?? 0))));
   if (factor === AVAILABILITY_QUESTIONABLE_DNP) value = Math.max(0, round1(value * AVAILABILITY_QUESTIONABLE_DNP));
+  // The new weekly number: half the nightly forecast, half ESPN. A projection of 0 stays 0; a missing source keeps the old formula.
+  const nightly = m.availability?.week === targetWeek ? m.availability.forecast : undefined;
+  const entry = espn === null ? undefined : nightly?.entries[p.id];
+  const forecast = !nightly || espnZero || !FORECAST_POSITIONS.includes(p.pos) ? undefined : entry ? { entry, oldValue: value } : null;
+  if (forecast) value = Math.max(0, round1(factor * (FORECAST_SHARE * forecast.entry.model + (1 - FORECAST_SHARE) * espn!)));
 
   const refresh = nextRefreshDefaults(m, p);
   const spread = refresh.spread === null ? null : round1(refresh.spread);
@@ -98,6 +110,7 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
   // The explanation, in parts joined with " · ".
   let buildLine: string;
   if (espnZero) buildLine = "ESPN projects 0 this week";
+  else if (forecast) buildLine = `50% forecast ${forecast.entry.model.toFixed(1)} + 50% ESPN ${espn!.toFixed(1)}`;
   else {
     const sharePct = Math.round(share * 100);
     let basePart = `Base ${base.toFixed(1)} = `;
@@ -116,6 +129,7 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
   if (range && value > 0) buildLine += range.group === "level"
     ? ` · Range from ${range.games} games by ${p.pos}${p.pos === "D/ST" ? "" : "s"} at this forecast level this season`
     : ` · Range from ${range.games} ${p.pos} games this season`;
-  return { range, value, spread, floor, ceiling, eppg, source: line ? "matchup" : "eppg-only", reason: line ? "" : "Betting lines unavailable", importedAt, buildLine, availability, matchupPct: usable ? applied : null, rawMatchupPct: raw, opponent: opponent || null, defenseGames: usable ? stat!.gamesPlayed : null, capped,
+  const result: MppgResult = { range, value, spread, floor, ceiling, eppg, source: line ? "matchup" : "eppg-only", reason: line ? "" : "Betting lines unavailable", importedAt, buildLine, availability, matchupPct: usable ? applied : null, rawMatchupPct: raw, opponent: opponent || null, defenseGames: usable ? stat!.gamesPlayed : null, capped,
     espnWeekly: espn, espnShare: share, streakFade: fade, base, lineTeam: line?.team ?? null, lineImplied: line?.implied ?? null, lineAverage: line?.average ?? null, linePct: line?.pct ?? null, linesUTC: m.lines?.fetchedUTC ?? null, scoringLevel: 1, matchupEffect: effect, effectCapped, matchupUnweighted: false, matchupIgnored: false, espnZero };
+  return forecast === undefined ? result : { ...result, forecast };
 }

@@ -18,14 +18,18 @@ export interface MppgRange {
   low: number; lowerMiddle: number; typical: number; upperMiddle: number; high: number;
   games: number; group: "level" | "position";
 }
+interface RatioGroups { levels: Map<string, number[]>; positions: Map<string, number[]> }
 const cache = new WeakMap<Model, RangeTable>();
+const ratioCache = new WeakMap<Model, RatioGroups>();
+const evenCache = new WeakMap<number[], number[]>();
 
 export function levelOf(x: number): 0 | 1 | 2 {
   return x < MPPG_RANGE_LEVELS[0] ? 0 : x < MPPG_RANGE_LEVELS[1] ? 1 : 2;
 }
 
-export function mppgRangeTable(m: Model): RangeTable {
-  const cached = cache.get(m);
+// Every game's score divided by the player's average before it, by position and forecast level, in ascending order.
+function ratioGroups(m: Model): RatioGroups {
+  const cached = ratioCache.get(m);
   if (cached) return cached;
   const history = new Map<string, { week: number; points: number }[]>();
   for (const row of m.dataset.tables.ModelHistory) {
@@ -52,9 +56,18 @@ export function mppgRangeTable(m: Model): RangeTable {
       total += game.points;
     });
   }
+  for (const group of [...levels.values(), ...positions.values()]) group.sort((a, b) => a - b);
+  const groups = { levels, positions };
+  ratioCache.set(m, groups);
+  return groups;
+}
+
+export function mppgRangeTable(m: Model): RangeTable {
+  const cached = cache.get(m);
+  if (cached) return cached;
+  const { levels, positions } = ratioGroups(m);
   const summarize = (groups: Map<string, number[]>) => new Map(
     [...groups].map(([key, ratios]) => {
-      ratios.sort((a, b) => a - b);
       const quantiles = MPPG_RANGE_QUANTILES.map((q) => {
         const index = q * (ratios.length - 1), lower = Math.floor(index), upper = Math.ceil(index);
         return ratios[lower] + (ratios[upper] - ratios[lower]) * (index - lower);
@@ -78,4 +91,19 @@ export function mppgRange(m: Model, pos: string, value: number | null): MppgRang
     return pos === "D/ST" ? rounded : Math.max(0, rounded);
   });
   return { low, lowerMiddle, typical, upperMiddle, high, games: sample.n, group };
+}
+
+// The score ratios behind a forecast's range, scaled to average 1 so simulated scores average the forecast itself.
+export function mppgRatios(m: Model, pos: string, value: number): number[] | null {
+  const { levels, positions } = ratioGroups(m),
+    level = levels.get(`${pos}/${levelOf(value)}`),
+    ratios = level && level.length >= MPPG_RANGE_MIN_GROUP ? level : positions.get(pos);
+  if (!ratios || ratios.length < MPPG_RANGE_MIN_GROUP) return null;
+  let even = evenCache.get(ratios);
+  if (!even) {
+    const average = ratios.reduce((total, ratio) => total + ratio, 0) / ratios.length;
+    if (average <= 0) return null;
+    evenCache.set(ratios, (even = ratios.map((ratio) => ratio / average)));
+  }
+  return even;
 }

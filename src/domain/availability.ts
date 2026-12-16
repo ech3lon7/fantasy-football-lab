@@ -2,6 +2,7 @@ import { z } from "zod";
 import { formatLinesTime } from "./betting-lines";
 import type { Model, Player } from "./valuation";
 import type { NflverseData } from "../storage/nflverse-data";
+import { forecastSnapshotSchema } from "./weekly-forecast";
 
 export const AVAILABILITY_QUESTIONABLE_DNP = 0.25;
 export const AVAILABILITY_CREDIT = "Injury reports and rosters: nflverse (CC-BY 4.0)";
@@ -15,6 +16,8 @@ export const availabilitySnapshotSchema = z.object({
   injuriesUTC: z.iso.datetime({ offset: true }).nullable(),
   rostersUTC: z.iso.datetime({ offset: true }).nullable(),
   entries: z.record(z.string(), entrySchema),
+  // This week's forecast, present only while the new weekly number is in use.
+  forecast: forecastSnapshotSchema.optional(),
 });
 export type AvailabilityEntry = z.infer<typeof entrySchema>;
 export type AvailabilitySnapshot = z.infer<typeof availabilitySnapshotSchema>;

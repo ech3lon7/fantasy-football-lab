@@ -25,7 +25,8 @@ import { Radar } from "./Radar";
 import { PlayerEvidence } from "./PlayerEvidence";
 import { VersusView } from "./Versus";
 import { addToVersus } from "../../domain/view/versus";
-import { MPPG_METHOD_NOTE } from "../../domain/mppg";
+import { mppgMethodNote } from "../../domain/mppg";
+import { forecastReasons } from "../../domain/weekly-forecast";
 import { useFeedback } from "../../ui/feel/feedback";
 import { PlayerHero } from "./PlayerHero";
 import { calculatePlayerTiers } from "../../domain/player-tier";
@@ -227,7 +228,7 @@ function CardView({
                 role="button"
                 tabIndex={0}
                 aria-label="MPPG method explanation"
-                title={MPPG_METHOD_NOTE}
+                title={mppgMethodNote(m)}
                 style={{ cursor: "help", opacity: 0.8 }}
               >
                 ⓘ
@@ -237,6 +238,11 @@ function CardView({
               {h.mppg.value !== null ? h.mppg.value.toFixed(1) : "—"}
             </strong>
             {mppgBar(h.mppg) && <MppgRangeBar variant="card" scale={mppgBarScale([mppgBar(h.mppg)])} bar={mppgBar(h.mppg)!} />}
+            {h.mppg.forecast && (
+              <small className="gd-mppg-mix m-fade">
+                Forecast {h.mppg.forecast.entry.model.toFixed(1)} · ESPN {h.mppg.espnWeekly!.toFixed(1)} · Old MPPG {h.mppg.forecast.oldValue.toFixed(1)}
+              </small>
+            )}
             {h.mppg.value === null && <small className="m-fade">{h.mppg.reason || "Unavailable"}</small>}
           </div>
           <div
@@ -391,7 +397,7 @@ function CardView({
             </section>
             <div className="gd-story-grid">
               <div className="gd-story-left">
-                <p>{MPPG_METHOD_NOTE}</p>
+                <p>{mppgMethodNote(m)}</p>
                 <NextRefreshScenarios m={m} p={p} defaultOpen />
                 {h.blendLine && <small className="gd-blend">{h.blendLine}</small>}
                 <ul className="gd-story">
@@ -480,6 +486,7 @@ function CardView({
               ))}
             </ol>
             {h.mppg.buildLine && <><h4 className="gd-calc-sub">MPPG this week</h4><p className="gd-calc-mppg">{h.mppg.buildLine}</p></>}
+            {h.mppg.forecast && forecastReasons(h.mppg.forecast.entry).length > 0 && <><h4 className="gd-calc-sub">Why the forecast differs from an average player</h4><p className="gd-calc-why">{forecastReasons(h.mppg.forecast.entry).join(" · ")}</p></>}
             <p className="gd-status">{card.status}</p>
           </>
         )}
@@ -584,7 +591,8 @@ export function PlayerCardProvider({
         },
         render: (close) => (
           <CardView
-            m={model}
+            // Read the newest calculation, so a card opened while nightly data loads or a setting changes is not left behind.
+            m={latest.current.m ?? model}
             start={id}
             list={list}
             startTab={target === "chart" ? "story" : latest.current.lastTab}

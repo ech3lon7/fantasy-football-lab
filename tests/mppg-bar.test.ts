@@ -23,6 +23,11 @@ describe("MPPG range-bar display", () => {
   it("passes range points and the forecast through unchanged", () => {
     expect(mppgBar(base)).toEqual({ low: -2, lowerMiddle: 5, upperMiddle: 15, high: 20, value: 10 });
   });
+  it("explains the old formula when the ESPN weekly projection is missing", () => {
+    expect(mppgWarnings({ ...base, forecast: null, espnWeekly: null }, "RB")).toEqual([
+      { id: "old-formula", label: "Old formula", detail: "No ESPN weekly projection for this player, so MPPG uses the old formula." },
+    ]);
+  });
   it.each([{ value: null }, { value: 0 }, { range: null }])("has no bar for %j", (edit) => {
     expect(mppgBar({ ...base, ...edit })).toBeNull();
   });
