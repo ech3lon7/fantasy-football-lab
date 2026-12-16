@@ -9,8 +9,22 @@ import {
 } from "../src/sync/client";
 import { initialState, type Workspace } from "../src/domain/contracts";
 import { fixture } from "./fixtures";
+import { contentHash } from "../src/import/workbook";
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: vi.fn() }));
+
+it("syncs league sheets and rejects an altered league point", async () => {
+  const { workspace, dataset, row, client } = await syncFixture(true);
+  dataset.league = {
+    matchups: [{ week: 1, stage: "Regular season", matchupId: 1, weeks: [1], homeId: "1", homePoints: 10, awayId: "2", awayPoints: 9, status: "recorded" }],
+    matchupsUTC: null, settings: null, settingsUTC: null, warnings: [],
+  };
+  dataset.hash = await contentHash(dataset.tables, dataset.settings, dataset.league);
+  workspace.pendingState = false;
+  expect((await sync(client, workspace)).dataset?.league).toEqual(dataset.league);
+  row.dataset!.league!.matchups![0].homePoints = 11;
+  await expect(sync(client, workspace)).rejects.toThrow("Cloud dataset integrity check failed.");
+});
 
 it("uses an app-specific, project-specific session store", () => {
   cloudClient({ url: "https://sharedproject.supabase.co", key: "public-key" });

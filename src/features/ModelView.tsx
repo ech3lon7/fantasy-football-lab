@@ -3,6 +3,7 @@ import { lastLinesError } from "../storage/betting-lines";
 import { useMemo, useState } from "react";
 import type { Model } from "../domain/valuation";
 import { settingsSchema, tableNames, type Settings } from "../domain/contracts";
+import { leagueMatchupRows } from "../domain/league";
 import type { GemTrackingState } from "../domain/gem-tracking";
 import { historicalLabelAudit } from "../domain/historical-label-reference";
 import { effectiveLabelRules } from "../domain/label-rules";
@@ -368,6 +369,12 @@ export function ModelView({
   // Only run the historical matchup check when the audit view is opened.
   const matchupAudit = useMemo(() => !part || part === "audits" ? backtestMatchup(m) : null, [m, part]);
 
+  const league = m.dataset.league;
+  const leagueSheets: { name: string; rows: Record<string, unknown>[]; utc: string | null }[] = [
+    ...(league?.matchups ? [{ name: "Matchups", rows: leagueMatchupRows(m.dataset), utc: league.matchupsUTC }] : []),
+    ...(league?.settings ? [{ name: "League_Settings", rows: league.settings, utc: league.settingsUTC }] : []),
+  ];
+
   return (
     <>
       {(!part || part === "settings") && (
@@ -658,6 +665,20 @@ export function ModelView({
                       label: key,
                       value: (r: Record<string, unknown>) => r[key],
                     }))}
+                />
+              </details>
+            ))}
+            {!m.dataset.league && <p>League sheets: not in this workbook</p>}
+            {m.dataset.league?.warnings.map((warning) => <p key={warning} className="warning-text">{warning}</p>)}
+            {leagueSheets.map(({ name, rows, utc }) => (
+              <details key={name}>
+                <summary>
+                  {name} · {rows.length} records{utc ? ` · refreshed ${new Date(utc).toLocaleString()}` : ""}
+                </summary>
+                <DataTable
+                  rows={rows}
+                  id={(r) => JSON.stringify(r)}
+                  columns={Object.keys(rows[0] ?? {}).map((key) => ({ key, label: key, value: (r: Record<string, unknown>) => r[key] }))}
                 />
               </details>
             ))}

@@ -80,7 +80,7 @@ async function readCloud(
   const dataset = row.dataset ? datasetSchema.parse(row.dataset) : null;
   if (dataset) {
     validateSources(dataset);
-    if ((await contentHash(dataset.tables, dataset.settings)) !== dataset.hash)
+    if ((await contentHash(dataset.tables, dataset.settings, dataset.league)) !== dataset.hash)
       throw Error("Cloud dataset integrity check failed.");
   }
   const workspace: Workspace = {

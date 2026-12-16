@@ -2942,6 +2942,12 @@
   color: var(--gd-muted);
   font-size: 18px;
 }
+:root[data-gameday] .gd-hero .gd-week-league {
+  margin: 0 0 8px;
+  color: var(--gd-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
 :root[data-gameday] .gd-eyebrow {
   color: var(--gd-muted);
   font-weight: 700;

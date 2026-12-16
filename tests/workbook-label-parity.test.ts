@@ -13,7 +13,7 @@ import { tableNames } from "../src/domain/contracts";
 import { fixture } from "./fixtures";
 
 // Build a real, anonymous XLSX package with model-table bindings and cached label outputs for either contract.
-export async function workbook(current: boolean, tamper?: string, version?: string) {
+export async function workbook(current: boolean, tamper?: string, version?: string, league: { sheet: string; table: string; rows: Record<string, unknown>[] }[] = []) {
   const d = await fixture();
   for (const row of d.tables.ModelHistory)
     Object.assign(row, {
@@ -102,12 +102,23 @@ export async function workbook(current: boolean, tamper?: string, version?: stri
   XLSX.utils.book_append_sheet(book, raw, "ESPN_Model_Data");
   XLSX.utils.book_append_sheet(book, detail, "Valuation_Detail");
   XLSX.utils.book_append_sheet(book, dashboard, "Pillars_Valuation_Dashboard");
+  for (const { sheet, rows } of league)
+    XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), sheet);
   const parts = unzipSync(
     new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" })),
   );
   parts["xl/worksheets/_rels/sheet1.xml.rels"] = strToU8(
     `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${tableXml.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table${i + 1}.xml"/>`).join("")}</Relationships>`,
   );
+  league.forEach(({ table, rows }, i) => {
+    const headers = Object.keys(rows[0]),
+      id = tableXml.length + 1,
+      ref = XLSX.utils.encode_range({ r: 0, c: 0 }, { r: rows.length, c: headers.length - 1 });
+    tableXml.push(`<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="${id}" name="${table}" displayName="${table}" ref="${ref}"><tableColumns count="${headers.length}">${headers.map((h, j) => `<tableColumn id="${j + 1}" name="${h}"/>`).join("")}</tableColumns></table>`);
+    parts[`xl/worksheets/_rels/sheet${i + 4}.xml.rels`] = strToU8(
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table${id}.xml"/></Relationships>`,
+    );
+  });
   tableXml.forEach((xml, i) => {
     parts[`xl/tables/table${i + 1}.xml`] = strToU8(xml);
   });

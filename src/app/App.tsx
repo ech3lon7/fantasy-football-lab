@@ -62,6 +62,7 @@ import {
 import type { Model } from "../domain/valuation";
 import type { SwapContext } from "../domain/swap-finder";
 import { evidenceKey, roleScenarioKey } from "../domain/opportunity";
+import { leagueSummary } from "../domain/league";
 import { EvidenceSettings } from "../features/EvidenceSettings";
 import type { PositionGrade } from "../domain/lineups";
 import { teamsAssessment } from "../domain/lineups";
@@ -1544,6 +1545,12 @@ export default function App() {
               </p>
               {preview.dataset.issues.map((x, i) => (
                 <p key={i} className="warning">
+                  {x}
+                </p>
+              ))}
+              {preview.dataset.league && leagueSummary(preview.dataset.league) && <p>{leagueSummary(preview.dataset.league)}</p>}
+              {preview.dataset.league?.warnings.map((x) => (
+                <p key={x} className="warning">
                   {x}
                 </p>
               ))}

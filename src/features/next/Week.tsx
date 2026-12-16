@@ -19,6 +19,7 @@ import { weeklyLineup } from "../../domain/lineups";
 import { playerMatchups } from "../../domain/matchups";
 import { useOpenPlayer } from "./PlayerCard";
 import { MPPG_METHOD_NOTE } from "../../domain/mppg";
+import { leagueWeekLine } from "../../domain/league";
 import { availabilityTag } from "../../domain/availability";
 import { Chip } from "../../ui/primitives";
 import { replay, staggerIndex, useValueFlash } from "../../ui/motion";
@@ -194,6 +195,7 @@ export function Week({
   );
   const { outlook } = s;
   const wl = useMemo(() => weeklyLineup(m, team), [m, team]);
+  const leagueLine = useMemo(() => leagueWeekLine(m.dataset, team, m.current), [m, team]);
   const sharedScale = useMemo(() => mppgBarScale(wl.slots.map((row) => row.mppg ? mppgBar(row.mppg) : null)), [wl]);
   const totalFlash = useValueFlash(wl.totalMppg);
   const bars = useRef<HTMLDivElement>(null);
@@ -217,6 +219,7 @@ export function Week({
             WEEK {s.week} · {teamName}
           </small>
           <h2>{s.headline}</h2>
+          {leagueLine && <p className="gd-week-league">{leagueLine}</p>}
           <p>{s.deck}</p>
           <div className="gd-row">
             <a className="gd-cta" href="#/trade">

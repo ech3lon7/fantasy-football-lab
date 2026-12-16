@@ -155,6 +155,33 @@ export const settingsSchema = z
         message: "Position grade thresholds must be strictly increasing",
       });
   });
+const leagueMatchupSchema = z
+  .object({
+    week: z.number().int().min(1).max(18),
+    stage: z.string().max(100),
+    matchupId: z.number().nullable(),
+    weeks: z.array(z.number().int().min(1).max(18)).min(1).max(18),
+    homeId: z.string().max(40).nullable(),
+    homePoints: z.number().finite().nullable(),
+    awayId: z.string().max(40).nullable(),
+    awayPoints: z.number().finite().nullable(),
+    status: z.enum(["recorded", "provisional", "scheduled", "bye", "awaiting"]),
+  })
+  .strict();
+export const leagueSchema = z
+  .object({
+    matchups: z.array(leagueMatchupSchema).max(1000).nullable(),
+    matchupsUTC: z.string().nullable(),
+    settings: z
+      .array(z.object({ category: z.string().max(200), setting: z.string().max(200), value: cell, status: z.string().max(100), field: z.string().max(200) }).strict())
+      .max(200)
+      .nullable(),
+    settingsUTC: z.string().nullable(),
+    warnings: z.array(z.string().max(500)).max(10),
+  })
+  .strict();
+export type League = z.infer<typeof leagueSchema>;
+export type LeagueMatchup = z.infer<typeof leagueMatchupSchema>;
 export const datasetSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -180,6 +207,7 @@ export const datasetSchema = z
       .strict(),
     settings: settingsSchema,
     issues: z.array(z.string().max(500)).max(1000),
+    league: leagueSchema.optional(),
   })
   .strict();
 export type Dataset = z.infer<typeof datasetSchema>;

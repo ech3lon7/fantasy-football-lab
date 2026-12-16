@@ -6,6 +6,7 @@ import {
   datasetSchema,
   settingsSchema,
   type Dataset,
+  type League,
   type Row,
   type Settings,
   tableNames,
@@ -14,6 +15,12 @@ import {
   n,
   sd,
 } from "../domain/contracts";
+import {
+  MATCHUP_COLUMNS,
+  SETTING_COLUMNS,
+  parseLeague,
+  type LeagueTable,
+} from "../domain/league";
 import { evaluate, playerSignals } from "../domain/valuation";
 import {
   gemVersion,
@@ -83,6 +90,8 @@ export function preflight(bytes: Uint8Array): Set<string> {
       "ESPN_Model_Data",
       "Valuation_Detail",
       "Pillars_Valuation_Dashboard",
+      "Matchups",
+      "League_Settings",
     ]);
 
     const relsList = arr<any>(rels?.Relationships?.Relationship);
@@ -151,9 +160,10 @@ const canonical = (x: unknown): unknown =>
 export async function contentHash(
   tables: Dataset["tables"],
   settings: Settings,
+  league?: League,
 ) {
   const bytes = new TextEncoder().encode(
-    JSON.stringify(canonical({ tables, settings })),
+    JSON.stringify(canonical({ tables, settings, ...(league ? { league } : {}) })),
   );
   if (bytes.length > 50 * 1024 * 1024)
     throw Error("Extracted data exceeds 50 MiB.");
@@ -166,6 +176,7 @@ export async function contentHash(
 export async function fromTables(
   tables: Dataset["tables"],
   settings: Settings,
+  league?: League,
 ): Promise<Dataset> {
   const sourceUTC = normalizeDate(tables.ModelContext[0]?.RefreshUTC),
     normalized = {
@@ -190,9 +201,10 @@ export async function fromTables(
     tables: normalized,
     settings,
     issues: [],
+    ...(league ? { league } : {}),
   });
   validateSources(d);
-  d.hash = await contentHash(d.tables, settings);
+  d.hash = await contentHash(d.tables, settings, d.league);
   return d;
 }
 export function validateSources(d: Dataset) {
@@ -349,6 +361,45 @@ export function validateSources(d: Dataset) {
   if (d.sourceUTC && Date.parse(d.sourceUTC) > Date.now() + 300000)
     d.issues.push("Source refresh timestamp is in the future.");
 }
+// Read one optional league table. Any problem is returned as text, because league sheets must never block an import.
+export function readLeagueTable(
+  wb: XLSX.WorkBook, parts: Record<string, Uint8Array>, sheetParts: Map<string, string>,
+  sheetName: string, tableName: string, wanted: string[],
+): LeagueTable {
+  const part = sheetParts.get(sheetName),
+    sheet = wb.Sheets[sheetName];
+  if (!part) return null;
+  try {
+    const links = parts[`xl/worksheets/_rels/${part.split("/").at(-1)}.rels`];
+    const table = (links ? arr<any>(xml.parse(strFromU8(links)).Relationships.Relationship) : [])
+      .filter((rel) => str(rel["@_Type"]).endsWith("/table"))
+      .map((rel) => {
+        const target = str(rel["@_Target"]);
+        return parts[target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\.\//, "")}`];
+      })
+      .map((bytes) => (bytes ? xml.parse(strFromU8(bytes)).table : null))
+      .find((entry) => entry?.["@_displayName"] === tableName);
+    if (!table || !sheet) return { problem: `the ${tableName} table is missing` };
+    const headers = arr<any>(table.tableColumns.tableColumn).map((c) => str(c["@_name"])),
+      missing = wanted.find((h) => !headers.includes(h));
+    if (missing) return { problem: `the ${missing} column is missing` };
+    const range = XLSX.utils.decode_range(table["@_ref"]);
+    if (range.e.r - range.s.r > 5000) return { problem: "it has too many rows" };
+    const rows: Row[] = [];
+    for (let r = range.s.r + 1; r <= range.e.r; r++) {
+      const row: Row = {};
+      for (const header of wanted) {
+        const cell = sheet[XLSX.utils.encode_cell({ r, c: range.s.c + headers.indexOf(header) })];
+        if (cell?.t === "e") return { problem: `the ${header} column has an Excel error` };
+        row[header] = cell?.v ?? null;
+      }
+      rows.push(row);
+    }
+    return { rows, utc: normalizeDate(rows[0]?.SourceUTC) };
+  } catch {
+    return { problem: "it could not be read" };
+  }
+}
 export async function importWorkbook(bytes: Uint8Array) {
   const needed = preflight(bytes);
   const parts = unzipSync(bytes, { filter: (f) => needed.has(f.name) }),
@@ -376,6 +427,8 @@ export async function importWorkbook(bytes: Uint8Array) {
       "ESPN_Model_Data",
       "Valuation_Detail",
       "Pillars_Valuation_Dashboard",
+      "Matchups",
+      "League_Settings",
     ],
   });
   const main = sheetParts.get("ESPN_Model_Data");
@@ -426,8 +479,14 @@ export async function importWorkbook(bytes: Uint8Array) {
   const settingValues: Record<string, unknown> = {};
   for (const [key, loc] of Object.entries(profile.settings))
     settingValues[key] = wb.Sheets[loc.sheet]?.[loc.cell]?.v;
+  const league = parseLeague(
+    readLeagueTable(wb, parts, sheetParts, "Matchups", "LeagueMatchups", MATCHUP_COLUMNS),
+    readLeagueTable(wb, parts, sheetParts, "League_Settings", "LeagueSettings", SETTING_COLUMNS),
+    tables,
+    normalizeDate(tables.ModelContext[0]?.RefreshUTC),
+  );
   const settings = settingsSchema.parse(settingValues),
-    dataset = await fromTables(tables, settings),
+    dataset = await fromTables(tables, settings, league),
     // Validate cached Excel outputs under their source contract; app evidence intentionally evolves separately.
     model = evaluate(dataset, settings, { workbookMode: true });
   const detail = wb.Sheets.Valuation_Detail,
