@@ -65,7 +65,7 @@ for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 1000 });
     await seed(page);
     const panel = page.getByRole("region", { name: "Start check", exact: true });
-    await expect(panel.getByRole("status")).toHaveText("1 of your starters has a better option on your bench. Fixing it adds 4.7 points. Two starters are risky. Three to check before kickoff.");
+    await expect(panel.locator(".gd-sc-headline")).toHaveText("1 of your starters has a better option on your bench. Fixing it adds 4.7 points. Two starters are risky. Three to check before kickoff.");
     const rows = panel.locator(".gd-sc-row");
     await expect(rows).toHaveCount(6);
     await expect(rows.nth(0)).toContainText("Cole Brannigan");
@@ -82,7 +82,7 @@ for (const width of [1280, 375]) {
     await page.goto("./#/roster");
     await panel.getByRole("button", { name: "Start Marquise Dunn at FLEX", exact: true }).click();
     await expect(rows).toHaveCount(5);
-    await expect(panel.getByRole("status")).toHaveText("Two starters are risky. Three to check before kickoff.");
+    await expect(panel.locator(".gd-sc-headline")).toHaveText("Two starters are risky. Three to check before kickoff.");
   });
 }
 

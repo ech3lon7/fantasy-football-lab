@@ -20,7 +20,7 @@ export function StartCheckPanel({ check, onStart }: { check: StartCheck; onStart
   return (
     <section className="gd-sc" aria-label="Start check" data-clear={check.flagged.length ? undefined : "1"}>
       <h3>Start check</h3>
-      <p role="status">{check.headline}</p>
+      <p className="gd-sc-headline" aria-live="polite">{check.headline}</p>
       {check.flagged.map((s) => (
         <div className="gd-sc-row" key={s.index} data-verdict={s.verdict}>
           <span className="gd-sc-slot">{s.label}</span>

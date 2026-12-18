@@ -64,6 +64,7 @@ test("Reduced fades and Off removes every animation", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await seedLabelWhy(page, false, { feelAnimation: "reduced" });
   await page.goto("./#/roster");
+  await expect(page.locator(".gd-roster")).toBeVisible();
   await page.waitForTimeout(300);
 
   const reduced = await page.evaluate(() => {
