@@ -11,6 +11,7 @@ import nflreadpy as nfl
 
 from scripts.nflverse import fetch
 from scripts.nflverse import forecast as fc
+from scripts.nflverse import signs as sg
 
 FIRST, MAXW, POS = fc.FIRST, fc.MAXW, fc.POS
 LAMBDA = 0.05
@@ -313,6 +314,12 @@ def since_week(games):
     return {"week": int(week), "change": round(change, 1), "text": text}
 
 
+def averages(games, week):
+    """Points a game before a week and from it on."""
+    parts = [[p for w, p, _ in games if (w >= week) is later] for later in (False, True)]
+    return [sum(x) / len(x) for x in parts]
+
+
 def sig(x, digits=3):
     if x is None or (isinstance(x, float) and np.isnan(x)):
         return None
@@ -350,10 +357,17 @@ def build(d, season):
     qbs = f["p"]["u"].filter(now & (pl.col("position") == "QB")).sort(["c_attempts", "player_id"], descending=[True, False], nulls_last=True).group_by(
         "team", maintain_order=True).first().select("team", "player_id")
     top_qb = dict(qbs.iter_rows())
+    doubt = {r["player_id"]: sg.unconfirmed(r["report"], r["practice"]) for r in test.iter_rows(named=True)}
     weekly = d["player_stats"].filter((pl.col("season") == season) & (pl.col("season_type") == "REG") & (pl.col("week") < W)).sort("week")
     games = {}
     for r in weekly.iter_rows(named=True):
         games.setdefault(r["player_id"], []).append((r["week"], r["fantasy_points_ppr"] or 0.0, r))
+    team_passing = {}
+    for r in weekly.group_by("team", "week").agg(pl.col("attempts").fill_null(0).sum(), pl.col("passing_yards").fill_null(0).sum()).iter_rows(named=True):
+        team_passing.setdefault(r["team"], {})[r["week"]] = (r["attempts"], r["passing_yards"])
+    position = dict(test.select("player_id", "position").iter_rows())
+    returning = {pid: (names.get(pid) or pid, team, position[pid]) for pid, team in back_rows.select("player_id", "team").iter_rows() if pid in position}
+    fills = sg.fill_ins([{**r, "points": r["fantasy_points_ppr"]} for r in weekly.filter(pl.col("position").is_in(POS)).iter_rows(named=True)], returning)
     rows = []
     for pos in POS:
         t = test.filter(pl.col("position") == pos)
@@ -395,14 +409,33 @@ def build(d, season):
                 if not found[key]:
                     continue
                 effect = EFFECTS[key][pos]
+                # A teammate listed as returning is only likely until his report is clean.
+                back = [top_qb.get(team)] if key == "qb_back" else [p for _, _, p in who(team_back, "b_tgt" if key == "tgt_back" else "b_car")] if key in ("tgt_back", "car_back") else []
+                if any(doubt.get(p) for p in back):
+                    label = label.removesuffix(" returning").removesuffix(" back") + " may return"
                 situations.append({"key": key, "label": label, "effect": effect, "who": detail[key], "chip": is_chip(key, pos)})
             g = games.get(pid, [])
+            since = since_week([(w, p, s) for w, p, s in g]) if len(g) >= 2 * SINCE_MIN_GAMES else None
+            points = {s: stats[k][2] for k, s in enumerate(m["cols"])}
+            teammates = []
+            for key, stat, share, word in (("tgt_back", "ret_tgt", "b_tgt", "targets"), ("car_back", "ret_car", "b_car", "carries")):
+                who_back = who(team_back, share) if found[key] else []
+                if who_back:
+                    unsure = next((doubt[p] for _, _, p in who_back if doubt.get(p)), None)
+                    teammates.append((stat, word, [n for n, _, _ in who_back], sum(v for _, v, _ in who_back), unsure, points[stat]))
+            fill = fills.get(pid)
+            breakout = dict(zip(("before", "after"), averages(g, since["week"])), week=since["week"]) if since else None
+            signs = [] if unavailable else sg.player_signs(
+                r, fill, fill and doubt.get(fill["star"]), breakout, breakout and sg.what_changed(team_passing.get(team, {}), breakout["week"]),
+                detail["qb_out"][0] if found["qb_out"] else None, teammates,
+                (detail["qb_back"][0] or "The starting QB", doubt.get(top_qb.get(team))) if found["qb_back"] else None)
             row = {"gsis": pid, "espn": espn.get(pid), "name": names.get(pid), "pos": pos, "team": team, "opp": r["opp"],
                    "total": total, "groups": groups, "stats": stats, "plays": {"text": text, "rate": rate},
-                   "situations": situations, "since": since_week([(w, p, s) for w, p, s in g]) if len(g) >= 2 * SINCE_MIN_GAMES else None}
+                   "situations": situations, "since": since, "signs": signs, "stash": None if unavailable else sg.stash(r)}
             rows.append(row)
     rows.sort(key=lambda x: x["gsis"])
-    stats_doc = {pos: [{"key": s, "group": g, "label": LABELS[s][0], "format": LABELS[s][1], "ranked": g not in NO_RANK}
+    stats_doc = {pos: [{"key": s, "group": g, "label": LABELS[s][0], "format": LABELS[s][1], "ranked": g not in NO_RANK,
+                        "helps": bool(models[pos]["b"][models[pos]["cols"].index(s)] > 0)}
                        for g in GROUPS for s in STATS[g][pos]] for pos in POS}
     base = {pos: round(models[pos]["base"], 2) for pos in POS}
     return {"week": W, "trainingRows": train.height, "base": base, "stats": stats_doc, "rows": rows}

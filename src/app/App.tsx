@@ -43,6 +43,7 @@ import {
 } from "../ui/feel/feedback";
 import { PopoverLayer, PopoverProvider } from "../ui/popover/PopoverStack";
 import { FundamentalsContext } from "../features/next/fundamentalsContext";
+import { StartCheckProvider } from "../features/next/startCheckContext";
 import { usePlayerRowKeys } from "../ui/popover/rowNavigation";
 import { labTabForRoute, pageForRoute, sections } from "../domain/view/shell";
 import { firstOpen, MOTION_SLOW, replay, swipeDirection } from "../ui/motion";
@@ -1023,13 +1024,13 @@ export default function App() {
     const projected = applyRosterScenario(realModel, scenario, current.state.filters[starterLineupsKey]);
     return { real: realModel, projected, scenario, team, lineupsRaw: projected.simulation?.lineupsRaw };
   }
-  function applyCardAdd(moves: ScenarioMove[], text: { added: string; cut?: string; ir: boolean }) {
+  function applyCardAdd(moves: ScenarioMove[], text: { added: string; cut?: string; ir: boolean; verdict?: string }) {
     const current = wRef.current;
     const before = activeRosterScenario(rosterDraftRef.current ?? current?.state.filters[rosterScenariosKey]);
     const target = before ? before.name : "a new simulation";
     const message = (text.cut
       ? `Added ${text.added}, cut ${text.cut} in ${target}.`
-      : text.ir ? `Added ${text.added} to your IR spot in ${target}.` : `Added ${text.added} to ${target}.`) + (before ? "" : " Your live roster is unchanged.");
+      : text.ir ? `Added ${text.added} to your IR spot in ${target}.` : `Added ${text.added} to ${target}.`) + (before ? "" : " Your live roster is unchanged.") + (text.verdict ? ` ${text.verdict}` : "");
     const result = trySimulationMoves(current?.state.preferredTeam ?? "", moves, message);
     if (result.ok) {
       setSimulationTeam(current!.state.preferredTeam);
@@ -1832,6 +1833,7 @@ export default function App() {
         <RouteFeedback route={route} />
         <PopoverProvider>
         <FundamentalsContext.Provider value={nflverseData?.fundamentals ?? null}>
+        <StartCheckProvider weather={nflverseData?.weather ?? null} team={w?.state.preferredTeam ?? ""} lineupsRaw={w?.state.filters[starterLineupsKey]}>
         {/* The single player card replaces the anchored popover and the player page. */}
         <PlayerCardProvider
           m={model}
@@ -1865,6 +1867,7 @@ export default function App() {
             <button type="button" aria-label="Dismiss" onClick={() => setAddNotice(null)}>×</button>
           </div>}
         </PlayerCardProvider>
+        </StartCheckProvider>
         </FundamentalsContext.Provider>
       </PopoverProvider>
       </FeedbackProvider>

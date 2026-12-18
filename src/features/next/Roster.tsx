@@ -188,6 +188,7 @@ export function Roster({
           m={m}
           team={team}
           grades={grades}
+          mine={mine}
           filters={filters}
           onFilters={onFilters}
           onSaveSimulation={(move) => tryPair([move]).ok}

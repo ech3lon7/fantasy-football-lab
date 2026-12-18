@@ -54,6 +54,7 @@ import {
 import { PlayerName } from "../../ui/PlayerName";
 import { GemTracking } from "../GemTracking";
 import { useVersus } from "./PlayerCard";
+import { PickupVerdict } from "./StartCheck";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import type { GemTrackingState } from "../../domain/gem-tracking";
 import {
@@ -715,6 +716,7 @@ export function Scouting({
                             </span>
                           </header>
                           <div className="gd-pcard-body">
+                            {p.owner === "0" && <PickupVerdict m={m} id={p.id} />}
                             <div className="gd-pcard-statrow">
                               <div>
                                 <small>▲ Expected PPG</small>

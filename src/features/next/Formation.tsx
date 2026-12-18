@@ -25,6 +25,9 @@ import { PlayerName } from "../../ui/PlayerName";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { Chip } from "../../ui/primitives";
 import { staggerIndex, useValueFlash } from "../../ui/motion";
+import { startCheck, type SlotCheck } from "../../domain/start-check";
+import { StartCheckPanel } from "./StartCheck";
+import { useStartCheck } from "./startCheckContext";
 
 // The photo is a translucent full-card layer; missing images retain the initials fallback.
 function FieldPhoto({ player }: { player: Player }) {
@@ -103,6 +106,7 @@ function SlotCard({
   card,
   m,
   isNew,
+  flag,
   pins,
   onPin,
   onMove,
@@ -112,6 +116,7 @@ function SlotCard({
   card: SlotCardView;
   m: Model;
   isNew: boolean;
+  flag: string | undefined;
   pins: string[];
   onPin: (id: string) => void;
   onMove: (id: string) => void;
@@ -129,6 +134,7 @@ function SlotCard({
           <b>{card.mppgText}</b>
           <small>MPPG</small>
         </span>
+        {flag && <span className="gd-fc-flag" title={flag} role="img" aria-label={flag}>▼</span>}
         {card.availabilityTag && <span className="gd-fc-status"><Chip tone="warning" title={card.availabilityTag.title}>{card.availabilityTag.text}</Chip></span>}
         {card.flexPos && <span className="gd-fc-flex">{card.flexPos}</span>}
         {player ? (
@@ -167,6 +173,7 @@ function Slot({
   m,
   index,
   isNew,
+  flag,
   pins,
   onPin,
   onMove,
@@ -177,6 +184,7 @@ function Slot({
   m: Model;
   index: number;
   isNew: boolean;
+  flag: string | undefined;
   pins: string[];
   onPin: (id: string) => void;
   onMove: (id: string, index: number) => void;
@@ -196,7 +204,7 @@ function Slot({
         } as CSSProperties
       }
     >
-      <SlotCard card={card} m={m} isNew={isNew} pins={pins} onPin={onPin} onMove={(id) => onMove(id, card.index)} selected={selected} onSelect={onSelect} />
+      <SlotCard card={card} m={m} isNew={isNew} flag={flag} pins={pins} onPin={onPin} onMove={(id) => onMove(id, card.index)} selected={selected} onSelect={onSelect} />
       <div className="gd-fs-lab">
         <b>{card.label}</b>
         <GradeBadge grade={card.grade} tone={card.gradeTone} />
@@ -210,7 +218,7 @@ function FormationKey() {
     <div className="gd-fm-key">
       <b>This week's lineup</b>
       <span>
-        Shows your ESPN lineup. Optimize swaps in the highest-MPPG starters;
+        Shows the lineup you saved this week, or your ESPN lineup. Optimize swaps in the highest-MPPG starters;
         pin a player to keep him starting. Under each card, the next two
         players who would fill the slot.
       </span>
@@ -358,15 +366,20 @@ function FormationBar({
   );
 }
 
+const flagText = (s: SlotCheck) => (s.swap ? `Start check: ${s.swap.name} is ${s.swap.gain.toFixed(1)} better` : `Start check: ${s.reasons[0]?.text ?? "warning"}`);
+
 // The Roster formation: Optimize bar, then the two field rows, the line of scrimmage, the key and special teams.
 export function Formation({
   m,
   team,
   grades,
+  mine,
   filters,
   onFilters,
   onSaveSimulation,
 }: {
+  // Whether this is your own team; only your lineup is checked.
+  mine: boolean;
   m: Model;
   team: string;
   grades: PositionGrade[];
@@ -398,6 +411,9 @@ export function Formation({
     () => formationView(m, team, grades, lineup, base.source),
     [m, team, grades, lineup, base.source],
   );
+  const inputs = useStartCheck(m);
+  const check = useMemo(() => (mine ? startCheck(m, inputs.data, team, lineup, inputs.now) : null), [m, inputs, team, lineup, mine]);
+  const flags = new Map((check?.flagged ?? []).map((s) => [s.index, flagText(s)]));
   const labels = new Map(
     view.cards.map((card) => [card.index, card.label] as const),
   );
@@ -501,6 +517,8 @@ export function Formation({
       {base.errors.length > 0 && (
         <p className="gd-fm-error">{base.errors.join(" ")}</p>
       )}
+      {base.note && <p className="gd-muted" role="status">{base.note}</p>}
+      {check && lineup.some((s) => s.playerId) && <StartCheckPanel check={check} onStart={move} />}
       <div
         className={`gd-fm${optimized ? " gd-fm-optimized" : ""}`}
         role="group"
@@ -547,6 +565,7 @@ export function Formation({
               m={m}
               index={index}
               isNew={changed.has(card.index)}
+              flag={flags.get(card.index)}
               pins={pins}
               onPin={togglePin}
               onMove={move}
@@ -565,6 +584,7 @@ export function Formation({
               m={m}
               index={line.length + index}
               isNew={changed.has(card.index)}
+              flag={flags.get(card.index)}
               pins={pins}
               onPin={togglePin}
               onMove={move}
@@ -582,6 +602,7 @@ export function Formation({
                   m={m}
                   index={line.length + back.length + index}
                   isNew={changed.has(card.index)}
+                  flag={flags.get(card.index)}
                   pins={pins}
                   onPin={togglePin}
                   onMove={move}

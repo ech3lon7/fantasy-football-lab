@@ -52,7 +52,7 @@ export function buildAvailability(data: NflverseData | null, season: number, wee
   return JSON.stringify(snapshot);
 }
 
-const teamCode = (team: string) => ({ LAR: "LA", WSH: "WAS" })[team] ?? team;
+export const teamCode = (team: string) => ({ LAR: "LA", WSH: "WAS" })[team] ?? team;
 export function playerAvailability(m: Model, p: Player): PlayerAvailability | null {
   const snapshot = m.availability;
   if (!snapshot || snapshot.week !== m.current || p.pos === "D/ST") return null;

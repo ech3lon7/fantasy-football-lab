@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { evaluate } from "../../src/domain/valuation";
 import { calculateMppg } from "../../src/domain/mppg";
-import { weeklyLineup } from "../../src/domain/lineups";
+import { setLineup } from "../../src/domain/start-check";
 import { mppgBar, mppgBarGeometry, mppgBarScale, type MppgBar } from "../../src/domain/view/mppg-bar";
 import type { Dataset, Workspace } from "../../src/domain/contracts";
 import { seedFormation } from "./formation-seed";
@@ -33,12 +33,12 @@ for (const width of [1280, 375]) {
     await page.route("**/nflverse/*", (route) => route.fulfill({ status: 404, body: "" }));
     await page.route("https://a.espncdn.com/**", (route) => route.abort());
     const dataset = await seedFormation(page, {}, { feelAnimation: "off" });
-    const m = evaluate(dataset, dataset.settings), wl = weeklyLineup(m, "1");
-    const bars = wl.slots.map((r) => r.mppg ? mppgBar(r.mppg) : null), scale = mppgBarScale(bars);
+    const m = evaluate(dataset, dataset.settings), wl = setLineup(m, "1", undefined);
+    const bars = wl.rows.map((r) => r.mppg ? mppgBar(r.mppg) : null), scale = mppgBarScale(bars);
     await page.goto("./#/week");
     await expect(page.locator(".wl-h")).toContainText("bad · normal · great");
     const rows = page.locator(".wl:not(.wl-h)");
-    await expect(rows).toHaveCount(wl.slots.length);
+    await expect(rows).toHaveCount(wl.rows.length);
     for (const [i, bar] of bars.entries()) {
       const root = rows.nth(i).locator('.gd-mbar[data-variant="row"]');
       await expect(root).toHaveCount(bar ? 1 : 0);

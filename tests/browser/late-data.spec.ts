@@ -12,9 +12,9 @@ async function holdLateAvailability(page: Page) {
       "players.json": fresh(1), "injuries.json": fresh(1), "rosters.json": fresh(1),
       "usage.json": missing, "depth.json": missing,
     } },
-    "players.json": [{ espn: "101", gsis: "g101", pfr: null, name: "Bench QB", pos: "QB", team: "TEST" }],
-    "injuries.json": [{ gsis: "g101", week: 6, team: "TEST", report: "Questionable", practice: null, injury: null }],
-    "rosters.json": [{ gsis: "g101", week: 6, team: "TEST", status: "ACT" }],
+    "players.json": [{ espn: "100", gsis: "g100", pfr: null, name: "Main QB", pos: "QB", team: "TEST" }],
+    "injuries.json": [{ gsis: "g100", week: 6, team: "TEST", report: "Questionable", practice: null, injury: null }],
+    "rosters.json": [{ gsis: "g100", week: 6, team: "TEST", status: "ACT" }],
   };
   await page.route("**/nflverse/*", async (route) => {
     const filename = new URL(route.request().url()).pathname.split("/").at(-1)!;

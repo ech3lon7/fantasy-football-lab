@@ -2,17 +2,18 @@ import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { initialState, type Dataset, type Workspace } from "../../src/domain/contracts";
 
-// The synthetic league plus a fundamentals file in which every bench player beats the MPPG starters,
+// The synthetic league plus a fundamentals file in which every bench player beats the starters in the set lineup,
 // so each starter with a bench option is a close call; the first RB starter also has a key-teammate chip.
 function build(): { dataset: Dataset; fundamentals: unknown; manifest: unknown; pair: string[] } {
   return JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     import { swapFinderFixture } from './tests/fixtures.ts';
     import { evaluate } from './src/domain/valuation.ts';
-    import { weeklyLineup } from './src/domain/lineups.ts';
+    import { setLineup } from './src/domain/start-check.ts';
     const dataset = await swapFinderFixture(20);
     const m = evaluate(dataset, dataset.settings);
-    const starters = new Set(weeklyLineup(m, '1').slots.flatMap((s) => s.playerId ? [s.playerId] : []));
-    const firstRb = weeklyLineup(m, '1').slots.find((s) => s.slot === 'RB' && s.playerId)?.playerId;
+    const set = setLineup(m, '1', undefined).rows;
+    const starters = new Set(set.flatMap((s) => s.player ? [s.player.id] : []));
+    const firstRb = set.find((s) => s.slot === 'RB' && s.player)?.player.id;
     const time = new Date().toISOString();
     const rows = m.players.filter((p) => ['QB', 'RB', 'WR', 'TE'].includes(p.pos) && p.owner !== '2').map((p) => ({
       gsis: 'g' + p.id, espn: p.id, name: p.name, pos: p.pos, team: 'TST', opp: 'OPP', total: starters.has(p.id) ? 5 : p.owner === '1' ? 30 : 1,

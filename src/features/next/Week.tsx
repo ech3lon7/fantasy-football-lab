@@ -15,7 +15,10 @@ import { GradeBadge } from "./Roster";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import type { Digest } from "../../domain/view/since-import";
 import { SimulationNote } from "./SimulationIssuePopover";
-import { weeklyLineup } from "../../domain/lineups";
+import { optimizeLineup } from "../../domain/lineup-optimizer";
+import { setLineup, startCheck } from "../../domain/start-check";
+import { StarterFlag } from "./StartCheck";
+import { useStartCheck } from "./startCheckContext";
 import { playerMatchups } from "../../domain/matchups";
 import { useOpenPlayer } from "./PlayerCard";
 import { leagueWeekLine } from "../../domain/league";
@@ -207,11 +210,15 @@ export function Week({
     [m, team, grades, draft, basis],
   );
   const { outlook } = s;
-  const wl = useMemo(() => weeklyLineup(m, team), [m, team]);
+  const wl = useMemo(() => setLineup(m, team, lineupsRaw), [m, team, lineupsRaw]);
   const leagueLine = useMemo(() => leagueWeekLine(m.dataset, team, m.current), [m, team]);
   const pins = useMemo(() => pinsFor(pinsRaw, team, m.current), [pinsRaw, team, m]);
-  const sharedScale = useMemo(() => mppgBarScale(wl.slots.map((row) => row.mppg ? mppgBar(row.mppg) : null)), [wl]);
-  const totalFlash = useValueFlash(wl.totalMppg);
+  const sharedScale = useMemo(() => mppgBarScale(wl.rows.map((row) => row.mppg ? mppgBar(row.mppg) : null)), [wl]);
+  const totalFlash = useValueFlash(wl.total);
+  const best = useMemo(() => optimizeLineup(m, team, { current: wl.slots, pins }), [m, team, wl, pins]);
+  const inputs = useStartCheck(m);
+  const check = useMemo(() => startCheck(m, inputs.data, team, wl.slots, inputs.now), [m, inputs, team, wl]);
+  const flags = new Map(check.slots.map((slot) => [slot.index, slot]));
   const bars = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     bars.current
@@ -223,8 +230,8 @@ export function Week({
   const fundamentals = useMemo(() => usableFundamentals(fundamentalsRaw, m), [fundamentalsRaw, m]);
   const notice = fundamentalsNotice(fundamentalsRaw, m);
   const compared = useMemo(
-    () => new Map(starterComparisons(m, fundamentals, team).map((c) => [`${c.slot}/${c.playerId}`, c])),
-    [m, fundamentals, team],
+    () => new Map(starterComparisons(m, fundamentals, team, wl.rows).map((c) => [`${c.slot}/${c.playerId}`, c])),
+    [m, fundamentals, team, wl],
   );
   const [comparing, setComparing] = useState<string | null>(null);
   return (
@@ -286,23 +293,23 @@ export function Week({
       </section>
 
       {/* 3.1 Week N lineup · by MPPG */}
-      <section aria-label={`Week ${wl.week} lineup by MPPG`} style={{ marginTop: "16px" }}>
+      <section aria-label={`Week ${m.current} lineup by MPPG`} style={{ marginTop: "16px" }}>
         <h2 className="gd-h2" style={{ textTransform: "uppercase", letterSpacing: "0.5px" }}>
-          / WEEK {wl.week} LINEUP · BY MPPG
+          / WEEK {m.current} LINEUP · BY MPPG
         </h2>
         <div className="card" style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "16px 20px" }}>
           <div className="wtot">
             <div>
               <div className="gd-muted" style={{ fontSize: "12.5px", fontWeight: 700, textTransform: "uppercase" }}>
-                ▲ Starters · Week {wl.week} MPPG
+                ▲ {wl.source} · Week {m.current} MPPG
               </div>
               <div className="wtot-score">
-                <strong className={totalFlash}><span key={wl.totalMppg}>{wl.totalMppg.toFixed(1)}</span></strong>
-                <span>± {wl.totalSpread.toFixed(1)}</span>
+                <strong className={totalFlash}><span key={wl.total}>{wl.total.toFixed(1)}</span></strong>
+                <span>± {wl.spread.toFixed(1)}</span>
               </div>
             </div>
             <div className="gd-muted" style={{ fontSize: "14px", fontWeight: 600 }}>
-              {wl.gainText} over your season lineup this week
+              {best.gain > 0 ? <>Your best lineup would add {best.gain.toFixed(1)}. <a href="#/roster">Fix it on Roster</a></> : "This is your best lineup."}
             </div>
           </div>
 
@@ -311,35 +318,6 @@ export function Week({
           </div>
           {notice && <div className="gd-muted" style={{ fontSize: "12.5px" }} role="status">{notice}</div>}
 
-          {wl.hasSwaps && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", margin: "4px 0" }}>
-              {wl.swaps.map((sw) => (
-                <div key={`${sw.startId}-${sw.overId}`} className="wsw">
-                  <span>
-                    Start{" "}
-                    <button
-                      type="button"
-                      className="wsw-btn"
-                      onClick={() => openPlayer(sw.startId)}
-                    >
-                      {sw.startName}
-                    </button>{" "}
-                    over{" "}
-                    <button
-                      type="button"
-                      className="wsw-btn"
-                      onClick={() => openPlayer(sw.overId)}
-                    >
-                      {sw.overName}
-                    </button>
-                  </span>
-                  <b className="num" style={{ fontWeight: 800 }}>{sw.gainText}</b>
-                  <div className="wsw-meta">{sw.reason}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
           <div style={{ marginTop: "6px" }}>
             <div className="wl wl-h">
               <span className="wl-slot">Slot</span>
@@ -347,12 +325,12 @@ export function Week({
               <span className="wl-mppg">MPPG<small>bad · normal · great</small></span>
               <span className="wl-mu">Matchup</span>
             </div>
-            {wl.slots.map((row, idx) => {
+            {wl.rows.map((row, idx) => {
               const p = row.player;
               const bar = row.mppg ? mppgBar(row.mppg) : null;
               const tag = p ? availabilityTag(m, p) : null;
               const matchups = p ? playerMatchups(m, p) : [];
-              const currMu = matchups.find((mu) => mu.week === wl.week);
+              const currMu = matchups.find((mu) => mu.week === m.current);
               const tone = currMu?.tone ?? "neutral";
               const muLabel = currMu?.shortText.split(" · ")[0] ?? (currMu?.bye ? "Bye" : "—");
               const key = p ? `${row.slot}/${p.id}` : null;
@@ -362,11 +340,11 @@ export function Week({
               return (
                 <Fragment key={`${row.slot}-${idx}`}>
                 <div
-                  className={`wl m-pop${row.isNewStarter ? " wl-diff" : ""}`}
+                  className="wl m-pop"
                   style={{ "--i": staggerIndex(idx) } as CSSProperties}
                 >
                   <b className="wl-slot" style={{ fontFamily: "var(--gd-font-mono, monospace)", fontSize: "14px" }}>
-                    {row.slot}
+                    {row.label}
                   </b>
                   <div className="wln">
                     {p ? (
@@ -389,6 +367,7 @@ export function Week({
                     ) : (
                       <span className="gd-muted">Unfilled</span>
                     )}
+                    <StarterFlag slot={flags.get(row.index)} />
                     {comparison && (comparison.closeCall || comparison.chips.length > 0) && (
                       <span className="gd-h2h-chips">
                         {comparison.closeCall && <Chip tone="warning" title="MPPG and the fundamentals pick different players in at least one head-to-head.">Close call</Chip>}
@@ -433,7 +412,7 @@ export function Week({
           </div>
 
           <div className="gd-muted" style={{ fontSize: "13px", marginTop: "4px" }}>
-            {wl.note}
+            {wl.note ?? "This app never changes your ESPN lineup."}
           </div>
         </div>
       </section>

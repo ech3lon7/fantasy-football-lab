@@ -228,9 +228,9 @@ export interface StarterComparisons {
 
 const accepts = (slot: string, pos: string) => (slot === "FLEX" ? ["RB", "WR", "TE"].includes(pos) : pos === slot);
 
-// Each QB, RB, WR, TE and FLEX starter in this week's MPPG lineup against the bench players who could take his spot,
+// Each QB, RB, WR, TE and FLEX starter in the lineup shown (by default this week's best by MPPG) against the bench players who could take his spot,
 // then the 3 free agents with the most fundamentals points for that spot.
-export function starterComparisons(m: Model, data: FundamentalsData | null, team: string): StarterComparisons[] {
+export function starterComparisons(m: Model, data: FundamentalsData | null, team: string, shown?: { slot: string; player: Player | null }[]): StarterComparisons[] {
   if (!data) return [];
   const cache = new Map<string, MppgResult>();
   const mppgOf = (p: Player) => {
@@ -238,8 +238,8 @@ export function starterComparisons(m: Model, data: FundamentalsData | null, team
     if (!result) cache.set(p.id, (result = calculateMppg(m, p)));
     return result;
   };
-  const lineup = weeklyLineup(m, team);
-  const starters = new Set(lineup.slots.flatMap((s) => (s.playerId ? [s.playerId] : [])));
+  const slots = shown ?? weeklyLineup(m, team).slots;
+  const starters = new Set(slots.flatMap((s) => (s.player ? [s.player.id] : [])));
   const ids = roster(m, team);
   const ir = new Set(irAssignments(m, ids));
   const bench = ids.flatMap((id) => {
@@ -250,7 +250,7 @@ export function starterComparisons(m: Model, data: FundamentalsData | null, team
     const row = p.owner === "0" ? fundamentalsFor(data, p.id) : null;
     return row && row.total !== null ? [{ p, total: row.total }] : [];
   }).sort((x, y) => y.total - x.total || cmpId(x.p.id, y.p.id));
-  return lineup.slots.flatMap((slot) => {
+  return slots.flatMap((slot) => {
     if (!slot.player || !FUNDAMENTAL_SLOTS.includes(slot.slot)) return [];
     const starter = slot.player;
     const row = fundamentalsFor(data, starter.id);

@@ -36,11 +36,14 @@ import { addPlayerPlan, type AddPlan } from "../../domain/add-player";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
 import { swapClickMoves, type SwapContext, type SwapRow } from "../../domain/swap-finder";
 import { AddPlayerPanel } from "./AddPlayerPanel";
+import { ThingsToKnow } from "./StartCheck";
+import { useStartCheck } from "./startCheckContext";
+import { addSummary } from "../../domain/start-check";
 
 export interface PlayerAdding {
   team: string;
   context: () => SwapContext | null;
-  apply: (moves: ScenarioMove[], text: { added: string; cut?: string; ir: boolean }) => { ok: boolean; message: string };
+  apply: (moves: ScenarioMove[], text: { added: string; cut?: string; ir: boolean; verdict?: string }) => { ok: boolean; message: string };
   buildTrade: (owner: string, playerId: string) => void;
 }
 
@@ -113,6 +116,7 @@ function CardView({
     chart = useRef<HTMLDivElement>(null),
     swipe = useRef<{ x: number; y: number } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const check = useStartCheck(m);
   const [addPanel, setAddPanel] = useState<{ ctx: SwapContext | null; plan: AddPlan } | null>(null);
   const card = useMemo(() => playerCard(m, id), [m, id]),
     p = m.byId.get(id),
@@ -145,7 +149,9 @@ function CardView({
   const h = card.header;
   const cancelAdd = () => { setAddPanel(null); requestAnimationFrame(() => addButton.current?.focus()); };
   const applyAdd = (ctx: SwapContext, moves: ScenarioMove[], ir: boolean, cut?: SwapRow) => {
-    const result = adding().apply(moves, { added: p.name, ...(cut ? { cut: ctx.projected.byId.get(cut.cutId)!.name } : {}), ir });
+    // An add without a cut has no panel to confirm, so its verdict goes in the notice.
+    const verdict = cut ? undefined : addSummary(ctx.projected, check.data, ctx.team, ctx.lineupsRaw, id, check.now)?.short;
+    const result = adding().apply(moves, { added: p.name, ...(cut ? { cut: ctx.projected.byId.get(cut.cutId)!.name } : {}), ir, ...(verdict ? { verdict } : {}) });
     if (result.ok) close();
     else setAddPanel({ ctx, plan: { kind: "denied", message: result.message } });
   };
@@ -397,7 +403,7 @@ function CardView({
             </section>
             <div className="gd-story-grid">
               <div className="gd-story-left">
-                <p>{mppgMethodNote(m)}</p>
+                <ThingsToKnow m={m} id={id} />
                 <NextRefreshScenarios m={m} p={p} defaultOpen />
                 {h.blendLine && <small className="gd-blend">{h.blendLine}</small>}
                 <ul className="gd-story">

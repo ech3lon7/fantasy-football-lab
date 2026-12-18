@@ -482,6 +482,7 @@ export function ModelView({
                 {coverage.matched < coverage.total && <p>Unmatched: {coverage.unmatched.join(", ")}</p>}
               </>}
               <p>Data: nflverse (CC-BY 4.0) · Player IDs: DynastyProcess</p>
+              {nflverseData?.weather && <p>{nflverseData.weather.credit}</p>}
             </section>
             <p>Uses points per game to date in place of Expected PPG, and only data available before each week. Settings change only on the owner's request.</p>
             <p>Defense totals include only players present in the imported dataset.</p>

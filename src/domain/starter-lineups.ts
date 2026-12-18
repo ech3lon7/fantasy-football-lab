@@ -138,7 +138,8 @@ export function readStarterLineup(m: Model, team: string, raw?: string) {
   let ids = imported,
     assignments: StarterAssignments | undefined,
     source = "Imported ESPN lineup",
-    savedUTC: string | null = null;
+    savedUTC: string | null = null,
+    savedWeek: number | null = null;
   const errors: string[] = [],
     warnings: string[] = [];
   try {
@@ -157,6 +158,7 @@ export function readStarterLineup(m: Model, team: string, raw?: string) {
     if (saved) {
       source = "Saved app lineup";
       savedUTC = saved.savedUTC;
+      savedWeek = saved.week;
       ids = saved.starters;
       // Slot choices are explicit user state, independent of points, ranking and weekly availability.
       if (saved.assignments) {
@@ -202,6 +204,7 @@ export function readStarterLineup(m: Model, team: string, raw?: string) {
     assignments,
     source,
     savedUTC,
+    savedWeek,
     errors,
     warnings,
   };

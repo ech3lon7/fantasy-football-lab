@@ -89,9 +89,23 @@ const layout: {
   { slot: "D/ST", occurrence: 0, row: 2, column: 7 },
 ];
 
-// The lineup the formation opens on, and the bar's source label (decision B1).
+// The lineup the formation opens on, and the bar's source label (decision B1). A saved lineup counts only if it was
+// saved this week and every starter is still on the team; otherwise the ESPN lineup is used and the note says why.
+// A simulation keeps its own lineup and errors.
 export function formationLineup(m: Model, team: string, raw?: string) {
-  const selection = readStarterLineup(m, team, raw);
+  let selection = readStarterLineup(m, team, raw);
+  let note: string | null = null;
+  const saved = selection.source === "Saved app lineup";
+  if (!m.simulation && (saved ? selection.errors.length > 0 || selection.savedWeek !== m.current : !!raw && selection.errors.length > 0)) {
+    const espn = readStarterLineup(m, team);
+    if (espn.ids.length) {
+      if (saved || espn.errors.length < selection.errors.length)
+        note = saved && selection.savedWeek !== m.current
+          ? `Your saved lineup is from Week ${selection.savedWeek}, so this shows your ESPN lineup.`
+          : "Your saved lineup no longer fits your roster, so this shows your ESPN lineup.";
+      selection = espn;
+    }
+  }
   const template = starterTemplate(m, selection.ids, selection.assignments);
   const lineup: FormationSlot[] = template.slots.map((slot, index) => ({
     slot: slot as SlotKind,
@@ -106,6 +120,7 @@ export function formationLineup(m: Model, team: string, raw?: string) {
         : "Your ESPN lineup",
     errors: selection.errors,
     warnings: selection.warnings,
+    note,
   };
 }
 

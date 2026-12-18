@@ -19,6 +19,7 @@ const manifestSchema = z.object({
     "depth.json": entrySchema,
     "forecast.json": entrySchema.optional(),
     "fundamentals.json": entrySchema.optional(),
+    "weather.json": entrySchema.optional(),
   }),
 });
 const playersSchema = z.array(z.object({
@@ -69,6 +70,8 @@ export const fundamentalsSchema = z.object({
   stats: z.record(z.string(), z.array(z.object({
     key: z.string(), group: fundamentalGroup, label: z.string(),
     format: z.enum(["pct", "spct", "num0", "num1", "num2", "snum1", "snum2", "flag"]), ranked: z.boolean(),
+    // Whether a higher value raises the score.
+    helps: z.boolean().optional(),
   }))),
   playRates: z.record(z.string(), z.number()),
   rows: z.array(z.object({
@@ -83,6 +86,20 @@ export const fundamentalsSchema = z.object({
       effect: z.number().int().nullable(), who: z.array(z.string()), chip: z.boolean(),
     })),
     since: z.object({ week: z.number().int(), change: z.number(), text: z.string() }).nullable(),
+    // Start-check signs (strong, light or good) and the tested breakout sign. Files from before v2.2.0 have neither.
+    signs: z.array(z.object({
+      key: z.string(), level: z.enum(["strong", "light", "good"]), title: z.string(), detail: z.string(),
+      stat: z.string().optional(), points: z.number().optional(),
+    })).optional(),
+    stash: z.string().nullable().optional(),
+  })),
+});
+
+export const weatherSchema = z.object({
+  version: z.literal(1), season: z.number().int(), week: z.number().int().nullable(), runUTC: timestamp, credit: z.string(),
+  games: z.array(z.object({
+    home: z.string(), away: z.string(), kickoffUTC: timestamp.nullable(), roof: z.enum(["outdoors", "retractable", "indoors"]),
+    temp: z.number().nullable(), wind: z.number().nullable(), gust: z.number().nullable(), snow: z.number().nullable(), rain: z.number().nullable(),
   })),
 });
 
@@ -96,6 +113,8 @@ export interface NflverseData {
   forecast: z.infer<typeof forecastSchema> | null;
   // Undefined when the manifest does not list the file; null when it is listed but missing or unreadable.
   fundamentals?: z.infer<typeof fundamentalsSchema> | null;
+  // Kickoff times and weather for the week; undefined and null as for fundamentals.
+  weather?: z.infer<typeof weatherSchema> | null;
 }
 
 export async function loadNflverseData(): Promise<NflverseData | null> {
@@ -112,15 +131,19 @@ export async function loadNflverseData(): Promise<NflverseData | null> {
   }
   const manifest = await read("manifest.json", manifestSchema);
   if (!manifest) return null;
-  const file = <T>(name: Exclude<keyof NflverseData["manifest"]["files"], "forecast.json" | "fundamentals.json">, schema: z.ZodType<T>) =>
+  const file = <T>(name: Exclude<keyof NflverseData["manifest"]["files"], "forecast.json" | "fundamentals.json" | "weather.json">, schema: z.ZodType<T>) =>
     manifest.files[name].status === "missing" ? Promise.resolve(null) : read(name, schema);
-  const listed = manifest.files["fundamentals.json"];
-  const [players, injuries, rosters, usage, depth, forecast, fundamentals] = await Promise.all([
+  // Optional files: undefined when the manifest does not list them, null when missing or unreadable.
+  const optional = <T>(name: "fundamentals.json" | "weather.json", schema: z.ZodType<T>): Promise<T | null | undefined> => {
+    const listed = manifest.files[name];
+    return !listed ? Promise.resolve(undefined) : listed.status === "missing" ? Promise.resolve(null) : read(name, schema);
+  };
+  const [players, injuries, rosters, usage, depth, forecast, fundamentals, weather] = await Promise.all([
     file("players.json", playersSchema), file("injuries.json", injuriesSchema),
     file("rosters.json", rostersSchema), file("usage.json", usageSchema), file("depth.json", depthSchema),
     manifest.files["forecast.json"] && manifest.files["forecast.json"].status !== "missing"
       ? read("forecast.json", forecastSchema) : Promise.resolve(null),
-    !listed ? Promise.resolve(undefined) : listed.status === "missing" ? Promise.resolve(null) : read("fundamentals.json", fundamentalsSchema),
+    optional("fundamentals.json", fundamentalsSchema), optional("weather.json", weatherSchema),
   ]);
-  return { manifest, players, injuries, rosters, usage, depth, forecast, ...(fundamentals === undefined ? {} : { fundamentals }) };
+  return { manifest, players, injuries, rosters, usage, depth, forecast, ...(fundamentals === undefined ? {} : { fundamentals }), ...(weather === undefined ? {} : { weather }) };
 }
