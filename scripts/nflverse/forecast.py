@@ -92,7 +92,8 @@ def expected_qb(qb_ranks, prev_starter, out_now, reserve_now):
     return proxy, "unconfirmed"
 
 
-def build(d, season):
+def prepare(d, season):
+    """Player-week rows up to the target week, shared by the forecast and the fundamentals. None when no week is open."""
     W = target_week(d["schedules"], season)
     if W is None:
         return None
@@ -226,7 +227,14 @@ def build(d, season):
         is_starter=pl.when(pl.col("position") == "QB").then((pl.col("player_id") == pl.col("starter")).fill_null(False).cast(pl.Int8)).otherwise(None),
         qb_delta_pts=pl.col("qb_delta") * pl.col("team_att_pg"))
     u = u.with_columns(pl.col("qb_out", "qb_back", "qdnp").cast(pl.Int8), pos_i=pl.col("position").replace_strict({"QB": 0, "RB": 1, "WR": 2, "TE": 3}))
+    return {"W": W, "u": u, "ros": ros, "expected": expected, "moves": moves, "teams": teams, "qual": qual}
 
+
+def build(d, season):
+    p = prepare(d, season)
+    if p is None:
+        return None
+    W, u, expected, moves, teams, qual = p["W"], p["u"], p["expected"], p["moves"], p["teams"], p["qual"]
     train = u.filter(((pl.col("season") < season) | (pl.col("week") < W)) & (pl.col("week") >= 2) & ~pl.col("unavailable") & (pl.col("gp") >= 1)).sort(["season", "week", "player_id"])
     test = u.filter((pl.col("season") == season) & (pl.col("week") == W) & (pl.col("gp") >= 1)).sort("player_id")
     # QB variants: as starter (team starter = this QB) and as backup (team features of the expected starter, is_starter 0)

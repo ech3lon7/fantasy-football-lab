@@ -51,7 +51,7 @@ export function addForecast(
   return JSON.stringify({ ...snapshot, forecast: { week, runUTC: forecast.runUTC, entries } });
 }
 
-const when = (utc: string) =>
+export const when = (utc: string) =>
   `${new Date(utc).toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${formatLinesTime(utc)}`;
 
 // Which formula MPPG uses and why: one sentence for Audits, and a notice for This week only when something needs attention.

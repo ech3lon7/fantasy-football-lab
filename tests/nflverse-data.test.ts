@@ -117,3 +117,28 @@ it("does not fetch a missing forecast", async () => {
   expect((await loadNflverseData())?.forecast).toBeNull();
   expect(fetch).not.toHaveBeenCalledWith(`${import.meta.env.BASE_URL}nflverse/forecast.json`);
 });
+
+it("loads the fundamentals file only when the manifest lists it", async () => {
+  const data = files();
+  serve(data);
+  expect(await loadNflverseData()).not.toHaveProperty("fundamentals");
+  const manifest = data["manifest.json"] as NflverseData["manifest"];
+  manifest.files["fundamentals.json"] = { status: "fresh", rows: 1, sourceUTC: time };
+  const doc = {
+    version: 1, season: 2026, week: 15, runUTC: time, credit: "test", trainingRows: 10, base: { RB: 9.5 },
+    stats: { RB: [{ key: "tshare", group: "Role", label: "Target share, season", format: "pct", ranked: true }] }, playRates: { Full: 92 },
+    rows: [{
+      gsis: "g1", espn: "1", name: "Synthetic", pos: "RB", team: "TEST", opp: "OTHER", total: null,
+      groups: { Role: 0.5, "Scoring chances": 0, Efficiency: 0, Matchup: 0, Game: 0, "Depends on": -0.2 },
+      stats: [[null, null, 0]], plays: { text: "Out", rate: 0 }, situations: [], since: null,
+    }],
+  };
+  serve({ ...data, "fundamentals.json": doc });
+  expect((await loadNflverseData())?.fundamentals).toEqual(doc);
+  serve({ ...data, "fundamentals.json": { ...doc, rows: [{ ...doc.rows[0], stats: [[0, 0]] }] } });
+  expect((await loadNflverseData())?.fundamentals).toBeNull();
+  manifest.files["fundamentals.json"] = { status: "missing", rows: 0, sourceUTC: null };
+  serve({ ...data, "fundamentals.json": doc });
+  expect((await loadNflverseData())?.fundamentals).toBeNull();
+  expect(fetch).not.toHaveBeenCalledWith(`${import.meta.env.BASE_URL}nflverse/fundamentals.json`);
+});

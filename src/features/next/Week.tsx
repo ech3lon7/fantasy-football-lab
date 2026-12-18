@@ -1,7 +1,7 @@
 import { mppgBar, mppgBarScale, mppgWarnings } from "../../domain/view/mppg-bar";
 import { MppgRangeBar } from "../../ui/MppgRangeBar";
 import { MppgWarningButton } from "../../ui/MppgWarnings";
-import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Draft } from "../../domain/contracts";
 import type { PositionGrade } from "../../domain/lineups";
 import type { Model } from "../../domain/valuation";
@@ -25,6 +25,9 @@ import { WinChanceBar } from "./WinChance";
 import { availabilityTag } from "../../domain/availability";
 import { Chip } from "../../ui/primitives";
 import { replay, staggerIndex, useValueFlash } from "../../ui/motion";
+import { fundamentalsNotice, starterComparisons, usableFundamentals } from "../../domain/fundamentals";
+import { useFundamentalsData } from "./fundamentalsContext";
+import { StarterCompare } from "./HeadToHead";
 
 // The outlook line chart: the user's modeled starters against the league median, one point per remaining week.
 function OutlookChart({ summary }: { summary: WeekSummary }) {
@@ -216,6 +219,14 @@ export function Week({
       .forEach((el) => replay(el, "m-draw"));
   }, [s, wl]);
   const openPlayer = useOpenPlayer();
+  const fundamentalsRaw = useFundamentalsData();
+  const fundamentals = useMemo(() => usableFundamentals(fundamentalsRaw, m), [fundamentalsRaw, m]);
+  const notice = fundamentalsNotice(fundamentalsRaw, m);
+  const compared = useMemo(
+    () => new Map(starterComparisons(m, fundamentals, team).map((c) => [`${c.slot}/${c.playerId}`, c])),
+    [m, fundamentals, team],
+  );
+  const [comparing, setComparing] = useState<string | null>(null);
   return (
     <div className="gd-week">
       <SimulationNote
@@ -298,6 +309,7 @@ export function Week({
           <div className="gd-muted" style={{ fontSize: "12.5px", lineHeight: "1.4" }}>
             {mppgMethodNote(m)}
           </div>
+          {notice && <div className="gd-muted" style={{ fontSize: "12.5px" }} role="status">{notice}</div>}
 
           {wl.hasSwaps && (
             <div style={{ display: "flex", flexDirection: "column", gap: "8px", margin: "4px 0" }}>
@@ -343,10 +355,13 @@ export function Week({
               const currMu = matchups.find((mu) => mu.week === wl.week);
               const tone = currMu?.tone ?? "neutral";
               const muLabel = currMu?.shortText.split(" · ")[0] ?? (currMu?.bye ? "Bye" : "—");
+              const key = p ? `${row.slot}/${p.id}` : null;
+              const comparison = key ? compared.get(key) : undefined;
+              const panelOpen = !!comparison && comparing === key;
 
               return (
+                <Fragment key={`${row.slot}-${idx}`}>
                 <div
-                  key={`${row.slot}-${idx}`}
                   className={`wl m-pop${row.isNewStarter ? " wl-diff" : ""}`}
                   style={{ "--i": staggerIndex(idx) } as CSSProperties}
                 >
@@ -374,7 +389,17 @@ export function Week({
                     ) : (
                       <span className="gd-muted">Unfilled</span>
                     )}
-
+                    {comparison && (comparison.closeCall || comparison.chips.length > 0) && (
+                      <span className="gd-h2h-chips">
+                        {comparison.closeCall && <Chip tone="warning" title="MPPG and the fundamentals pick different players in at least one head-to-head.">Close call</Chip>}
+                        {comparison.chips.map((c) => <Chip key={c.label} title={c.title}>{c.label}</Chip>)}
+                      </span>
+                    )}
+                    {comparison && p && (
+                      <button type="button" className="gd-h2h-compare" aria-expanded={panelOpen} onClick={() => setComparing(panelOpen ? null : key)}>
+                        Compare<span className="visually-hidden"> {p.name}</span>
+                      </button>
+                    )}
                   </div>
                   <div className="wl-mppg">
                     {row.mppg?.value !== null && row.mppg?.value !== undefined ? (
@@ -401,6 +426,8 @@ export function Week({
                     )}
                   </div>
                 </div>
+                {panelOpen && p && <StarterCompare name={p.name} item={comparison} />}
+                </Fragment>
               );
             })}
           </div>

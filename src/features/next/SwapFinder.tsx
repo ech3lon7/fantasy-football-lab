@@ -3,7 +3,7 @@ import { AddPlayerPanel } from "./AddPlayerPanel";
 import { mppgBar, mppgBarScale, mppgWarnings } from "../../domain/view/mppg-bar";
 import { MppgRangeBar } from "../../ui/MppgRangeBar";
 import { MppgWarningButton } from "../../ui/MppgWarnings";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Model } from "../../domain/valuation";
 import type { ScenarioMove } from "../../domain/roster-scenarios";
 import { bestLineupMove, bestSwapCutIds, cachedBestSwaps, cachedCandidates, candidatePlan, scoreSwap, finishCandidates, fmt, rankBestSwaps, rowAction, storeBestSwaps, swapClickMoves, swapFinderView, swapPlayerView, type CandidateResult, type SwapContext, type SwapRow } from "../../domain/swap-finder";
@@ -11,6 +11,10 @@ import { backupLastName, cardNameParts } from "../../domain/view/formation";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { firstOpen, flipSiblings, MOTION_SLOW, replay, staggerIndex, useValueFlash } from "../../ui/motion";
 import { useOpenPlayer } from "./PlayerCard";
+import { headToHead, usableFundamentals } from "../../domain/fundamentals";
+import { useFundamentalsData } from "./fundamentalsContext";
+import { HeadToHeadView } from "./HeadToHead";
+import { Chip } from "../../ui/primitives";
 
 const decimal = (value: number | null) => value === null ? "—" : value.toFixed(1);
 const valueClass = (value: number | null) => value === null || value === 0 ? "" : value > 0 ? "gd-sf-positive" : "gd-sf-negative";
@@ -66,6 +70,9 @@ export function SwapFinder({ real, m, team, mine, filters, tryPair, onUndo, onRe
   };
   const currentAddPanel = addPanel?.ctx === ctx ? addPanel : null;
   const [selected, setSelected] = useState<string | null>(null);
+  const fundamentalsRaw = useFundamentalsData();
+  const fundamentals = useMemo(() => usableFundamentals(fundamentalsRaw, m), [fundamentalsRaw, m]);
+  const [duelOpen, setDuelOpen] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [first, setFirst] = useState(() => firstOpen("swap-finder"));
   // The slow first build lasts as long as the longest build at ×2.6 (≈ 2.5 s); later changes play at normal speed.
@@ -247,13 +254,19 @@ export function SwapFinder({ real, m, team, mine, filters, tryPair, onUndo, onRe
       </article>
       <div className="gd-sf-card-range"><MppgWarningButton warnings={mppgWarnings(selectedView.mppg, selectedView.player.pos)} playerName={selectedView.player.name} />{selectedBar && <MppgRangeBar variant="card" bar={selectedBar} scale={mppgBarScale([selectedBar])} />}{selectedView.mppg.value === null && <small>{selectedView.mppg.reason}</small>}</div>
       {candidates === undefined ? <p role="status">Finding replacements… {selectionProgress.done}/{selectionProgress.total}</p> : candidates.blocked ? <p className="gd-sf-blocked">Undroppable in ESPN — he can't be cut, so no swap is possible</p> : <table className="gd-sf-table" data-cut-id={candidates.rows[0]?.cutId}><thead><tr><th>Replacement</th><th>MPPG</th><th>bad · normal · great</th><th>Season EPPG</th><th>Best lineup wk {m.current}</th><th>Rest of season /wk</th><th /></tr></thead><tbody>
-        {replacements.map(({ row, view: replacement }, index) => <tr className="m-pop" style={rowStyle(index)} key={`${signature}/${selected}/${row.addId ?? "cut"}`}>
-          <td className="gd-sf-replacement">{replacement ? <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${replacement.player.name}`} onClick={() => openPlayer(replacement.player.id, replacementIds)}><PlayerPhoto player={replacement.player} size={28} /><span className="gd-sf-replacement-ident"><b>{replacement.player.name}</b><small className="m-fade">{replacement.player.pos} · {replacement.player.nfl} vs {replacement.matchup?.opponent ?? "—"}{replacement.player.injury && replacement.player.injury.toUpperCase() !== "ACTIVE" ? ` · ${replacement.player.injury}` : ""} · <span>FA</span></small></span></button> : "Nobody — just cut him"}</td>
+        {replacements.map(({ row, view: replacement }, index) => {
+          // Free agents replacing a starter get the fundamentals head-to-head against him (§6.1).
+          const duel = fundamentals && selectedView.starter && row.addId !== null ? headToHead(m, fundamentals, selectedView.player.id, row.addId) : null;
+          const duelKey = `${selectedView.player.id}/${row.addId}`;
+          return <Fragment key={`${signature}/${selected}/${row.addId ?? "cut"}`}><tr className="m-pop" style={rowStyle(index)}>
+          <td className="gd-sf-replacement">{replacement ? <button type="button" className="gd-sf-plink" aria-label={`Open player card: ${replacement.player.name}`} onClick={() => openPlayer(replacement.player.id, replacementIds)}><PlayerPhoto player={replacement.player} size={28} /><span className="gd-sf-replacement-ident"><b>{replacement.player.name}</b><small className="m-fade">{replacement.player.pos} · {replacement.player.nfl} vs {replacement.matchup?.opponent ?? "—"}{replacement.player.injury && replacement.player.injury.toUpperCase() !== "ACTIVE" ? ` · ${replacement.player.injury}` : ""} · <span>FA</span></small></span></button> : "Nobody — just cut him"}
+            {duel && <span className="gd-sf-fund">Fundamentals: {duel.fundamentals.text ?? "—"}{duel.closeCall && <Chip tone="warning">Close call</Chip>}<button type="button" aria-expanded={duelOpen === duelKey} aria-label={`Head-to-head: ${selectedView.player.name} v ${replacement!.player.name}`} onClick={() => setDuelOpen(duelOpen === duelKey ? null : duelKey)}>Head-to-head</button></span>}</td>
           <td data-label="MPPG" className="gd-sf-number m-fade">{decimal(row.mppg)}{replacement && <MppgWarningButton warnings={mppgWarnings(replacement.mppg, replacement.player.pos)} playerName={replacement.player.name} />}{replacement?.mppg.value === null && <small>{replacement.mppg.reason}</small>}</td><td className="gd-sf-table-range">{replacement && mppgBar(replacement.mppg) && <MppgRangeBar variant="row" bar={mppgBar(replacement.mppg)!} scale={scale} />}</td>
           <td data-label="Season EPPG" className="gd-sf-number m-fade">{decimal(row.eppg)} {row.eppg !== null && <span className={valueClass(row.eppgDiff)}>({fmt(row.eppgDiff)})</span>}</td>
           <td data-label={`Best lineup wk ${m.current}`} className={`gd-sf-number m-fade ${valueClass(row.week)}`}>{fmt(row.week)}</td><td data-label="Rest of season /wk" className={`gd-sf-number m-fade ${valueClass(row.rest)}`}>{fmt(row.rest)}</td>
           <td className="gd-sf-action"><button onClick={() => swap(row)}>{row.addId === null ? "Cut" : "Swap"}</button>{row.addId !== null && <button data-add-id={row.addId} aria-label={`Add ${m.byId.get(row.addId)!.name}`} onClick={() => add(row.addId!)}>Add</button>}</td>
-        </tr>)}
+        </tr>{duel && duelOpen === duelKey && <tr className="gd-sf-h2h"><td colSpan={7}><HeadToHeadView h2h={duel} /></td></tr>}</Fragment>;
+        })}
       </tbody></table>}
     </section>}
     <section className="gd-sf-strip" aria-label="Simulation lineup">

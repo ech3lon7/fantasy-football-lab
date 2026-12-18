@@ -42,6 +42,7 @@ import {
   useFeedback,
 } from "../ui/feel/feedback";
 import { PopoverLayer, PopoverProvider } from "../ui/popover/PopoverStack";
+import { FundamentalsContext } from "../features/next/fundamentalsContext";
 import { usePlayerRowKeys } from "../ui/popover/rowNavigation";
 import { labTabForRoute, pageForRoute, sections } from "../domain/view/shell";
 import { firstOpen, MOTION_SLOW, replay, swipeDirection } from "../ui/motion";
@@ -1830,6 +1831,7 @@ export default function App() {
       <FeedbackProvider settings={feel}>
         <RouteFeedback route={route} />
         <PopoverProvider>
+        <FundamentalsContext.Provider value={nflverseData?.fundamentals ?? null}>
         {/* The single player card replaces the anchored popover and the player page. */}
         <PlayerCardProvider
           m={model}
@@ -1863,6 +1865,7 @@ export default function App() {
             <button type="button" aria-label="Dismiss" onClick={() => setAddNotice(null)}>×</button>
           </div>}
         </PlayerCardProvider>
+        </FundamentalsContext.Provider>
       </PopoverProvider>
       </FeedbackProvider>
     </NegotiationsProvider>

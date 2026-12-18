@@ -5,6 +5,9 @@ import { isEditableTarget } from "../../ui/popover/keys";
 import { useFeedback } from "../../ui/feel/feedback";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { replay } from "../../ui/motion";
+import { fundamentalsNotice, headToHead, usableFundamentals } from "../../domain/fundamentals";
+import { useFundamentalsData } from "./fundamentalsContext";
+import { HeadToHeadView } from "./HeadToHead";
 
 const label = (p: Player) => `${p.name} · ${p.pos} · ${p.nfl}`;
 
@@ -63,6 +66,10 @@ export function VersusView({
   const notify = useFeedback();
   const [ids, setIds] = useState<[string, string]>(start);
   const result = useMemo(() => versus(m, ids[0], ids[1]), [m, ids]);
+  const fundamentalsRaw = useFundamentalsData();
+  const fundamentals = useMemo(() => usableFundamentals(fundamentalsRaw, m), [fundamentalsRaw, m]);
+  const notice = fundamentalsNotice(fundamentalsRaw, m);
+  const duel = useMemo(() => (fundamentals ? headToHead(m, fundamentals, ids[0], ids[1]) : null), [m, fundamentals, ids]);
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     root.current
@@ -167,6 +174,13 @@ export function VersusView({
           {result.unavailableReason ||
             "Start or sit odds need an MPPG and a spread for both players."}
         </p>
+      )}
+      {(duel || notice) && (
+        <section className="gd-versus-h2h" aria-label="Fundamentals head-to-head">
+          <h3>Fundamentals</h3>
+          {notice && <p className="gd-muted">{notice}</p>}
+          {duel && <HeadToHeadView h2h={duel} />}
+        </section>
       )}
       <div className="gd-versus-pickers">
         <Picker

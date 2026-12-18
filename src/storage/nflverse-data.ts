@@ -18,6 +18,7 @@ const manifestSchema = z.object({
     "usage.json": entrySchema,
     "depth.json": entrySchema,
     "forecast.json": entrySchema.optional(),
+    "fundamentals.json": entrySchema.optional(),
   }),
 });
 const playersSchema = z.array(z.object({
@@ -60,6 +61,31 @@ export const forecastSchema = z.object({
   })),
 });
 
+export const FUNDAMENTAL_GROUPS = ["Role", "Scoring chances", "Efficiency", "Matchup", "Game", "Depends on"] as const;
+const fundamentalGroup = z.enum(FUNDAMENTAL_GROUPS);
+export const fundamentalsSchema = z.object({
+  version: z.literal(1), season: z.number().int(), week: z.number().int().nullable(), runUTC: timestamp, credit: z.string(),
+  trainingRows: z.number().int().nonnegative(), base: z.record(z.string(), z.number()),
+  stats: z.record(z.string(), z.array(z.object({
+    key: z.string(), group: fundamentalGroup, label: z.string(),
+    format: z.enum(["pct", "spct", "num0", "num1", "num2", "snum1", "snum2", "flag"]), ranked: z.boolean(),
+  }))),
+  playRates: z.record(z.string(), z.number()),
+  rows: z.array(z.object({
+    gsis: z.string(), espn: z.string().nullable(), name: z.string().nullable(), pos: z.enum(["QB", "RB", "WR", "TE"]),
+    team: z.string(), opp: z.string(), total: z.number().nullable(),
+    groups: z.object(Object.fromEntries(FUNDAMENTAL_GROUPS.map((g) => [g, z.number()])) as Record<(typeof FUNDAMENTAL_GROUPS)[number], z.ZodNumber>),
+    // Each stat in the order of stats[pos]: value (null when unknown), rank at the position this week (null when not ranked), points.
+    stats: z.array(z.tuple([z.number().nullable(), z.number().int().nullable(), z.number()])),
+    plays: z.object({ text: z.string(), rate: z.number().nullable() }),
+    situations: z.array(z.object({
+      key: z.enum(["qb_out", "qb_back", "tgt_out", "tgt_back", "car_out", "car_back", "ol_out"]), label: z.string(),
+      effect: z.number().int().nullable(), who: z.array(z.string()), chip: z.boolean(),
+    })),
+    since: z.object({ week: z.number().int(), change: z.number(), text: z.string() }).nullable(),
+  })),
+});
+
 export interface NflverseData {
   manifest: z.infer<typeof manifestSchema>;
   players: z.infer<typeof playersSchema> | null;
@@ -68,6 +94,8 @@ export interface NflverseData {
   usage: z.infer<typeof usageSchema> | null;
   depth: z.infer<typeof depthSchema> | null;
   forecast: z.infer<typeof forecastSchema> | null;
+  // Undefined when the manifest does not list the file; null when it is listed but missing or unreadable.
+  fundamentals?: z.infer<typeof fundamentalsSchema> | null;
 }
 
 export async function loadNflverseData(): Promise<NflverseData | null> {
@@ -84,13 +112,15 @@ export async function loadNflverseData(): Promise<NflverseData | null> {
   }
   const manifest = await read("manifest.json", manifestSchema);
   if (!manifest) return null;
-  const file = <T>(name: Exclude<keyof NflverseData["manifest"]["files"], "forecast.json">, schema: z.ZodType<T>) =>
+  const file = <T>(name: Exclude<keyof NflverseData["manifest"]["files"], "forecast.json" | "fundamentals.json">, schema: z.ZodType<T>) =>
     manifest.files[name].status === "missing" ? Promise.resolve(null) : read(name, schema);
-  const [players, injuries, rosters, usage, depth, forecast] = await Promise.all([
+  const listed = manifest.files["fundamentals.json"];
+  const [players, injuries, rosters, usage, depth, forecast, fundamentals] = await Promise.all([
     file("players.json", playersSchema), file("injuries.json", injuriesSchema),
     file("rosters.json", rostersSchema), file("usage.json", usageSchema), file("depth.json", depthSchema),
     manifest.files["forecast.json"] && manifest.files["forecast.json"].status !== "missing"
       ? read("forecast.json", forecastSchema) : Promise.resolve(null),
+    !listed ? Promise.resolve(undefined) : listed.status === "missing" ? Promise.resolve(null) : read("fundamentals.json", fundamentalsSchema),
   ]);
-  return { manifest, players, injuries, rosters, usage, depth, forecast };
+  return { manifest, players, injuries, rosters, usage, depth, forecast, ...(fundamentals === undefined ? {} : { fundamentals }) };
 }
