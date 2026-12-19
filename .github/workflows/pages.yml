@@ -5,12 +5,14 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: "0 9 * * *"
+    # GitHub starts scheduled runs hours late, so several are planned a day. nflverse updates at about 07:00 and 17:00 UTC.
+    - cron: "23 1,5,9,13,17,21 * * *"
 permissions:
   contents: read
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  # Late scheduled runs can bunch up. They wait their turn; a push still replaces whatever is running.
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 jobs:
   build:
     runs-on: ubuntu-latest
