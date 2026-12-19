@@ -270,7 +270,7 @@ export function SwapFinder({ real, m, team, mine, filters, tryPair, onUndo, onRe
           <td data-label="Season EPPG" className="gd-sf-number m-fade">{decimal(row.eppg)} {row.eppg !== null && <span className={valueClass(row.eppgDiff)}>({fmt(row.eppgDiff)})</span>}</td>
           <td data-label={`Best lineup wk ${m.current}`} className={`gd-sf-number m-fade ${valueClass(row.week)}`}>{fmt(row.week)}</td><td data-label="Rest of season /wk" className={`gd-sf-number m-fade ${valueClass(row.rest)}`}>{fmt(row.rest)}</td>
           <td className="gd-sf-action"><button onClick={() => swap(row)}>{row.addId === null ? "Cut" : "Swap"}</button>{row.addId !== null && <button data-add-id={row.addId} aria-label={`Add ${m.byId.get(row.addId)!.name}`} onClick={() => add(row.addId!)}>Add</button>}</td>
-        </tr>{duel && duelOpen === duelKey && <tr className="gd-sf-h2h"><td colSpan={7}><HeadToHeadView h2h={duel} /></td></tr>}</Fragment>;
+        </tr>{duel && duelOpen === duelKey && <tr className="gd-sf-h2h"><td colSpan={7}><HeadToHeadView h2h={duel} sides /></td></tr>}</Fragment>;
         })}
       </tbody></table>}
     </section>}

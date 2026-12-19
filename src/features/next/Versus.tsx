@@ -179,7 +179,7 @@ export function VersusView({
         <section className="gd-versus-h2h" aria-label="Fundamentals head-to-head">
           <h3>Fundamentals</h3>
           {notice && <p className="gd-muted">{notice}</p>}
-          {duel && <HeadToHeadView h2h={duel} />}
+          {duel && <HeadToHeadView h2h={duel} sides />}
         </section>
       )}
       <div className="gd-versus-pickers">

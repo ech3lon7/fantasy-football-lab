@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { initialState, type Dataset, type Workspace } from "../../src/domain/contracts";
+import { shortName } from "../../src/domain/fundamentals";
 
 // The synthetic league plus a fundamentals file in which every bench player beats the starters in the set lineup,
 // so each starter with a bench option is a close call; the first RB starter also has a key-teammate chip.
@@ -17,7 +18,7 @@ function build(): { dataset: Dataset; fundamentals: unknown; manifest: unknown; 
     const time = new Date().toISOString();
     const rows = m.players.filter((p) => ['QB', 'RB', 'WR', 'TE'].includes(p.pos) && p.owner !== '2').map((p) => ({
       gsis: 'g' + p.id, espn: p.id, name: p.name, pos: p.pos, team: 'TST', opp: 'OPP', total: starters.has(p.id) ? 5 : p.owner === '1' ? 30 : 1,
-      groups: { Role: 1.5, 'Scoring chances': 0.2, Efficiency: -0.1, Matchup: 0, Game: 0.4, 'Depends on': -0.3 },
+      groups: { Role: p.id === firstRb ? 2.5 : 1.5, 'Scoring chances': 0.2, Efficiency: -0.1, Matchup: 0, Game: 0.4, 'Depends on': -0.3 },
       stats: [[0.27, 6, 1.5]], plays: { text: 'Active', rate: null },
       situations: p.id === firstRb ? [{ key: 'car_out', label: 'Lead RB out', effect: 24, who: ['Other Back (45% of carries)'], chip: true }] : [],
       since: p.id === firstRb ? { week: 3, change: 6, text: 'Since Week 3: 18.0 points a game (before 12.0).' } : null,
@@ -93,4 +94,30 @@ test("Versus shows the fundamentals head-to-head below the odds", async ({ page 
   const duel = page.getByRole("region", { name: "Fundamentals head-to-head" });
   await expect(duel.locator('.gd-h2h-verdict[data-kind="fundamentals"]')).toContainText("5.0");
   await expect(duel.locator(".gd-h2h-facts")).toContainText("Active");
+});
+
+test("Versus keeps each player's edge on his own side", async ({ page }) => {
+  const pair = await seed(page);
+  await expect(page.getByRole("region", { name: /lineup by MPPG/ })).toBeVisible();
+  for (const id of pair) {
+    await page.goto(`./#/player/${id}`);
+    await page.getByRole("dialog").getByRole("button", { name: "Add to versus", exact: true }).click();
+  }
+  const duel = page.getByRole("region", { name: "Fundamentals head-to-head" });
+  const edge = duel.locator(".gd-h2h-edge").filter({ has: page.locator("i") }).first();
+  // The player named on the left has his label, his bars and his stats on the left, before and after a swap.
+  const left = async () => {
+    const name = (await page.locator(".gd-versus-side h2").first().textContent())!;
+    await expect(duel.locator(".gd-h2h-pair > div > b").first()).toHaveText(name);
+    const [box, bar] = [(await edge.locator(".gd-h2h-edge-half").first().boundingBox())!, (await edge.locator("i").boundingBox())!];
+    const onLeft = bar.x < box.x + box.width - 1, label = (await duel.locator(".gd-h2h-sides span").first().textContent())!;
+    expect(label).toBe(`◀ ${shortName(name)}'s edge`);
+    expect((await edge.getAttribute("aria-label"))!.includes(label.replace("◀ ", ""))).toBe(onLeft);
+    return { name, onLeft };
+  };
+  await edge.click();
+  const before = await left();
+  await page.getByRole("button", { name: "Swap sides" }).click();
+  await expect(page.locator(".gd-versus-side h2").first()).not.toHaveText(before.name);
+  expect((await left()).onLeft).toBe(!before.onLeft);
 });

@@ -28,11 +28,14 @@ function StatList({ name, stats }: { name: string; stats: FundamentalStat[] }) {
 
 // Head-to-head as edge bars (approved design B): both verdicts, one bar per group toward whoever has the edge, a
 // one-line reason, then Plays and Trend. A group's bar opens both players' stats for that group.
-export function HeadToHeadView({ h2h }: { h2h: HeadToHead }) {
+// "sides" puts each player's edge on his own side, the first player on the left (Versus and the Swap finder). Without it
+// the first player's edge points right, like his lead in This week's ladder above it.
+export function HeadToHeadView({ h2h, sides = false }: { h2h: HeadToHead; sides?: boolean }) {
   const [open, setOpen] = useState<string[]>([]);
   const id = useId();
   const { a, b, fundamentals: f, mppg } = h2h;
   const [sa, sb] = [shortName(a.name), shortName(b.name)];
+  const [left, right] = sides ? (["a", "b"] as const) : (["b", "a"] as const), last = { a: sa, b: sb };
   const toggle = (name: string) => setOpen((now) => (now.includes(name) ? now.filter((x) => x !== name) : [...now, name]));
   return (
     <section className="gd-h2h" aria-label={`Head-to-head: ${a.name} v ${b.name}`}>
@@ -52,7 +55,7 @@ export function HeadToHeadView({ h2h }: { h2h: HeadToHead }) {
       </div>
       {h2h.groups.length > 0 && (
         <div className="gd-h2h-edges">
-          <p className="gd-h2h-sides" aria-hidden="true"><span data-side="b">◀ {sb}'s edge</span><span data-side="a">{sa}'s edge ▶</span></p>
+          <p className="gd-h2h-sides" aria-hidden="true"><span data-side={left}>◀ {last[left]}'s edge</span><span data-side={right}>{last[right]}'s edge ▶</span></p>
           {h2h.groups.map((g) => {
             const shown = open.includes(g.name);
             const who = g.toward === "a" ? `${sa}'s edge` : g.toward === "b" ? `${sb}'s edge` : "even";
@@ -63,9 +66,9 @@ export function HeadToHeadView({ h2h }: { h2h: HeadToHead }) {
                   aria-label={`${g.name}: ${who}${g.toward === "even" ? "" : ` by ${Math.abs(g.edge).toFixed(1)}`}`} onClick={() => toggle(g.name)}
                 >
                   <span className="gd-h2h-edge-name">{g.name}</span>
-                  <span className="gd-h2h-edge-half" data-side="b">{g.toward === "b" && <i style={{ width: pct(g.share) }} />}</span>
-                  <span className="gd-h2h-edge-half" data-side="a">{g.toward === "a" && <i style={{ width: pct(g.share) }} />}</span>
-                  <b className="gd-h2h-edge-value">{g.toward === "even" ? "0.0" : signedPoints(g.edge)}</b>
+                  <span className="gd-h2h-edge-half" data-half="left" data-side={left}>{g.toward === left && <i style={{ width: pct(g.share) }} />}</span>
+                  <span className="gd-h2h-edge-half" data-half="right" data-side={right}>{g.toward === right && <i style={{ width: pct(g.share) }} />}</span>
+                  <b className="gd-h2h-edge-value" data-side={sides ? g.toward : undefined}>{g.toward === "even" ? "0.0" : sides ? Math.abs(g.edge).toFixed(1) : signedPoints(g.edge)}</b>
                 </button>
                 {shown && (
                   <div className="gd-h2h-pair" id={`${id}-${g.name}`}><StatList name={a.name} stats={g.aStats} /><StatList name={b.name} stats={g.bStats} /></div>
