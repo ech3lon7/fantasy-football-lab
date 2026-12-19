@@ -37,6 +37,7 @@ import type { ScenarioMove } from "../../domain/roster-scenarios";
 import { swapClickMoves, type SwapContext, type SwapRow } from "../../domain/swap-finder";
 import { AddPlayerPanel } from "./AddPlayerPanel";
 import { ThingsToKnow } from "./StartCheck";
+import { NumbersBreakdown } from "./NumbersBreakdown";
 import { useStartCheck } from "./startCheckContext";
 import { addSummary } from "../../domain/start-check";
 
@@ -440,6 +441,7 @@ function CardView({
         )}
         {tab === "numbers" && (
           <>
+            <NumbersBreakdown m={m} id={id} />
             {card.numbers.groups.map((g) => (
               <section
                 key={g.provenance}

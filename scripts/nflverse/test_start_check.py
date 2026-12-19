@@ -107,6 +107,30 @@ def line(r, games=(), back=20, missed=(), promoted=False, shown=()):
     return {x["key"]: x for x in signs.recent_form(r, list(games), back, list(missed), promoted, set(shown))}
 
 
+class LongSlumpTests(TimedTestCase):
+    weeks = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14]
+    points = [9.8, 17.2, 7.4, 22.4, 19.8, 2.8, 6.5, 7.2, 2.6, 9.2, 14.4, 5.3, 5.8]
+    targets = [8, 7, 4, 13, 5, 2, 5, 5, 4, 6, 5, 7, 4]
+
+    def slump(self, points=None, targets=None, pos="TE", key="targets"):
+        points = points or self.points
+        return fundamentals.long_slump([(w, p, {key: t}) for w, p, t in zip(self.weeks, points, targets or self.targets)], pos)
+
+    def test_a_long_slump_names_the_week_and_the_work(self):
+        line = self.slump()
+        self.assertEqual((line["key"], line["tone"], line["title"]), ("long_slump", "bad", "Scoring is down since Week 7"))
+        self.assertEqual(line["detail"], "6.7 points a game in 8 games, 15.3 before. 4.8 targets a game since, 7.4 before")
+        self.assertTrue(self.slump(targets=[6] * 13)["detail"].endswith("15.3 before. His workload has held"))
+        self.assertIn("4.8 passes a game since, 7.4 before", self.slump(pos="QB", key="attempts")["detail"])
+
+    def test_ordinary_ups_and_downs_get_no_line(self):
+        self.assertIsNone(self.slump(points=self.points[:8]))  # 3 games since the drop
+        self.assertIsNone(self.slump(points=[p * 0.5 for p in self.points]))  # never a useful average
+        self.assertIsNone(self.slump(points=self.points[:10] + [13.0, 12.0, 14.0]))  # recovered
+        self.assertIsNone(self.slump(points=[p if p > 12 else p + 4 for p in self.points]))  # under 40%
+        self.assertIsNone(self.slump(points=[1.8, 5.4, 7.3, 25.2, 4.9, 2.1, 6.0, 4.5, 8.0, 5.0]))  # one big game, not a slump
+
+
 class RecentFormTests(TimedTestCase):
     wr = dict(position="WR", ppg=17.4, r3=10.5, r_tshare=0.138, tshare=0.206, r_snap=0.82, snap_season=0.80, tgt_pg=7.45, r_tgt_pg=5.0)
     qb = dict(position="QB", ppg=17.0, r3=11.4, att_pg=32.0, r_att_pg=31.0)

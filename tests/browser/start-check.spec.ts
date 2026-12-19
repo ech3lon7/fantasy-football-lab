@@ -23,7 +23,7 @@ function build(): { dataset: Dataset; files: Record<string, unknown> } {
       signs: ['3', '1001'].includes(p.id) ? [{ key: 'fill_in', level: 'strong', title: 'Lead Back is back', detail: '20.0 points a game in the 3 games Lead Back missed, 5.0 with him playing' }] : [],
     }));
     const defs = [['tshare', 'Target share, season'], ['cshare', 'Carry share, season']].map(([key, label]) => ({ key, group: 'Role', label, format: 'pct', ranked: true, helps: true }));
-    const fundamentals = { version: 1, season, week: m.current, runUTC: time, credit: 'test', trainingRows: 1, base: {},
+    const fundamentals = { version: 1, season, week: m.current, runUTC: time, credit: 'test', trainingRows: 1, base: { QB: 10.92, RB: 7.1, WR: 6.64, TE: 4.51 },
       stats: Object.fromEntries(['QB', 'RB', 'WR', 'TE'].map((pos) => [pos, defs])), playRates: {}, rows };
     const weather = { version: 1, season, week: m.current, runUTC: time, credit: 'test',
       games: [{ home: 'MNE', away: 'RIV', kickoffUTC: new Date(Date.now() + 864e5).toISOString(), roof: 'outdoors', temp: 20, wind: 5, gust: 8, snow: 0, rain: 0 }] };
@@ -121,4 +121,41 @@ test("Free agents and the add step carry the same warning", async ({ page }) => 
   await expect(before).toContainText("Lead Back is back.");
   // It warns and never blocks: the cut choices are still there.
   await expect(page.locator(".gd-add-table tbody tr").first().getByRole("button")).toBeEnabled();
+});
+
+test("Numbers explains the fundamentals and switches between tiles", async ({ page }) => {
+  await seed(page);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("./#/player/1007");
+    await page.reload();
+    await page.getByRole("tab", { name: "Numbers" }).click();
+    const tab = page.getByRole("tabpanel"), section = tab.getByRole("region", { name: "Fundamentals this week" });
+    await expect(tab.locator(":scope > :first-child")).toHaveAttribute("aria-label", "Fundamentals this week");
+    await expect(section).toContainText("An average RB scores 7.1");
+    await expect(section.locator(".gd-nb-total")).toHaveText("10.0");
+    const tiles = section.getByRole("button"), role = section.getByRole("button", { name: /^Role/ });
+    const scoring = section.getByRole("button", { name: /^Scoring chances/ });
+    await expect(tiles).toHaveCount(6);
+    await expect(role).toHaveAttribute("aria-expanded", "true");
+    const panel = section.locator(".gd-nb-panel");
+    await expect(panel.getByRole("heading", { name: "Role" })).toBeVisible();
+    await expect(panel).toContainText("Share of carries");
+    await expect(panel).toContainText("80th");
+    await expect(panel).toContainText("−1.0");
+    await expect(panel).toContainText("Share of targets");
+    await expect(panel).toContainText("3rd");
+    await expect(panel).toContainText("+2.0");
+    await scoring.click();
+    await expect(scoring).toHaveAttribute("aria-expanded", "true");
+    await expect(role).toHaveAttribute("aria-expanded", "false");
+    await expect(panel.getByRole("heading", { name: "Scoring chances" })).toBeVisible();
+    await expect(panel).toContainText("No games to judge yet");
+    await expect(panel.locator(".gd-nb-key, .gd-nb-bar")).toHaveCount(0);
+    await scoring.click();
+    await expect(section.locator('[aria-expanded="true"]')).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
+    await expect(tab.getByText("Recorded facts")).toBeVisible();
+    expect(await fits(page)).toBe(true);
+  }
 });

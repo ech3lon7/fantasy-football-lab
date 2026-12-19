@@ -69,6 +69,10 @@ DOUBTFUL_RATE = 1
 SINCE_MIN_GAMES, SINCE_MIN_POINTS, SINCE_MIN_SHARE = 3, 4.0, 0.35
 # A change must also beat chance: the same games shuffled into random order give a change at least as large under 5% of the time.
 SINCE_SHUFFLES, SINCE_MAX_P = 1000, 0.05
+# A longer slump (information on the player card only): at least 5 games since the drop and 4 before it, 4 points and 40% down from a useful
+# average, not recovered in his last 3 games, and a drop this big in under 20% of random game orders.
+SLUMP_SINCE, SLUMP_BEFORE, SLUMP_MIN_SHARE, SLUMP_RECOVERED, SLUMP_MAX_P, SLUMP_WORK = 5, 4, 0.4, 0.75, 0.2, 0.2
+SLUMP_STATS = {"QB": [("attempts", "passes")], "RB": [("carries", "carries"), ("targets", "targets")], "WR": [("targets", "targets")], "TE": [("targets", "targets")]}
 SINCE_STATS = [("passing_yards", "passing yards", 0.04, 0), ("passing_tds", "passing TDs", 4, 1), ("passing_interceptions", "interceptions", -2, 1),
                ("rushing_yards", "rushing yards", 0.1, 0), ("rushing_tds", "rushing TDs", 6, 1), ("receptions", "catches", 1, 1),
                ("receiving_yards", "receiving yards", 0.1, 0), ("receiving_tds", "receiving TDs", 6, 1)]
@@ -314,6 +318,27 @@ def since_week(games):
     return {"week": int(week), "change": round(change, 1), "text": text}
 
 
+def long_slump(games, pos):
+    """games as in since_week(). The 'Scoring is down since Week N' form line or None."""
+    n = len(games)
+    splits = [(sum(g[1] for g in games[i:]) / (n - i), sum(g[1] for g in games[:i]) / i, i) for i in range(SLUMP_BEFORE, n - SLUMP_SINCE + 1)]
+    if not splits:
+        return None
+    after, before, i = min(splits, key=lambda x: x[0] - x[1])
+    drop = before - after
+    if before < sg.FORM_POINTS[pos] or drop < SINCE_MIN_POINTS or drop < SLUMP_MIN_SHARE * before:
+        return None
+    if sum(g[1] for g in games[-3:]) / 3 > SLUMP_RECOVERED * before or since_chance([g[1] for g in games], drop) >= SLUMP_MAX_P:
+        return None
+    work = []
+    for key, label in SLUMP_STATS[pos]:
+        b, a = sum(g[2].get(key) or 0 for g in games[:i]) / i, sum(g[2].get(key) or 0 for g in games[i:]) / (n - i)
+        if b > 0 and a <= (1 - SLUMP_WORK) * b:
+            work.append(f"{a:.1f} {label} a game since, {b:.1f} before")
+    return {"key": "long_slump", "tone": "bad", "title": f"Scoring is down since Week {games[i][0]}",
+            "detail": f"{after:.1f} points a game in {n - i} games, {before:.1f} before. {'; '.join(work) or 'His workload has held'}"}
+
+
 def averages(games, week):
     """Points a game before a week and from it on."""
     parts = [[p for w, p, _ in games if (w >= week) is later] for later in (False, True)]
@@ -461,6 +486,9 @@ def build(d, season, forecast=None):
                 back, missed, facts, pos == "QB" and last_starts == [pid] * sg.BENCH_STARTS)
             promoted = bool(facts) and facts["move"] == "promoted to starter" and facts["points"] >= sg.DEPTH_POINTS
             form = [] if unavailable else sg.recent_form(r, [s for _, _, s in g], back, missed, promoted, {x["key"] for x in signs})
+            # His last 3 games already tell the story when they moved; otherwise look further back.
+            slump = None if unavailable or any(x["key"] in ("scoring_down", "scoring_up") for x in form) else long_slump(g, pos)
+            form = [slump, *form] if slump else form
             row = {"gsis": pid, "espn": espn.get(pid), "name": names.get(pid), "pos": pos, "team": team, "opp": r["opp"],
                    "total": total, "groups": groups, "stats": stats, "plays": {"text": text, "rate": rate},
                    "situations": situations, "since": since, "signs": signs, "form": form, "volume": sg.volume(r),

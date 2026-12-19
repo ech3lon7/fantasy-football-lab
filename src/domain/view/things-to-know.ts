@@ -14,7 +14,7 @@ const f1 = (x: number) => x.toFixed(1);
 const pct = (x: number) => formatStat(x, "pct");
 
 // Passes, carries or targets to expect this week, from his own games. An older file has no such number, so the line names none.
-function workload(volume: FundamentalsRow["volume"], up: boolean): string {
+export function workload(volume: FundamentalsRow["volume"], up: boolean): string {
   const parts = ([["passes", "pass"], ["carries", "carry"], ["targets", "target"]] as const).flatMap(([many, one]) => {
     const n = volume?.[many];
     return n === undefined ? [] : [`${n} ${n === 1 ? one : many}`];
@@ -83,14 +83,14 @@ const TEAMMATES: { key: string; situation: string; helps: boolean; detail: (shar
   { key: "ol_out", situation: "ol_out", helps: false, detail: (_, names) => names },
 ];
 
-const TEAMS: Record<string, string> = {
+export const TEAMS: Record<string, string> = {
   ARI: "Arizona's", ATL: "Atlanta's", BAL: "Baltimore's", BUF: "Buffalo's", CAR: "Carolina's", CHI: "Chicago's", CIN: "Cincinnati's", CLE: "Cleveland's",
   DAL: "Dallas's", DEN: "Denver's", DET: "Detroit's", GB: "Green Bay's", HOU: "Houston's", IND: "Indianapolis's", JAX: "Jacksonville's", KC: "Kansas City's",
   LA: "the Rams'", LAC: "the Chargers'", LV: "Las Vegas's", MIA: "Miami's", MIN: "Minnesota's", NE: "New England's", NO: "New Orleans's", NYG: "the Giants'",
   NYJ: "the Jets'", PHI: "Philadelphia's", PIT: "Pittsburgh's", SEA: "Seattle's", SF: "San Francisco's", TB: "Tampa Bay's", TEN: "Tennessee's", WAS: "Washington's",
 };
-const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
-const together = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "");
+export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+export const together = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "");
 
 // Signs first, strongest first; then his recent form; then what moves his fundamentals score by LINE_POINTS or more, biggest first. A stat is
 // listed only when more of it helps, so a line never says that a good number hurts him.
