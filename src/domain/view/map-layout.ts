@@ -1,9 +1,10 @@
-import { isShown, type MapChoice, type MapDot } from "./player-map";
+import { BIG_GAME_TOP, isShown, type MapChoice, type MapDot, type MapView } from "./player-map";
 
 // The map's geometry: where dots, grid lines and names go on a chart of a given size. Nothing here knows about football.
 export const MAP_MARGIN = { left: 46, right: 16, top: 14, bottom: 46 };
 export const MAX_ZOOM = 10;
 export const TAP_RADIUS = 24;
+export const PHONE_NAMES = 14;
 export interface MapZoom { k: number; tx: number; ty: number }
 export const NO_ZOOM: MapZoom = { k: 1, tx: 0, ty: 0 };
 export interface MapSize { width: number; height: number }
@@ -11,7 +12,7 @@ type Range = [number, number];
 export interface MapDomain { x: Range; y: Range }
 
 // Both axes cover every dot with a little room. Ranks run backwards, so number 1 is at the top right.
-export function mapDomain(dots: Pick<MapDot, "x" | "y">[], ranks: boolean): MapDomain {
+export function mapDomain(dots: Pick<MapDot, "x" | "y">[], ranks: boolean, by?: MapView): MapDomain {
   if (!dots.length) return { x: [0, 1], y: [0, 1] };
   const xs = dots.map((d) => d.x), ys = dots.map((d) => d.y);
   if (ranks) { const last = Math.max(...xs, ...ys, 2), axis = (): Range => [last * 1.03, 1 - last * 0.05]; return { x: axis(), y: axis() }; }
@@ -19,6 +20,9 @@ export function mapDomain(dots: Pick<MapDot, "x" | "y">[], ranks: boolean): MapD
     const low = Math.min(...values), high = Math.max(...values), span = high - low || 1;
     return [low - span * 0.05, high + span * 0.07];
   };
+  // The chance starts at zero; a change always shows the line of no change.
+  if (by === "bigGame") return { x: pad(xs), y: [0, BIG_GAME_TOP] };
+  if (by === "trend") { const [low, high] = pad(ys); return { x: pad(xs), y: [Math.min(low, -0.8), Math.max(high, 0.8)] }; }
   return { x: pad(xs), y: pad(ys) };
 }
 
@@ -64,13 +68,18 @@ const dotRadius = (marked: boolean, k: number) => (marked ? 7.5 : 5.5) * Math.mi
 export const markRadius = dotRadius;
 
 // Dots in screen pixels, in drawing order: faded ones first, then plain ones, then marked ones, with free agents on top.
-export function placeDots(dots: MapDot[], scale: MapScale, zoom: MapZoom, show: MapChoice["show"], selected: string | null): PlacedDot[] {
-  return dots.map(({ player: p, x, y, marked, arrow }) => {
+export function placeDots(dots: MapDot[], scale: MapScale, zoom: MapZoom, show: MapChoice["show"], selected: string | null, by?: MapView, phone = false): PlacedDot[] {
+  // Trending names everyone. On a phone, the two weekly charts name the 14 that matter most until you zoom in.
+  const rank = ({ player: p, y, marked }: MapDot) => (marked ? 20 : 0) + (p.free ? 6 : 0) + (p.mine ? 5 : 0) - p.ranks.average / 200 + (by === "bigGame" ? y * 60 : 0);
+  const few = phone && zoom.k < 1.6 && (by === "week" || by === "bigGame")
+    ? new Set(dots.filter((d) => d.marked && isShown(d.player, show)).sort((a, b) => rank(b) - rank(a)).slice(0, PHONE_NAMES).map((d) => d.player.id)) : null;
+  return dots.map((d) => {
+    const { player: p, x, y, marked, arrow } = d;
     const shown = isShown(p, show), chosen = p.id === selected;
     return { free: p.free, dot: {
       id: p.id, x: scale.x(x), y: scale.y(y), marked, shown, selected: chosen,
-      named: shown && (marked || chosen || show !== "all" || zoom.k >= 1.6 || (p.mine && zoom.k > 1.2)),
-      priority: (chosen ? 100 : 0) + (marked ? 20 : 0) + (p.free ? 6 : 0) + (p.mine ? 5 : 0) - p.ranks.average / 200,
+      named: shown && (chosen || (few ? few.has(p.id) : marked || by === "trend" || show !== "all" || zoom.k >= 1.6 || (p.mine && zoom.k > 1.2))),
+      priority: (chosen ? 100 : 0) + rank(d),
       text: `${arrow ? (arrow > 0 ? "▲ " : "▼ ") : ""}${p.short}${p.out ? " (out)" : ""}`,
     } };
   }).sort((a, b) => Number(a.dot.shown) - Number(b.dot.shown) || Number(a.dot.marked) - Number(b.dot.marked) || Number(a.free) - Number(b.free)).map(({ dot }) => dot);

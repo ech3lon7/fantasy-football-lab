@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { initialState, type Dataset, type Workspace } from "../../src/domain/contracts";
 import { seedLabelWhy } from "./label-why-seed";
 
 // Use the existing synthetic league. No nightly forecast is available in this fixture.
@@ -76,10 +78,10 @@ test("Map, position and Show survive a reload", async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "Show" })).toHaveValue("free");
 });
 
-test("Breakout watch explains the missing forecast", async ({ page }) => {
+test("Rising players explains the missing forecast", async ({ page }) => {
   await openMap(page);
-  await page.getByRole("group", { name: "Map by" }).getByRole("button", { name: /^Breakout watch/ }).click();
-  await expect(page.getByRole("note").filter({ hasText: "Breakout watch needs this week's forecast" })).toBeVisible();
+  await page.getByRole("group", { name: "Map by" }).getByRole("button", { name: /^Rising players/ }).click();
+  await expect(page.getByRole("note").filter({ hasText: "Rising players needs this week's forecast" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Player map" })).toHaveCount(0);
 });
 
@@ -113,4 +115,130 @@ test("Worth grabbing counts match the players left in Cards", async ({ page }) =
     await option.click();
   }
   expect(nonzero).toBe(true);
+});
+
+// One synthetic NFL team supplies the regular and his backups. No private league data is used.
+async function seedWeeklyMaps(page: Page, nightly = true): Promise<string> {
+  const { dataset, files, questionable } = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+    import { swapFinderFixture } from './tests/fixtures.ts';
+    import { evaluate } from './src/domain/valuation.ts';
+    import { mppgOf } from './src/domain/start-check.ts';
+    import { cmpId } from './src/domain/contracts.ts';
+    const dataset = await swapFinderFixture(20), m = evaluate(dataset, dataset.settings);
+    const players = m.players.filter(p => ['QB','RB','WR','TE'].includes(p.pos) && (mppgOf(m,p).value ?? 0) > 0);
+    const rb = players.filter(p => p.pos === 'RB').sort((a,b) => cmpId(a.id,b.id))[0];
+    const time = new Date().toISOString(), week = m.current, season = Number(dataset.tables.ModelContext[0].Season);
+    const entry = { status: 'fresh', rows: players.length, sourceUTC: time };
+    const missing = { status: 'missing', rows: 0, sourceUTC: null };
+    const manifest = { version: 1, season, runUTC: time, nflreadpy: '0.1.5', files: {
+      'players.json': entry, 'injuries.json': entry, 'rosters.json': missing, 'usage.json': missing, 'depth.json': missing,
+      'forecast.json': entry, 'fundamentals.json': entry } };
+    const identities = players.map(p => ({ espn: p.id, gsis: 'g'+p.id, pfr: null, name: p.name, pos: p.pos, team: 'TST' }));
+    const injuries = [{ gsis: 'g'+rb.id, week, team: 'TST', report: 'Questionable', practice: null, injury: null }];
+    const forecast = { version: 1, season, week, runUTC: time, lightgbm: 'test', trainingRows: 1, calibration: {}, depthMultipliers: {}, credit: 'test', teams: [],
+      rows: players.map(p => ({ gsis: 'g'+p.id, espn: p.id, name: p.name, pos: p.pos, team: 'TST', opp: 'OPP', report: null,
+        raw: 10, calibration: 0, depthMove: 'unchanged', depthMultiplier: 1, model: 10,
+        contrib: { base: 10, history: 0, usage: 0, lines: 0, qb: 0, other: 0 } })) };
+    const fundamentals = { version: 1, season, week, runUTC: time, credit: 'test', trainingRows: 1, base: {}, stats: {}, playRates: {},
+      rows: players.map(p => ({ gsis: 'g'+p.id, espn: p.id, name: p.name, pos: p.pos, team: 'TST', opp: 'OPP', total: 10,
+        groups: { Role: 4, 'Scoring chances': 2, Efficiency: 1, Matchup: 1, Game: 1, 'Depends on': 1 },
+        stats: [], plays: { text: 'Active', rate: null }, situations: [], since: null,
+        breakout: { games: 9, share: p.pos === 'RB' ? 0.4 : 0, lastWeek: week-1, snaps: 0.6, seasonSnaps: 0.6, targets: 0, targetShare: 0 } })) };
+    process.stdout.write(JSON.stringify({ dataset, questionable: rb.name, files: { 'manifest.json': manifest, 'players.json': identities,
+      'injuries.json': injuries, 'forecast.json': forecast, 'fundamentals.json': fundamentals } }));
+  `], { encoding: "utf8" })) as { dataset: Dataset; files: Record<string, unknown>; questionable: string };
+  const state = initialState(dataset);
+  const workspace: Workspace = { owner: "local", dataset, state: { ...state, filters: { ...state.filters, feelAnimation: "off" } }, datasetRevision: 0, stateRevision: 0, pendingDataset: false, pendingState: false, requestId: "synthetic-weekly", stateRequestId: "synthetic-weekly" };
+  await page.route("https://a.espncdn.com/**", (route) => route.abort());
+  await page.route("**/nflverse/*", (route) => {
+    const body = nightly ? files[new URL(route.request().url()).pathname.split("/").at(-1)!] : null;
+    return body ? route.fulfill({ contentType: "application/json", body: JSON.stringify(body) }) : route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("./");
+  await page.evaluate(async (value) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("fantasy-football-lab", 1);
+      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains("current")) request.result.createObjectStore("current"); };
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("current", "readwrite"); tx.objectStore("current").put(value, "local");
+      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, workspace);
+  await page.goto("./#/players"); await page.reload();
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Map" }).click();
+  return questionable;
+}
+
+const chooseMap = (page: Page, name: string) => page.getByRole("group", { name: "Map by" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+const bigRows = (page: Page) => page.locator(".gd-map-list-row");
+
+test("Map opens on Best of the week with both map groups", async ({ page }) => {
+  await seedWeeklyMaps(page);
+  await expect(page.getByRole("group", { name: "This week" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "The season" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Best of the week/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(dots(page).first()).toBeVisible();
+});
+
+test("A questionable regular sitting changes only the breakout list and Clear restores it", async ({ page }) => {
+  const name = await seedWeeklyMaps(page);
+  await chooseMap(page, "Breakout games");
+  await expect(page.getByRole("group", { name: "Position" }).getByRole("button", { name: "QB" })).toHaveCount(0);
+  await expect(bigRows(page).first()).toBeVisible();
+  const original = await bigRows(page).allTextContents();
+  const row = bigRows(page).filter({ hasText: name });
+  await expect(row).toHaveCount(1);
+  await page.getByRole("group", { name: "Questionable. Who sits?" }).getByRole("button", { name, exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: `If ${name} sits` })).toBeVisible();
+  await expect(bigRows(page).filter({ hasText: name })).toHaveCount(0);
+  await expect(bigRows(page).filter({ hasText: "Next man up" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(bigRows(page)).toHaveText(original);
+});
+
+test("A breakout list row opens its card and Escape returns focus to the row", async ({ page }) => {
+  await seedWeeklyMaps(page); await chooseMap(page, "Breakout games");
+  const row = bigRows(page).first();
+  const name = (await row.locator("b").textContent())!.replace(/(Free agent|Your team)$/, "");
+  await row.click();
+  const card = page.getByRole("dialog", { name, exact: true });
+  await expect(card.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0); await expect(row).toBeFocused();
+});
+
+test("Cooling off survives reload but sitting does not", async ({ page }) => {
+  const name = await seedWeeklyMaps(page); await chooseMap(page, "Breakout games");
+  await page.getByRole("group", { name: "Questionable. Who sits?" }).getByRole("button", { name, exact: true }).click();
+  await chooseMap(page, "Trending");
+  await page.getByRole("switch", { name: "Cooling off" }).click();
+  await page.reload();
+  await expect(page.getByRole("switch", { name: "Cooling off" })).toBeChecked();
+  await chooseMap(page, "Breakout games");
+  await expect(page.getByRole("group", { name: "Questionable. Who sits?" }).getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Weekly maps explain missing files and Trending still draws", async ({ page }) => {
+  await seedWeeklyMaps(page, false);
+  await expect(page.getByRole("note").filter({ hasText: "Best of the week needs this week's fundamentals" })).toBeVisible();
+  await chooseMap(page, "Breakout games");
+  await expect(page.getByRole("note").filter({ hasText: "Breakout games needs this week's fundamentals" })).toBeVisible();
+  await chooseMap(page, "Trending");
+  await expect(page.getByRole("group", { name: "Player map" })).toBeVisible();
+  await expect(dots(page).first()).toBeVisible();
+});
+
+test("All three weekly maps fit a phone with their cards open and closed", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 }); await seedWeeklyMaps(page);
+  for (const name of ["Best of the week", "Breakout games", "Trending"]) {
+    await chooseMap(page, name); await expect(dots(page).first()).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    await dots(page).first().focus(); await dots(page).first().press("Space");
+    await expect(page.locator(".gd-map-card")).toBeVisible(); expect(await fits(page)).toBe(true);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.locator(".gd-map-card")).toHaveCount(0); expect(await fits(page)).toBe(true);
+  }
 });

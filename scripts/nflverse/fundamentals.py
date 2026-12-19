@@ -85,6 +85,8 @@ COLUMNS = {**fc.COLUMNS,
            "players": fc.COLUMNS["players"] + ["pfr_id"],
            "pbp": PBP}
 OUTPUT = "fundamentals.json"
+# A last-game snap share older than this many weeks is left out.
+SNAP_WEEKS = 3
 MAX_BYTES = 800_000
 CREDIT = "Fundamentals: Fantasy Football Lab model (ridge regression) on nflverse data (CC-BY 4.0)"
 
@@ -351,6 +353,19 @@ def sig(x, digits=3):
     return float(f"{x:.{digits}g}")
 
 
+def breakout_facts(r, snaps, weeks, week):
+    """What the Breakout games chart needs from one row, for the player and for his teammates. snaps: {week: share of the offense's snaps}.
+
+    share: his part of the team's targets (the larger of targets and carries), season to date. lastWeek: the last week he played.
+    snaps: his last game's snap share, kept only if that game was in the last 3 weeks.
+    """
+    last = max(weeks, default=None)
+    recent = max((w for w in snaps if w >= week - SNAP_WEEKS), default=None)
+    return {"games": int(r["gp"]), "share": sig(max(r["tshare"] or 0.0, r["cshare"] or 0.0)), "lastWeek": last,
+            "snaps": None if recent is None else sig(snaps[recent]), "seasonSnaps": sig(r["snap_season"]),
+            "targets": sig(r["r_tgt_pg"]), "targetShare": sig(r["r_tshare"])}
+
+
 def depth_facts(forecast, season, week, names):
     """{gsis: depth-chart facts for signs.benching} from this week's forecast.json; empty when that file is missing or for another week."""
     if not forecast or forecast.get("season") != season or forecast.get("week") != week:
@@ -403,10 +418,12 @@ def build(d, season, forecast=None):
     # A player with a snap or a stat line played. Team games and QB starts come from the schedule.
     pfr = dict(d["players"].filter(pl.col("pfr_id").is_not_null()).select("pfr_id", "gsis_id").unique("pfr_id").iter_rows())
     weeks_played = {pid: {w for w, _, _ in g} for pid, g in games.items()}
-    for pid, w in d["snap_counts"].filter((pl.col("season") == season) & (pl.col("game_type") == "REG") & (pl.col("week") < W) & (pl.col("offense_pct") > 0)).select(
-            "pfr_player_id", "week").iter_rows():
+    snaps_by_week = {}
+    for pid, w, share in d["snap_counts"].filter((pl.col("season") == season) & (pl.col("game_type") == "REG") & (pl.col("week") < W) & (pl.col("offense_pct") > 0)).select(
+            "pfr_player_id", "week", "offense_pct").iter_rows():
         if pid in pfr:
             weeks_played.setdefault(pfr[pid], set()).add(w)
+            snaps_by_week.setdefault(pfr[pid], {})[w] = share
     team_starters = {}
     for r in d["schedules"].filter((pl.col("season") == season) & (pl.col("game_type") == "REG") & (pl.col("week") < W) & pl.col("home_score").is_not_null()).iter_rows(named=True):
         for side in ("home", "away"):
@@ -492,7 +509,8 @@ def build(d, season, forecast=None):
             row = {"gsis": pid, "espn": espn.get(pid), "name": names.get(pid), "pos": pos, "team": team, "opp": r["opp"],
                    "total": total, "groups": groups, "stats": stats, "plays": {"text": text, "rate": rate},
                    "situations": situations, "since": since, "signs": signs, "form": form, "volume": sg.volume(r),
-                   "stash": None if unavailable else sg.stash(r)}
+                   "stash": None if unavailable else sg.stash(r),
+                   "breakout": breakout_facts(r, snaps_by_week.get(pid, {}), weeks_played.get(pid, set()), W)}
             rows.append(row)
     rows.sort(key=lambda x: x["gsis"])
     stats_doc = {pos: [{"key": s, "group": g, "label": LABELS[s][0], "format": LABELS[s][1], "ranked": g not in NO_RANK,

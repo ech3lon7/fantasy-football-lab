@@ -95,6 +95,11 @@ export const fundamentalsSchema = z.object({
     form: z.array(z.object({ key: z.string(), tone: z.enum(["good", "bad"]), title: z.string(), detail: z.string() })).optional(),
     volume: z.object({ passes: z.number().int().optional(), carries: z.number().int().optional(), targets: z.number().int().optional() }).nullable().optional(),
     stash: z.string().nullable().optional(),
+    // What the Breakout games chart needs, for him and for his teammates. Files from before v2.6.0 don't have it.
+    breakout: z.object({
+      games: z.number().int(), share: z.number().nullable(), lastWeek: z.number().int().nullable(), snaps: z.number().nullable(), seasonSnaps: z.number().nullable(),
+      targets: z.number().nullable(), targetShare: z.number().nullable(),
+    }).optional(),
   })),
 });
 

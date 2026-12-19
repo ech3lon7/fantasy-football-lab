@@ -36,7 +36,7 @@ export function usableWeather(data: NflverseData["weather"] | null | undefined, 
 }
 
 const mppgCache = new WeakMap<Model, Map<string, MppgResult>>();
-function mppgOf(m: Model, p: Player): MppgResult {
+export function mppgOf(m: Model, p: Player): MppgResult {
   let cache = mppgCache.get(m);
   if (!cache) mppgCache.set(m, (cache = new Map()));
   let result = cache.get(p.id);

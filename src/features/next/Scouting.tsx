@@ -242,7 +242,7 @@ export function Scouting({
         <Segmented label="View" options={views} value={view} onChange={(v) => onFilters({ scoutingView: v })} />
         <button type="button" className="gd-pill" disabled={(filters.versusIds ?? "").split(",").filter(Boolean).length < 2} onClick={() => versusApi.openVersus()}>Versus</button>
       </header>
-      <ScoutingMap m={m} data={data} team={team} filters={filters} onFilters={onFilters} />
+      <ScoutingMap m={m} data={data} team={team} now={now} filters={filters} onFilters={onFilters} />
     </div>
   );
 

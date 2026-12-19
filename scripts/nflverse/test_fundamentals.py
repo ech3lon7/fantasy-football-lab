@@ -161,6 +161,15 @@ class FundamentalsTests(TimedTestCase):
             self.assertIs(caught.exception, failure)
             self.assertEqual(entry(out)["status"], "carried over")
 
+    def test_breakout_facts(self):
+        row = {"gp": 11, "tshare": 0.12, "cshare": 0.31, "snap_season": 0.5, "r_tgt_pg": 4.333333, "r_tshare": 0.15}
+        facts = fundamentals.breakout_facts(row, {9: 0.4, 12: 0.66}, {9, 12, 13}, 15)
+        self.assertEqual(facts, {"games": 11, "share": 0.31, "lastWeek": 13, "snaps": 0.66, "seasonSnaps": 0.5, "targets": 4.33, "targetShare": 0.15})
+        # A snap share from four weeks ago is old news; a missing number stays missing.
+        self.assertIsNone(fundamentals.breakout_facts(row, {11: 0.66}, {11}, 15)["snaps"])
+        empty = fundamentals.breakout_facts({"gp": 1, "tshare": None, "cshare": None, "snap_season": None, "r_tgt_pg": None, "r_tshare": None}, {}, set(), 15)
+        self.assertEqual(empty, {"games": 1, "share": 0.0, "lastWeek": None, "snaps": None, "seasonSnaps": None, "targets": None, "targetShare": None})
+
     def test_empty_document_and_key_order(self):
         doc = fundamentals.document(None, 2026, RUN)
         self.assertEqual(list(doc), ["version", "season", "week", "runUTC", "credit", "trainingRows", "base", "stats", "playRates", "rows"])
