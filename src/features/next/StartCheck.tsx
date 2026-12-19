@@ -14,6 +14,12 @@ function Reasons({ reasons }: { reasons: Reason[] }) {
   return <ul className="gd-sc-why">{reasons.map((r) => <li key={`${r.who}/${r.text}`}>{r.who && <b>{r.who}: </b>}{r.text}</li>)}</ul>;
 }
 
+// A swap's win chance, from the head-to-head.
+function Chance({ swap }: { swap: NonNullable<SlotCheck["swap"]> }) {
+  if (swap.chance === null) return null;
+  return <small>{swap.chance}% to score more{swap.close && <b>Close call</b>}</small>;
+}
+
 // Roster: every starter with a better option or a warning, above the Optimize bar.
 export function StartCheckPanel({ check, onStart }: { check: StartCheck; onStart: (id: string, index: number) => void }) {
   const openPlayer = useOpenPlayer();
@@ -27,10 +33,13 @@ export function StartCheckPanel({ check, onStart }: { check: StartCheck; onStart
           <div className="gd-sc-names">
             <span><b className="gd-sc-bad"><Arrow up={false} /> {s.name ?? "Empty"}</b>{s.mppg !== null && <> {s.mppg.toFixed(1)}</>}</span>
             {s.swap && <span><b className="gd-sc-good"><Arrow up /> {s.swap.name}</b> {s.swap.mppg.toFixed(1)}{s.swap.source === "free agent" && " · free agent"}</span>}
-            <Reasons reasons={s.reasons} />
           </div>
+          {s.reasons.length + s.against.length > 0 && <div className="gd-sc-text">
+            <Reasons reasons={s.reasons} />
+            {s.against.length > 0 && <><span className="gd-sc-against">The case against it</span><Reasons reasons={s.against} /></>}
+          </div>}
           {s.swap
-            ? <strong className="gd-sc-gain gd-sc-good">{points(s.swap.gain)}</strong>
+            ? <strong className="gd-sc-gain gd-sc-good">{points(s.swap.gain)}<Chance swap={s.swap} /></strong>
             : <strong className="gd-sc-gain gd-sc-bad">{verdictWord[s.verdict]}</strong>}
           {s.swap && (s.swap.source === "bench"
             ? <button type="button" className="gd-sc-btn" aria-label={`Start ${s.swap.name} at ${s.label}`} onClick={() => onStart(s.swap!.id, s.index)}>Start {s.swap.short}</button>
@@ -42,14 +51,15 @@ export function StartCheckPanel({ check, onStart }: { check: StartCheck; onStart
   );
 }
 
-// This week: the red label under a flagged starter. A swap opens the better player's card.
-export function StarterFlag({ slot }: { slot: SlotCheck | undefined }) {
+// This week: the red label under a flagged starter. A swap opens the better player's card. marked: the row already has a
+// "Close call" chip (MPPG and the fundamentals disagree), so the label leaves those words out.
+export function StarterFlag({ slot, marked }: { slot: SlotCheck | undefined; marked: boolean }) {
   const openPlayer = useOpenPlayer();
   if (!slot || slot.verdict === "ok") return null;
   if (slot.verdict === "played") return <span className="gd-sc-note">Already played</span>;
   if (slot.swap) return (
     <button type="button" className="gd-sc-chip" data-tone="bad" onClick={() => openPlayer(slot.swap!.id)}>
-      <Arrow up={false} /> {slot.swap.source === "bench" ? "Start" : "Free agent:"} {slot.swap.short}, {points(slot.swap.gain)}
+      <Arrow up={false} /> {slot.swap.source === "bench" ? "Start" : "Free agent:"} {slot.swap.short}, {points(slot.swap.gain)}{slot.swap.chance !== null && ` · ${slot.swap.chance}%${slot.swap.close && !marked ? ", close call" : ""}`}
     </button>
   );
   return <><span className="gd-sc-chip" data-tone="bad"><Arrow up={false} /> {verdictWord[slot.verdict]}</span><Reasons reasons={slot.reasons} /></>;

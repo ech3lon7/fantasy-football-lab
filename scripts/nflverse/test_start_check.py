@@ -7,7 +7,7 @@ import tempfile
 
 import polars as pl
 
-from scripts.nflverse import fetch, signs, weather
+from scripts.nflverse import fetch, fundamentals, signs, weather
 from scripts.nflverse.test_fetch import TimedTestCase
 
 NOW = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
@@ -101,6 +101,96 @@ class SignTests(TimedTestCase):
         self.assertIn("20% of RBs", signs.stash({**quiet, "t_csh": 0.12}))
         self.assertIn("12% of players", signs.stash({**quiet, "position": "WR", "t_tsh": 0.05}))
         self.assertIsNone(signs.stash({**quiet, "ppg": 12.0, "t_csh": 0.12}))
+
+
+def line(r, games=(), back=20, missed=(), promoted=False, shown=()):
+    return {x["key"]: x for x in signs.recent_form(r, list(games), back, list(missed), promoted, set(shown))}
+
+
+class RecentFormTests(TimedTestCase):
+    wr = dict(position="WR", ppg=17.4, r3=10.5, r_tshare=0.138, tshare=0.206, r_snap=0.82, snap_season=0.80, tgt_pg=7.45, r_tgt_pg=5.0)
+    qb = dict(position="QB", ppg=17.0, r3=11.4, att_pg=32.0, r_att_pg=31.0)
+
+    def test_absences_count_team_games(self):
+        weeks = [1, 2, 3, 4, 6, 7, 8]
+        self.assertEqual(signs.absence(weeks, {1, 2, 3, 4, 6, 7, 8}), (7, []))
+        self.assertEqual(signs.absence(weeks, {1, 2, 3, 8}), (1, [4, 6, 7]))  # the Week 5 bye is not a missed game
+        self.assertEqual(signs.absence(weeks, {1, 2, 3, 4, 6}), (0, [7, 8]))
+        self.assertEqual(signs.absence(weeks, {7, 8}), (2, []))  # nothing is missed before his first game
+        self.assertEqual(signs.absence([], set()), (0, []))
+
+    def test_scoring_lines_name_the_cause(self):
+        down = line(player(**self.wr), back=1, missed=[12, 13])
+        self.assertEqual(list(down), ["scoring_down", "missed"])
+        self.assertEqual(down["scoring_down"]["detail"], "10.5 points a game in his last 3, 17.4 for the season. 14% of targets lately, 21% for the season")
+        self.assertEqual((down["missed"]["title"], down["missed"]["detail"]), ("Missed Weeks 12 and 13", "One game since"))
+        held = line(player(**{**self.wr, "r_tshare": 0.2}))
+        self.assertTrue(held["scoring_down"]["detail"].endswith("His role has held"))
+        up = line(player(**{**self.wr, "ppg": 12.4, "r3": 19.2, "r_tshare": 0.21, "tshare": 0.14}), promoted=True)
+        self.assertEqual([(x["tone"], x["title"]) for x in up.values()], [("good", "Scoring is up"), ("good", "Promoted to starter")])
+        # Both 3 points and 25% are needed, and five games.
+        self.assertEqual(line(player(**{**self.wr, "ppg": 14.0, "r3": 11.2, "r_tshare": 0.2})), {})
+        self.assertEqual(line(player(**{**self.wr, "ppg": 14.0, "r3": 11.0, "r_tshare": 0.2})), {})
+        self.assertEqual(line(player(**{**self.wr, "gp": 4}), back=1, missed=[2, 3]), {})
+
+    def test_each_position_has_its_own_causes(self):
+        game_ = lambda yards, rush: {"attempts": 32, "passing_yards": yards, "rushing_yards": rush}
+        games = [game_(290, 40)] * 7 + [game_(190, 10)] * 3
+        qb = line(player(**self.qb), games)["scoring_down"]["detail"]
+        self.assertIn("5.9 yards a pass lately, 8.1 for the season; 10 rushing yards a game lately, 31 for the season", qb)
+        self.assertNotIn("passes a game", qb)
+        # Yards a pass alone is not a role, and a role that moved both ways is no clear change.
+        self.assertEqual(line(player(**{**self.qb, "r3": 16.0}), [game_(290, 0)] * 7 + [game_(190, 0)] * 3), {})
+        self.assertEqual(line(player(**{**self.qb, "r3": 16.0, "r_att_pg": 37.0}), [game_(224, 40)] * 7 + [game_(224, 20)] * 3), {})
+        self.assertEqual(line(player(**{**self.qb, "r3": 16.0, "r_att_pg": 27.0}))["role_down"]["detail"], "27 passes a game lately, 32 for the season")
+        rb = player(ppg=12.0, r3=12.0, r_cshare=0.42, cshare=0.5, r_tgt_pg=1.5, tgt_pg=3.0, r_snap=0.5, snap_season=0.6)
+        self.assertEqual(line(rb)["role_down"]["detail"], "42% of carries lately, 50% for the season; 1.5 targets a game lately, 3.0 for the season; 50% of snaps lately, 60% for the season")
+        more = player(ppg=12.0, r3=12.0, r_cshare=0.62, cshare=0.5, r_tgt_pg=3.0, tgt_pg=3.0, r_snap=0.6, snap_season=0.6)
+        self.assertEqual(list(line(more)), ["role_up"])
+        self.assertEqual(line(more, shown=["carries_up"]), {})
+
+    def test_volume_leans_on_the_season(self):
+        self.assertEqual(signs.volume(player(**self.wr)), {"targets": 7})
+        self.assertEqual(signs.volume(player(car_pg=20.0, r_car_pg=15.0, tgt_pg=4.0, r_tgt_pg=None)), {"carries": 18, "targets": 4})
+        self.assertEqual(signs.volume(player(**self.qb)), {"passes": 32})
+        self.assertIsNone(signs.volume(player(**{**self.wr, "tgt_pg": None})))
+
+    def test_benching_signs(self):
+        def keys(r, depth=None, **extra):
+            return [s["key"] for s in signs.player_signs(r, None, None, None, None, None, [], extra.pop("qb_back", None), depth=depth, **extra)]
+        depth = {"points": 10.7, "move": "demoted from starter"}
+        self.assertEqual(keys(player(), depth), ["lost_spot"])
+        self.assertEqual(keys(player(), {**depth, "move": "moved down"}), ["moved_down"])
+        self.assertEqual(keys(player(), {**depth, "points": 4.9}), [])
+        self.assertEqual(keys(player(), {**depth, "move": "unchanged"}), [])
+        cold = player(position="QB", r3=7.4)
+        self.assertEqual(keys(cold, starts=True), ["bench_risk"])
+        self.assertEqual(keys(cold), [])
+        self.assertEqual(keys({**cold, "r3": 10.0}, starts=True), [])
+        self.assertEqual(keys({**cold, "report": "Questionable"}, starts=True), [])
+        backup = {"points": 1.0, "move": "demoted from starter", "starter": False, "expected": "Joe Burrow"}
+        found_ = signs.player_signs(cold, None, None, None, None, None, [], depth=backup, starts=True)
+        self.assertEqual([(s["key"], s["detail"]) for s in found_], [("not_starter", "Joe Burrow is expected to start")])
+        self.assertEqual(keys(cold, backup, qb_back=("Joe Burrow", None)), ["starter_back"])
+
+    def test_first_game_back(self):
+        def first(**extra):
+            args = {"back": 0, "missed": [12, 13], **extra}
+            return [s["key"] for s in signs.player_signs(player(**args.pop("r", {})), None, None, None, None, None, [], **args)]
+        self.assertEqual(first(), ["first_back"])
+        self.assertEqual(first(missed=[13]), [])
+        self.assertEqual(first(back=1), [])
+        self.assertEqual(first(r={"position": "QB"}), [])
+        self.assertEqual(first(missed=[11, 12, 13], r={"last_week": 10}), ["long_absence"])
+
+    def test_depth_facts_need_this_weeks_forecast(self):
+        row = {"gsis": "a", "team": "CIN", "pos": "QB", "raw": 10.0, "calibration": 1.1, "depthMove": "unchanged", "qb": {"expectedStarter": False}}
+        doc = {"season": 2026, "week": 15, "teams": [{"team": "CIN", "expectedQB": "b"}], "rows": [row, {**row, "gsis": "c", "team": "DEN"}]}
+        facts = fundamentals.depth_facts(doc, 2026, 15, {"b": "Joe Burrow"})
+        self.assertEqual((facts["a"]["starter"], facts["a"]["expected"], round(facts["a"]["points"], 1)), (False, "Joe Burrow", 11.0))
+        self.assertNotIn("starter", facts["c"])  # no expected starter known for his team
+        self.assertEqual(fundamentals.depth_facts(doc, 2026, 14, {}), {})
+        self.assertEqual(fundamentals.depth_facts(None, 2026, 15, {}), {})
 
 
 class WeatherTests(TimedTestCase):

@@ -7,17 +7,20 @@ import { irAssignments, roster, weeklyLineup } from "./lineups";
 import { calculateMppg, type MppgResult } from "./mppg";
 import type { Model, Player } from "./valuation";
 import { formationLineup } from "./view/formation";
-import { combineSpreads } from "./view/odds";
+import { combineSpreads, outscoreProbability } from "./view/odds";
 
 // The start check (approved start-check proposal): warns about the lineup you set and about a player you may add.
 // It explains and warns only; MPPG, Optimize and every other number stay as they are.
 export type WeatherData = NonNullable<NflverseData["weather"]>;
 export interface CheckData { fundamentals: FundamentalsData | null; weather: WeatherData | null }
 export type Sign = NonNullable<FundamentalsRow["signs"]>[number];
+export type FormLine = NonNullable<FundamentalsRow["form"]>[number];
 
 export const SWAP_GAP = 2;
 export const DEPTH_GAP = 1;
 export const MAX_REASONS = 3;
+// A swap with a win chance under this reads "close call".
+export const CLOSE_CALL = 60;
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 const f1 = (x: number) => x.toFixed(1);
@@ -92,19 +95,33 @@ export function signsFor(m: Model, data: CheckData, p: Player): Sign[] {
   return signs.map((s, i) => ({ s, i })).sort((a, b) => order[a.s.level] - order[b.s.level] || a.i - b.i).map(({ s }) => s);
 }
 
+// His last three games against the season, recent missed games and a promotion. Information only: it never changes a verdict.
+export function formFor(data: CheckData, p: Player): FormLine[] {
+  return (data.fundamentals && fundamentalsFor(data.fundamentals, p.id)?.form) || [];
+}
+
+// The chance, in whole percent, that the first player outscores the second: the head-to-head's figure. Null when it can't be known.
+function winChance(m: Model, a: Player, b: Player | null): number | null {
+  if (!b) return null;
+  const x = mppgOf(m, a), y = mppgOf(m, b), chance = outscoreProbability({ mean: x.value, spread: x.spread }, { mean: y.value, spread: y.spread });
+  return chance === null ? null : Math.round(chance * 100);
+}
+
 export interface Reason { who: string | null; text: string }
 export interface SlotCheck {
   index: number; label: string; playerId: string | null; name: string | null; mppg: number | null;
   // swap: start someone else. risky: a strong sign. check: lighter signs or news to come. played: his game has started.
   verdict: "swap" | "risky" | "check" | "ok" | "played";
-  swap: { id: string; name: string; short: string; mppg: number; gain: number; source: "bench" | "free agent" } | null;
+  swap: { id: string; name: string; short: string; mppg: number; gain: number; source: "bench" | "free agent"; chance: number | null; close: boolean } | null;
   reasons: Reason[];
+  // What speaks against a swap: the suggested player's bad form and the starter's good form.
+  against: Reason[];
 }
 export interface StartCheck { slots: SlotCheck[]; flagged: SlotCheck[]; gain: number; headline: string; clear: string | null }
 
-const FORM_KEYS = ["fill_in", "starter_back", "teammate_back", "touchdowns", "breakout"];
-const DOUBTFUL_KEYS = ["no_practice", "limited", "no_status", "long_absence"];
-const sentence = (s: Sign) => `${s.title}. ${s.detail}${s.detail.endsWith(".") ? "" : "."}`;
+const FORM_KEYS = ["fill_in", "starter_back", "teammate_back", "touchdowns", "breakout", "not_starter", "lost_spot", "moved_down", "bench_risk"];
+const DOUBTFUL_KEYS = ["no_practice", "limited", "no_status", "long_absence", "first_back"];
+const sentence = (s: { title: string; detail: string }) => `${s.title}. ${s.detail}${s.detail.endsWith(".") ? "" : "."}`;
 
 interface Option { p: Player; value: number }
 interface Seat { index: number; slot: string; value: number }
@@ -165,7 +182,7 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
   const slots = lineup.map((s, at): SlotCheck => {
     const player = playerIn(s);
     const result = player ? mppgOf(m, player) : null;
-    const base = { index: s.index, label: labels[at], playerId: player?.id ?? null, name: player?.name ?? null, mppg: result?.value ?? null };
+    const base = { index: s.index, label: labels[at], playerId: player?.id ?? null, name: player?.name ?? null, mppg: result?.value ?? null, against: [] };
     if (started(player)) return { ...base, verdict: "played", swap: null, reasons: [] };
     const signs = player ? signsFor(m, data, player).filter((x) => x.level !== "good") : [];
     const missing = player && base.mppg === null ? `${result!.reason || "No MPPG this week"}.` : null;
@@ -181,9 +198,12 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
         ...(missing ? [{ who: nameOf(player!), text: missing }] : []),
         ...signs.map((x) => ({ who: nameOf(player!), text: `${x.title}.` })),
       ];
+      const chance = winChance(m, p, player);
+      const form = (q: Player, tone: FormLine["tone"]) => formFor(data, q).filter((x) => x.tone === tone).map((x) => ({ who: nameOf(q), text: sentence(x) }));
       return {
         ...base, verdict: "swap", reasons: reasons.slice(0, MAX_REASONS),
-        swap: { id: p.id, name: p.name, short: nameOf(p), mppg: value, gain: round1(value - (base.mppg ?? 0)), source: swaps.has(s.index) ? "bench" : "free agent" },
+        against: [...form(p, "bad"), ...(player && base.mppg !== null ? form(player, "good") : [])],
+        swap: { id: p.id, name: p.name, short: nameOf(p), mppg: value, gain: round1(value - (base.mppg ?? 0)), source: swaps.has(s.index) ? "bench" : "free agent", chance, close: chance !== null && chance < CLOSE_CALL },
       };
     }
     if (!player) return { ...base, verdict: "check", swap: null, reasons: [{ who: null, text: "This spot is empty." }] };

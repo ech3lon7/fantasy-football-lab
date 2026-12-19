@@ -4,12 +4,13 @@ import { evaluate, type Model } from "../src/domain/valuation";
 import type { Dataset } from "../src/domain/contracts";
 import { fundamentalsSchema, weatherSchema } from "../src/storage/nflverse-data";
 import type { FundamentalsRow } from "../src/domain/fundamentals";
+import { headToHead } from "../src/domain/fundamentals";
 import { saveStarterLineup } from "../src/domain/starter-lineups";
 import { formationLineup } from "../src/domain/view/formation";
 import { thingsToKnow } from "../src/domain/view/things-to-know";
 import {
   addSummary, easternTime, hasStarted, playerVerdicts, setLineup, signsFor, startCheck, usableWeather, weatherSign,
-  type CheckData, type Sign, type WeatherData,
+  type CheckData, type FormLine, type Sign, type WeatherData,
 } from "../src/domain/start-check";
 
 // The synthetic team: QB 21.6 (bench 12.0), RB 13.5 and 11.4 (bench 11.2, 3.2), WR 11.0 and 10.2 (bench 6.4, 4.1), TE 14.6, FLEX 9.3.
@@ -22,7 +23,12 @@ beforeAll(async () => { source = await swapFinderFixture(20); });
 function model(keep: number[] = [], change: Record<number, Record<string, unknown>> = {}): Model {
   const d = structuredClone(source);
   d.tables.ModelPlayers = d.tables.ModelPlayers.filter((p) => p.OnTeamID !== 0 || keep.includes(Number(p.PlayerID)))
-    .map((p) => ({ ...p, ...change[Number(p.PlayerID)] }) as typeof p);
+    .map((p) => {
+      const next = { ...p, ...change[Number(p.PlayerID)] } as typeof p, shift = Number(next.Actual_PPG) - Number(p.Actual_PPG);
+      // His weekly scores move with his average, so he keeps a scoring range.
+      if (shift) for (const h of d.tables.ModelHistory) if (h.PlayerID === p.PlayerID) h.Points = Number(h.Points) + shift;
+      return next;
+    });
   return evaluate(d, d.settings);
 }
 // Every input to MPPG and Expected PPG at the same number, so both come out as that number.
@@ -36,12 +42,13 @@ const defs = [
   { key: "r_cshare", group: "Role", label: "Carry share, last 3", format: "pct", ranked: true, helps: true },
   { key: "snap_season", group: "Role", label: "Snap share, season", format: "pct", ranked: true, helps: true },
   { key: "r_snap", group: "Role", label: "Snap share, last 3", format: "pct", ranked: true, helps: true },
+  { key: "exp_opp", group: "Role", label: "Workload, adjusted for the betting line", format: "num1", ranked: true, helps: true },
   { key: "total", group: "Game", label: "Game total", format: "num1", ranked: false, helps: true },
   { key: "ret_car", group: "Depends on", label: "Returning", format: "pct", ranked: false, helps: false },
   { key: "vac_car", group: "Depends on", label: "Carries out", format: "pct", ranked: false, helps: true },
 ];
 type Stats = Record<string, [number | null, number | null, number]>;
-function fundamentals(m: Model, rows: { id: string; pos: string; signs?: Sign[]; stash?: string; stats?: Stats; situations?: FundamentalsRow["situations"] }[]): CheckData {
+function fundamentals(m: Model, rows: { id: string; pos: string; signs?: Sign[]; form?: FormLine[]; volume?: FundamentalsRow["volume"]; stash?: string; stats?: Stats; situations?: FundamentalsRow["situations"] }[]): CheckData {
   return {
     weather: null,
     fundamentals: fundamentalsSchema.parse({
@@ -51,7 +58,7 @@ function fundamentals(m: Model, rows: { id: string; pos: string; signs?: Sign[];
         gsis: `g${r.id}`, espn: r.id, name: m.byId.get(r.id)!.name, pos: r.pos, team: "DEN", opp: "LV", total: 10,
         groups: { Role: 0, "Scoring chances": 0, Efficiency: 0, Matchup: 0, Game: 0, "Depends on": 0 },
         stats: defs.map((d) => r.stats?.[d.key] ?? [null, null, 0]), plays: { text: "Active", rate: null },
-        situations: r.situations ?? [], since: null, signs: r.signs ?? [], stash: r.stash ?? null,
+        situations: r.situations ?? [], since: null, signs: r.signs ?? [], ...(r.form ? { form: r.form } : {}), ...(r.volume ? { volume: r.volume } : {}), stash: r.stash ?? null,
       })),
     }),
   };
@@ -211,4 +218,55 @@ it("lists warnings, then what moves his score by 0.3 or more, once per stat", ()
     ["bad", "Snaps are slipping", "29% in his last 3 games, 37% for the season", -0.5],
   ]);
   expect(thingsToKnow(m, NONE, "2")).toEqual([]);
+});
+
+const form = (key: string, tone: "good" | "bad", title: string, detail: string): FormLine => ({ key, tone, title, detail });
+const slump = form("scoring_down", "bad", "Scoring is down", "10.5 points a game in his last 3, 17.4 for the season. 14% of targets lately, 21% for the season");
+const surge = form("scoring_up", "good", "Scoring is up", "19.2 points a game in his last 3, 12.4 for the season. His role is the same");
+const missed = form("missed", "bad", "Missed Weeks 12 and 13", "One game since");
+
+it("shows each swap's win chance and the case against it, without changing the swap", () => {
+  const m = model([], { 10: projected(14) }), plain = startCheck(m, NONE, "1", lineupOf(m), NOW).flagged[0], starter = plain.playerId!;
+  const data = fundamentals(m, [{ id: "10", pos: "RB", form: [slump, missed, { ...surge, key: "role_up" }] }, { id: starter, pos: "WR", form: [surge, missed] }]);
+  const [swap] = startCheck(m, data, "1", lineupOf(m), NOW).flagged;
+  expect(plain.against).toEqual([]);
+  expect({ ...swap, against: [] }).toEqual(plain);
+  expect(swap.against).toEqual([
+    { who: "Dunn", text: `${slump.title}. ${slump.detail}.` }, { who: "Dunn", text: "Missed Weeks 12 and 13. One game since." },
+    { who: "Brannigan", text: `${surge.title}. ${surge.detail}.` },
+  ]);
+  // The same figure as the head-to-head.
+  const odds = headToHead(m, null, "10", starter)!.mppg.odds!;
+  expect(odds).toBe(`${swap.swap!.chance}% chance Dunn outscores Brannigan`);
+  expect(swap.swap!.close).toBe(swap.swap!.chance! < 60);
+  // A starter who is out has no case for staying in.
+  const out = model([], { 10: projected(14), [starter]: { InjuryStatus: "OUT" } });
+  const gone = startCheck(out, fundamentals(out, [{ id: starter, pos: "WR", form: [surge] }]), "1", lineupOf(out), NOW).flagged.find((s) => s.playerId === starter)!;
+  expect(gone).toMatchObject({ verdict: "swap", against: [] });
+});
+
+it("shows no win chance for an empty spot or a starter who is out", () => {
+  const m = model([], { 1: { InjuryStatus: "OUT" } });
+  expect(startCheck(m, NONE, "1", lineupOf(m), NOW).flagged[0].swap).toMatchObject({ name: "Nico Reyes", chance: null, close: false });
+});
+
+it("keeps form as information: no verdict changes", () => {
+  const m = model(), data = fundamentals(m, [{ id: "3", pos: "RB", form: [slump, missed] }]);
+  expect(startCheck(m, data, "1", lineupOf(m), NOW)).toEqual(startCheck(m, NONE, "1", lineupOf(m), NOW));
+  expect(playerVerdicts(m, data, "1", undefined, "3", NOW)).toEqual(playerVerdicts(m, NONE, "1", undefined, "3", NOW));
+});
+
+it("lists form after the warnings, and a workload that matches his own games", () => {
+  const m = model(), stats: Stats = { tshare: [0.2, 5, 1.2], exp_opp: [9.6, 10, 2.8] };
+  const of = (extra: object) => thingsToKnow(m, fundamentals(m, [{ id: "4", pos: "WR", stats, ...extra }]), "4").map((x) => [x.tone, x.title, x.detail]);
+  const lines = of({ signs: [light], form: [slump, missed], volume: { targets: 7 } });
+  expect(lines.map((x) => x[1])).toEqual(["No game status yet", "Scoring is down", "Missed Weeks 12 and 13", "About 7 targets expected", "20% of Denver's targets"]);
+  expect(lines[3][2]).toBe("His points here also count the betting line");
+  expect(of({ volume: { carries: 20, targets: 1 } })[0][1]).toBe("About 20 carries and 1 target expected");
+  // A file from before v2.3.0 has no such number, so none is shown.
+  expect(of({})[0][1]).toBe("A big workload is expected");
+  // "His hot streak may cool off" already says that his scoring is up.
+  const streak: Sign = { key: "breakout", level: "light", title: "His hot streak may cool off", detail: "x" };
+  expect(of({ signs: [streak], form: [surge] }).map((x) => x[1])).not.toContain("Scoring is up");
+  expect(of({ form: [surge] })[0]).toEqual(["good", surge.title, surge.detail]);
 });

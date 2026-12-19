@@ -91,6 +91,9 @@ export const fundamentalsSchema = z.object({
       key: z.string(), level: z.enum(["strong", "light", "good"]), title: z.string(), detail: z.string(),
       stat: z.string().optional(), points: z.number().optional(),
     })).optional(),
+    // Recent form (information only) and the passes, carries or targets to expect. Files from before v2.3.0 have neither.
+    form: z.array(z.object({ key: z.string(), tone: z.enum(["good", "bad"]), title: z.string(), detail: z.string() })).optional(),
+    volume: z.object({ passes: z.number().int().optional(), carries: z.number().int().optional(), targets: z.number().int().optional() }).nullable().optional(),
     stash: z.string().nullable().optional(),
   })),
 });

@@ -37,10 +37,10 @@ STATS = {
 # "snum1"/"snum2": signed decimals; "flag": yes or no.
 LABELS = {
     "att_pg": ("Pass attempts per game", "num1"), "r_att_pg": ("Pass attempts per game, last 3", "num1"), "car_pg": ("Carries per game", "num1"),
-    "r_snap": ("Snap share, last 3", "pct"), "snap_season": ("Snap share, season", "pct"), "exp_att": ("Expected pass attempts this game", "num1"),
+    "r_snap": ("Snap share, last 3", "pct"), "snap_season": ("Snap share, season", "pct"), "exp_att": ("Workload, adjusted for the betting line", "num1"),
     "cshare": ("Carry share, season", "pct"), "r_cshare": ("Carry share, last 3", "pct"), "tshare": ("Target share, season", "pct"),
     "r_tshare": ("Target share, last 3", "pct"), "airshare": ("Air-yards share", "pct"), "tgt_pg": ("Targets per game", "num1"),
-    "exp_opp": ("Expected targets and carries this game", "num1"),
+    "exp_opp": ("Workload, adjusted for the betting line", "num1"),
     "ptd_pg": ("Passing TDs per game", "num2"), "qb_rz_pg": ("Red-zone pass attempts per game", "num1"), "gl_car_pg": ("Goal-line carries per game", "num2"),
     "gl_share": ("Goal-line carry share (inside the 5)", "pct"), "rz_car_pg": ("Red-zone carries per game", "num1"), "rz_tgt_pg": ("Red-zone targets per game", "num1"),
     "tdshare": ("Share of team touchdowns", "pct"), "rz_tgt_share": ("Red-zone target share", "pct"), "ez_tgt_share": ("End-zone target share", "pct"),
@@ -326,7 +326,20 @@ def sig(x, digits=3):
     return float(f"{x:.{digits}g}")
 
 
-def build(d, season):
+def depth_facts(forecast, season, week, names):
+    """{gsis: depth-chart facts for signs.benching} from this week's forecast.json; empty when that file is missing or for another week."""
+    if not forecast or forecast.get("season") != season or forecast.get("week") != week:
+        return {}
+    starters = {t["team"]: t["expectedQB"] for t in forecast["teams"]}
+    facts = {}
+    for r in forecast["rows"]:
+        facts[r["gsis"]] = {"points": r["raw"] * r["calibration"], "move": r["depthMove"]}
+        if r["pos"] == "QB" and starters.get(r["team"]):
+            facts[r["gsis"]].update(starter=r["qb"]["expectedStarter"], expected=names.get(starters[r["team"]]))
+    return facts
+
+
+def build(d, season, forecast=None):
     f = features(d, season)
     if f is None:
         return None
@@ -362,6 +375,18 @@ def build(d, season):
     games = {}
     for r in weekly.iter_rows(named=True):
         games.setdefault(r["player_id"], []).append((r["week"], r["fantasy_points_ppr"] or 0.0, r))
+    # A player with a snap or a stat line played. Team games and QB starts come from the schedule.
+    pfr = dict(d["players"].filter(pl.col("pfr_id").is_not_null()).select("pfr_id", "gsis_id").unique("pfr_id").iter_rows())
+    weeks_played = {pid: {w for w, _, _ in g} for pid, g in games.items()}
+    for pid, w in d["snap_counts"].filter((pl.col("season") == season) & (pl.col("game_type") == "REG") & (pl.col("week") < W) & (pl.col("offense_pct") > 0)).select(
+            "pfr_player_id", "week").iter_rows():
+        if pid in pfr:
+            weeks_played.setdefault(pfr[pid], set()).add(w)
+    team_starters = {}
+    for r in d["schedules"].filter((pl.col("season") == season) & (pl.col("game_type") == "REG") & (pl.col("week") < W) & pl.col("home_score").is_not_null()).iter_rows(named=True):
+        for side in ("home", "away"):
+            team_starters.setdefault(r[f"{side}_team"], {})[r["week"]] = r[f"{side}_qb_id"]
+    depth = depth_facts(forecast, season, W, names)
     team_passing = {}
     for r in weekly.group_by("team", "week").agg(pl.col("attempts").fill_null(0).sum(), pl.col("passing_yards").fill_null(0).sum()).iter_rows(named=True):
         team_passing.setdefault(r["team"], {})[r["week"]] = (r["attempts"], r["passing_yards"])
@@ -425,13 +450,21 @@ def build(d, season):
                     teammates.append((stat, word, [n for n, _, _ in who_back], sum(v for _, v, _ in who_back), unsure, points[stat]))
             fill = fills.get(pid)
             breakout = dict(zip(("before", "after"), averages(g, since["week"])), week=since["week"]) if since else None
+            team_games = team_starters.get(team, {})
+            back, missed = sg.absence(team_games, weeks_played.get(pid, set()))
+            last_starts = [team_games[w] for w in sorted(team_games)[-sg.BENCH_STARTS:]]
+            facts = depth.get(pid)
             signs = [] if unavailable else sg.player_signs(
                 r, fill, fill and doubt.get(fill["star"]), breakout, breakout and sg.what_changed(team_passing.get(team, {}), breakout["week"]),
                 detail["qb_out"][0] if found["qb_out"] else None, teammates,
-                (detail["qb_back"][0] or "The starting QB", doubt.get(top_qb.get(team))) if found["qb_back"] else None)
+                (detail["qb_back"][0] or "The starting QB", doubt.get(top_qb.get(team))) if found["qb_back"] else None,
+                back, missed, facts, pos == "QB" and last_starts == [pid] * sg.BENCH_STARTS)
+            promoted = bool(facts) and facts["move"] == "promoted to starter" and facts["points"] >= sg.DEPTH_POINTS
+            form = [] if unavailable else sg.recent_form(r, [s for _, _, s in g], back, missed, promoted, {x["key"] for x in signs})
             row = {"gsis": pid, "espn": espn.get(pid), "name": names.get(pid), "pos": pos, "team": team, "opp": r["opp"],
                    "total": total, "groups": groups, "stats": stats, "plays": {"text": text, "rate": rate},
-                   "situations": situations, "since": since, "signs": signs, "stash": None if unavailable else sg.stash(r)}
+                   "situations": situations, "since": since, "signs": signs, "form": form, "volume": sg.volume(r),
+                   "stash": None if unavailable else sg.stash(r)}
             rows.append(row)
     rows.sort(key=lambda x: x["gsis"])
     stats_doc = {pos: [{"key": s, "group": g, "label": LABELS[s][0], "format": LABELS[s][1], "ranked": g not in NO_RANK,
@@ -562,7 +595,10 @@ def run(season, out, live_url=None, loaders=None, download=fetch.download_json, 
     failure = None
     try:
         data = load_all(loaders or live_loaders(season))
-        doc = document(build(data, season), season, run_utc)
+        # Built just before this file by forecast.py. Without it only the depth-chart lines are missing.
+        forecast_path = out / fc.OUTPUT
+        forecast = json.loads(forecast_path.read_text(encoding="utf-8")) if forecast_path.exists() else None
+        doc = document(build(data, season, forecast), season, run_utc)
         encoded = json.dumps(doc, **options).encode("utf-8")
         size = len(encoded)
         if size > MAX_BYTES:

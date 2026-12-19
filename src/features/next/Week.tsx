@@ -367,7 +367,7 @@ export function Week({
                     ) : (
                       <span className="gd-muted">Unfilled</span>
                     )}
-                    <StarterFlag slot={flags.get(row.index)} />
+                    <StarterFlag slot={flags.get(row.index)} marked={comparison?.closeCall ?? false} />
                     {comparison && (comparison.closeCall || comparison.chips.length > 0) && (
                       <span className="gd-h2h-chips">
                         {comparison.closeCall && <Chip tone="warning" title="MPPG and the fundamentals pick different players in at least one head-to-head.">Close call</Chip>}

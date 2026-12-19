@@ -12,11 +12,14 @@ function build(): { dataset: Dataset; files: Record<string, unknown> } {
     dataset.tables.ModelPlayers = dataset.tables.ModelPlayers.filter((p) => p.OnTeamID !== 0 || [1001, 1007].includes(p.PlayerID));
     dataset.tables.ModelContext[0].BenchSlots = 7;
     Object.assign(dataset.tables.ModelPlayers.find((p) => p.PlayerID === 10), { Current_Week_Projection: 14, ESPN_Projected_PPG: 14, ActualPoints: 126, Actual_PPG: 14, Last3_PPG: 14 });
+    dataset.tables.ModelHistory.filter((h) => h.PlayerID === 10).forEach((h) => { h.Points += 2.8; });
     const m = evaluate(dataset, dataset.settings), season = Number(dataset.tables.ModelContext[0].Season), time = new Date().toISOString();
     const rows = m.players.filter((p) => ['QB', 'RB', 'WR', 'TE'].includes(p.pos) && p.owner !== '2').map((p) => ({
       gsis: 'g' + p.id, espn: p.id, name: p.name, pos: p.pos, team: 'DEN', opp: 'LV', total: 10,
       groups: { Role: 2, 'Scoring chances': 0, Efficiency: 0, Matchup: 0, Game: 0, 'Depends on': 0 },
       stats: [[0.18, 3, 2], [0.1, 80, -1]], plays: { text: 'Active', rate: null }, situations: [], since: null, stash: null,
+      form: p.id === '10' ? [{ key: 'scoring_down', tone: 'bad', title: 'Scoring is down', detail: '10.5 points a game in his last 3, 17.4 for the season. His role has held' }]
+        : p.id === '1007' ? [{ key: 'scoring_up', tone: 'good', title: 'Scoring is up', detail: '19.2 points a game in his last 3, 12.4 for the season. His role is the same' }] : [],
       signs: ['3', '1001'].includes(p.id) ? [{ key: 'fill_in', level: 'strong', title: 'Lead Back is back', detail: '20.0 points a game in the 3 games Lead Back missed, 5.0 with him playing' }] : [],
     }));
     const defs = [['tshare', 'Target share, season'], ['cshare', 'Carry share, season']].map(([key, label]) => ({ key, group: 'Role', label, format: 'pct', ranked: true, helps: true }));
@@ -69,13 +72,21 @@ for (const width of [1280, 375]) {
     const rows = panel.locator(".gd-sc-row");
     await expect(rows).toHaveCount(6);
     await expect(rows.nth(0)).toContainText("Cole Brannigan");
+    await expect(rows.nth(0)).toContainText("The case against it");
+    await expect(rows.nth(0)).toContainText("Dunn: Scoring is down. 10.5 points a game in his last 3");
+    await expect(rows.nth(0).locator(".gd-sc-gain")).toHaveText(/^\+4\.7\d+% to score more(Close call)?$/);
     await expect(panel.locator(".gd-sc-row", { hasText: "Avery Whitfield" })).toContainText("Lead Back is back. 20.0 points a game");
     await expect(panel.locator(".gd-sc-row", { hasText: "Jalen Mercer" })).toContainText("Freezing game.");
+    // Names stay left of the gain whether or not a row has reasons.
+    for (const row of await rows.all()) {
+      const [names, gain] = await Promise.all([row.locator(".gd-sc-names").boundingBox(), row.locator(".gd-sc-gain").boundingBox()]);
+      expect(names!.x).toBeLessThan(gain!.x);
+    }
     expect(await fits(page)).toBe(true);
     // This week shows the same lineup with the same warning.
     await page.goto("./#/overview");
     const lineup = page.getByRole("region", { name: /lineup by MPPG/ });
-    await expect(lineup.locator(".wl", { hasText: "Cole Brannigan" }).getByRole("button", { name: /Start Dunn, \+4\.7/ })).toBeVisible();
+    await expect(lineup.locator(".wl", { hasText: "Cole Brannigan" }).getByRole("button", { name: /Start Dunn, \+4\.7 · \d+%/ })).toBeVisible();
     await expect(lineup.locator(".wl", { hasText: "Avery Whitfield" })).toContainText("Risky");
     expect(await fits(page)).toBe(true);
     // Starting the better player clears his row.
@@ -90,7 +101,8 @@ test("Player card lists things to know, then the two verdicts", async ({ page })
   await seed(page);
   await page.goto("./#/player/1007");
   const card = page.getByRole("region", { name: "Things to know", exact: true });
-  await expect(card.locator('li[data-tone="good"]').first()).toContainText("18% of Denver's targets");
+  await expect(card.locator('li[data-tone="good"]').first()).toContainText("Scoring is up");
+  await expect(card.locator('li[data-tone="good"]').nth(1)).toContainText("18% of Denver's targets");
   await expect(card.locator('li[data-tone="bad"]').first()).toContainText("Only 10% of carries");
   const verdicts = card.locator(".gd-ttk-verdict");
   await expect(verdicts.nth(0)).toHaveAttribute("data-tone", "bad");

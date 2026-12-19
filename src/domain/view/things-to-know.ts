@@ -1,6 +1,6 @@
 import { cmpId } from "../contracts";
-import { formatStat, fundamentalsFor } from "../fundamentals";
-import { signsFor, type CheckData } from "../start-check";
+import { formatStat, fundamentalsFor, type FundamentalsRow } from "../fundamentals";
+import { formFor, signsFor, type CheckData } from "../start-check";
 import type { Model } from "../valuation";
 
 // The player card's "Things to know" list (approved start-check proposal, section 3.1).
@@ -13,7 +13,16 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 const f1 = (x: number) => x.toFixed(1);
 const pct = (x: number) => formatStat(x, "pct");
 
-type Phrase = (x: { value: number; team: string; pos: string; lately: string }) => [good: string, bad: string];
+// Passes, carries or targets to expect this week, from his own games. An older file has no such number, so the line names none.
+function workload(volume: FundamentalsRow["volume"], up: boolean): string {
+  const parts = ([["passes", "pass"], ["carries", "carry"], ["targets", "target"]] as const).flatMap(([many, one]) => {
+    const n = volume?.[many];
+    return n === undefined ? [] : [`${n} ${n === 1 ? one : many}`];
+  });
+  return parts.length ? `${up ? "About" : "Only about"} ${parts.join(" and ")} expected` : up ? "A big workload is expected" : "A small workload is expected";
+}
+
+type Phrase = (x: { value: number; team: string; pos: string; lately: string; volume: FundamentalsRow["volume"] }) => [good: string, bad: string];
 const shareOf = (what: string): Phrase => ({ value, team, lately }) => [`${pct(value)} of ${team} ${what}${lately}`, `Only ${pct(value)} of ${what}${lately}`];
 const perGame = (what: string): Phrase => ({ value }) => [`${f1(value)} ${what}`, `Only ${f1(value)} ${what}`];
 const said = (good: string, bad: string): Phrase => () => [good, bad];
@@ -32,12 +41,12 @@ interface Measure {
 const MEASURES: Measure[] = [
   { key: "car_pg", unit: "carries", say: said("Adds points with his legs", "Rarely runs") },
   { key: "snap_season", recent: "r_snap", also: ["t_snap"], say: ({ value, lately }) => [`On the field for ${pct(value)} of snaps${lately}`, `On the field for only ${pct(value)} of snaps${lately}`] },
-  { key: "exp_att", also: ["r_att_pg", "att_pg"], say: ({ value }) => [`About ${Math.round(value)} passes expected`, `Only about ${Math.round(value)} passes expected`] },
+  { key: "exp_att", also: ["r_att_pg", "att_pg"], say: ({ volume }) => [workload(volume, true), workload(volume, false)] },
   { key: "cshare", recent: "r_cshare", also: ["t_csh"], say: shareOf("carries") },
   { key: "tshare", recent: "r_tshare", also: ["t_tsh"], say: shareOf("targets") },
   { key: "airshare", say: shareOf("air yards") },
   { key: "tgt_pg", say: perGame("targets a game") },
-  { key: "exp_opp", say: ({ value }) => [`About ${Math.round(value)} targets and carries expected`, `Only about ${Math.round(value)} targets and carries expected`] },
+  { key: "exp_opp", say: ({ volume }) => [workload(volume, true), workload(volume, false)] },
   { key: "ptd_pg", say: perGame("touchdown passes a game") },
   { key: "qb_rz_pg", unit: "throws", say: said("Throws often near the end zone", "Rarely throws near the end zone") },
   { key: "gl_car_pg", unit: "carries", say: said("Runs near the goal line", "Rarely runs near the goal line") },
@@ -60,7 +69,8 @@ const MEASURES: Measure[] = [
   { key: "qfull", say: said("Questionable, full practice", "Questionable, full practice") },
 ];
 const UNRANKED = ["def_resid", "implied", "total", "spread"];
-const THIS_WEEK = ["exp_att", "exp_opp"];
+// Their points also count the betting line, so a rank would not match the number in the title.
+const WORKLOAD = ["exp_att", "exp_opp"];
 // Shares this far apart count as a real difference between the season and his last three games.
 const SHIFT = 0.05;
 
@@ -82,13 +92,16 @@ const TEAMS: Record<string, string> = {
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
 const together = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "");
 
-// Signs first, strongest first; then what moves his fundamentals score by LINE_POINTS or more, biggest first. A stat is
+// Signs first, strongest first; then his recent form; then what moves his fundamentals score by LINE_POINTS or more, biggest first. A stat is
 // listed only when more of it helps, so a line never says that a good number hurts him.
 export function thingsToKnow(m: Model, data: CheckData, id: string): KnowLine[] {
   const p = m.byId.get(id);
   if (!p) return [];
   const signs = signsFor(m, data, p);
   const lines: KnowLine[] = signs.map((s) => ({ key: s.key, tone: s.level === "good" ? "good" : "bad", title: s.title, detail: s.detail, points: s.points ?? null }));
+  // "His hot streak may cool off" already says that his scoring is up.
+  const form = formFor(data, p).filter((x) => x.key !== "scoring_up" || !signs.some((s) => s.key === "breakout"));
+  lines.push(...form.map((x): KnowLine => ({ key: `form_${x.key}`, tone: x.tone, title: x.title, detail: x.detail, points: null })));
   const row = data.fundamentals ? fundamentalsFor(data.fundamentals, id) : null;
   if (!row || !data.fundamentals) return lines.slice(0, MAX_LINES);
   const defs = data.fundamentals.stats[row.pos] ?? [];
@@ -108,12 +121,15 @@ export function thingsToKnow(m: Model, data: CheckData, id: string): KnowLine[] 
     const lead = latest ? last3 : main;
     if (!lead || lead.value === null || lead.def.helps === false || (key === "qfull" && lead.value < 0.5)) continue;
     const slipping = key === "snap_season" && !up && shift >= SHIFT;
-    const [good, bad] = slipping ? ["", "Snaps are slipping"] : say({ value: lead.value, team, pos: row.pos, lately: latest ? " lately" : "" });
-    const place = lead.rank === null || slipping || UNRANKED.includes(key) ? null : `${ordinal(lead.rank)} among ${row.pos}s${ranks ? ` in ${ranks}` : THIS_WEEK.includes(key) ? " this week" : ""}`;
+    // His form line already gives the same two snap shares.
+    if (slipping && form.some((x) => x.detail.includes("of snaps"))) continue;
+    const [good, bad] = slipping ? ["", "Snaps are slipping"] : say({ value: lead.value, team, pos: row.pos, lately: latest ? " lately" : "", volume: row.volume });
+    const place = lead.rank === null || slipping || UNRANKED.includes(key) || WORKLOAD.includes(key) ? null : `${ordinal(lead.rank)} among ${row.pos}s${ranks ? ` in ${ranks}` : ""}`;
     const detail = [
       slipping ? `${pct(last3!.value!)} in his last 3 games, ${pct(main!.value!)} for the season` : null,
       !latest && shift <= -SHIFT ? `${pct(last3!.value!)} lately` : null,
       unit ? `${f1(lead.value)} ${unit} a game` : null,
+      WORKLOAD.includes(key) ? "His points here also count the betting line" : null,
       key === "total" ? `${f1(lead.value)} total points in the betting line` : null,
       key === "implied" || key === "spread" ? "From the betting line" : null,
       key === "def_resid" ? `${row.opp} allows ${row.pos}s ${f1(Math.abs(lead.value))} points a game ${lead.value >= 0 ? "more" : "less"} than expected` : null,
