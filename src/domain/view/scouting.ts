@@ -14,6 +14,7 @@ import { playerSignals, type Model, type Player } from "../valuation";
 import { teamColors } from "./nfl-colors";
 import { playedHistory } from "../opportunity";
 import { n, num } from "../contracts";
+import { worthOptions, type WorthGroup } from "../worth-grabbing";
 
 export const poolOptions = ["Available", "All", "Selected team"] as const;
 export const positionOptions = [
@@ -91,15 +92,22 @@ export interface Facets {
   pool: Record<string, number>;
   position: Record<string, number>;
   signals: Record<string, number>;
+  // Matches if only this pick-up group were chosen.
+  worth: Record<string, number>;
   // Count if the flag were switched on (or off, if it is on now).
   flags: { goldenCross: number; deathCross: number; injured: number };
 }
 
-const count = (players: Player[], q: GemQuery) =>
-  screenGems(players, q).matches.length;
+type Groups = ReadonlyMap<string, WorthGroup>;
 
 // For every option of every facet, the number of matches if that option were toggled; no Apply step is needed.
-export function facetCounts(players: Player[], q: GemQuery): Facets {
+export function facetCounts(
+  players: Player[],
+  q: GemQuery,
+  groups?: Groups,
+): Facets {
+  const count = (list: Player[], query: GemQuery) =>
+    screenGems(list, query, groups).matches.length;
   const total = count(players, q);
   const withSignals = (signal: string) => ({
     ...q,
@@ -127,6 +135,9 @@ export function facetCounts(players: Player[], q: GemQuery): Facets {
     ),
     signals: Object.fromEntries(
       gemSignals.map((s) => [s, count(players, withSignals(s))]),
+    ),
+    worth: Object.fromEntries(
+      worthOptions.map((w) => [w, count(players, { ...q, worth: [w] })]),
     ),
     flags: {
       goldenCross: count(players, { ...q, goldenCross: !q.goldenCross }),
@@ -229,7 +240,7 @@ export function removeSavedSearch(raw: string | undefined, id: string): string {
 
 // A patch that restores a saved or built-in search exactly, clearing the optional criteria first.
 export function filtersPatch(q: GemQuery): Record<string, string> {
-  return { gemSignalMode: "", gemRegression: "", ...encodeGemFilters(q) };
+  return { gemSignalMode: "", gemRegression: "", gemWorth: "", ...encodeGemFilters(q) };
 }
 
 export interface ScoutCard {

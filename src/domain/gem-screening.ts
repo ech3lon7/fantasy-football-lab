@@ -2,6 +2,7 @@ import type { Player } from "./valuation";
 import { playerSignals } from "./valuation";
 import { signalAppearance } from "./signal-appearance";
 import { isGoldenCross, isDeathCross } from "./player-trend";
+import { worthOptions, type WorthGroup } from "./worth-grabbing";
 
 // Primary breakout classifications stay separate from independent scoring and regression evidence.
 export const gemSignals = [
@@ -141,6 +142,8 @@ export type GemDraft = Record<Threshold, string> & {
   signalMode?: "all" | "any";
   // Optional regression-label filter used by the Buy low / sell high search.
   regression?: "" | "BUY LOW" | "SELL HIGH" | "either";
+  // Optional pick-up groups; a player in any chosen group passes.
+  worth?: string[];
 };
 export type GemQuery = Omit<GemDraft, Threshold> &
   Record<Threshold, number | null>;
@@ -257,6 +260,8 @@ export function validateGemDraft(d: GemDraft, teams: string[]) {
     !["", "BUY LOW", "SELL HIGH", "either"].includes(d.regression)
   )
     errors.regression = "Choose a recognized regression label.";
+  if (d.worth?.some((w) => !worthOptions.includes(w as WorthGroup)))
+    errors.worth = "Choose a recognized pick-up group.";
   // Keep the opt-in flag boolean rather than interpreting malformed saved values as permission to broaden a search.
   if (typeof d.positiveOnly !== "boolean")
     errors.positiveOnly = "Choose whether to show positive labels only.";
@@ -294,6 +299,10 @@ export function decodeGemFilters(saved: Record<string, string>, team: string) {
   if (saved.gemSignalMode === "any") draft.signalMode = "any";
   if (["BUY LOW", "SELL HIGH", "either"].includes(saved.gemRegression ?? ""))
     draft.regression = saved.gemRegression as GemDraft["regression"];
+  const worth = worthOptions.filter((w) =>
+    (saved.gemWorth ?? "").split(",").includes(w),
+  );
+  if (worth.length) draft.worth = worth;
   if (saved.gemFilterVersion !== undefined || saved.gemSignals !== undefined) {
     try {
       if (!["1", "2", "3", "4"].includes(saved.gemFilterVersion)) throw Error();
@@ -383,6 +392,9 @@ export function encodeGemFilters(q: GemQuery): Record<string, string> {
     // Written only when set; callers clear them explicitly when switching back to the defaults.
     ...(q.signalMode === "any" ? { gemSignalMode: "any" } : {}),
     ...(q.regression ? { gemRegression: q.regression } : {}),
+    ...(q.worth?.length
+      ? { gemWorth: worthOptions.filter((w) => q.worth!.includes(w)).join(",") }
+      : {}),
     ...Object.fromEntries(
       gemThresholds.map((f) => [
         f.stored,
@@ -421,6 +433,7 @@ export function gemQuerySummary(q: GemQuery): string {
             : `${q.regression} label`,
         ]
       : []),
+    ...(q.worth?.length ? [`(${q.worth.join(" OR ")})`] : []),
     `Pool: ${q.pool}${q.pool === "Selected team" ? ` ${q.team}` : ""}`,
     `Position: ${q.position}`,
     ...(q.classification !== "All classifications"
@@ -440,10 +453,16 @@ export function gemQuerySummary(q: GemQuery): string {
 }
 
 // Known failures always exclude; missing active metrics never count as a pass.
-export function screenGems(players: Player[], q: GemQuery) {
+// The pick-up groups are needed only while the query asks for them; without them no one is in a group.
+export function screenGems(
+  players: Player[],
+  q: GemQuery,
+  groups?: ReadonlyMap<string, WorthGroup>,
+) {
   const matches: GemResult[] = [],
     incomplete: GemResult[] = [];
   for (const p of players) {
+    if (q.worth?.length && !q.worth.includes(groups?.get(p.id) ?? "")) continue;
     // A positive signal cannot override a red label, regression warning or downtrend badge; apply to both results sections.
     if (q.positiveOnly) {
       const appearances = [...playerSignals(p), p.regression].map(

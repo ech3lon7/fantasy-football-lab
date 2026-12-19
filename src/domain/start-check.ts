@@ -44,7 +44,8 @@ function mppgOf(m: Model, p: Player): MppgResult {
   return result;
 }
 const valueOf = (m: Model, p: Player) => mppgOf(m, p).value ?? 0;
-const isOut = (m: Model, p: Player) => mppgOf(m, p).reason === "Out";
+// Out in the workbook, or ruled out since by the nightly injury report or a reserve list.
+export const isOut = (m: Model, p: Player) => { const r = mppgOf(m, p); return r.reason === "Out" || r.availability?.factor === 0; };
 
 // An Eastern wall-clock time ("2026-12-20 13:00") as a timestamp.
 export function easternTime(text: string): number | null {

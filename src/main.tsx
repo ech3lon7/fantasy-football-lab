@@ -11,6 +11,7 @@ import "./ui/win-chance.css";
 import "./ui/fundamentals.css";
 import "./ui/start-check.css";
 import "./ui/numbers-breakdown.css";
+import "./ui/scouting-map.css";
 import "./ui/player-hero.css";
 import "./ui/swap-finder.css";
 import "./ui/filter-wheel.css";

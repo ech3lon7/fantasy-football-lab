@@ -64,8 +64,11 @@ import {
   Segmented,
 } from "../../ui/primitives";
 import { labelTone } from "../../domain/view/labels";
+import { useStartCheck } from "./startCheckContext";
+import { worthGroups, worthOptions } from "../../domain/worth-grabbing";
+import { ScoutingMap } from "./ScoutingMap";
 
-const views = ["cards", "table"] as const;
+const views = ["cards", "table", "map"] as const;
 const sorts: [string, string][] = [
   ["expected", "Expected PPG"],
   ["mppg", "MPPG · this week"],
@@ -129,6 +132,14 @@ export function Scouting({
   const restored = decodeGemFilters(filters, defaultTeam);
   const savedKey = JSON.stringify(restored.draft);
   const versusApi = useVersus();
+  const { data, team, lineupsRaw, now } = useStartCheck(m);
+  const view = views.find((v) => v === filters.scoutingView) ?? "cards";
+  const [computed, setComputed] = useState<{ model: Model; team: string; groups: ReturnType<typeof worthGroups> } | null>(null);
+  const groups = computed?.model === m && computed.team === team ? computed.groups : undefined;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setComputed({ model: m, team, groups: worthGroups(m, data, team, lineupsRaw, now) }), 0);
+    return () => window.clearTimeout(timer);
+  }, [m, data, team, lineupsRaw, now]);
   const [draft, setDraft] = useState<GemDraft>(restored.draft),
     [limit, setLimit] = useState(48),
     [naming, setNaming] = useState<string | null>(null),
@@ -165,22 +176,21 @@ export function Scouting({
   const change = (patch: Partial<GemDraft>) => commit({ ...draft, ...patch });
 
   const facets = useMemo(
-    () => (query ? facetCounts(m.players, query) : null),
+    () => (query && view !== "map" ? facetCounts(m.players, query, groups) : null),
     // The saved query and the snapshot are the only inputs.
-    [m, savedKey, appliedIssue],
+    [m, savedKey, appliedIssue, groups, view],
   );
   const results = useMemo(
     () =>
-      query ? screenGems(m.players, query) : { matches: [], incomplete: [] },
-    [m, savedKey, appliedIssue],
+      query && view !== "map" ? screenGems(m.players, query, groups) : { matches: [], incomplete: [] },
+    [m, savedKey, appliedIssue, groups, view],
   );
   const nameQuery = (filters.scoutingQuery ?? "").trim().toLowerCase();
   const byName = (rows: GemResult[]) =>
     nameQuery
       ? rows.filter((r) => r.player.name.toLowerCase().includes(nameQuery))
       : rows;
-  const view = views.find((v) => v === filters.scoutingView) ?? "cards",
-    sortKey = filters.scoutingSort ?? "expected",
+  const sortKey = filters.scoutingSort ?? "expected",
     desc = filters.scoutingDirection !== "asc";
   const shown = sortScouting(
     byName([
@@ -224,6 +234,16 @@ export function Scouting({
   const cards = useMemo(
     () => scoutCards(m, shown.slice(0, limit)),
     [m, shown.map((r) => r.player.id).join(","), limit],
+  );
+
+  if (view === "map") return (
+    <div className="gd-scout">
+      <header className="gd-scout-map-header">
+        <Segmented label="View" options={views} value={view} onChange={(v) => onFilters({ scoutingView: v })} />
+        <button type="button" className="gd-pill" disabled={(filters.versusIds ?? "").split(",").filter(Boolean).length < 2} onClick={() => versusApi.openVersus()}>Versus</button>
+      </header>
+      <ScoutingMap m={m} data={data} team={team} filters={filters} onFilters={onFilters} />
+    </div>
   );
 
   return (
@@ -371,6 +391,15 @@ export function Scouting({
                 )}
               </label>
             )}
+          </section>
+          <section>
+            <h3>Worth grabbing</h3>
+            <div className="gd-opts">
+              {worthOptions.map((option) => <Option key={option} label={option} count={groups ? facets?.worth[option] ?? null : null}
+                on={draft.worth?.includes(option) ?? false}
+                change={() => change({ worth: draft.worth?.includes(option) ? draft.worth.filter((w) => w !== option) : [...(draft.worth ?? []), option] })} />)}
+            </div>
+            <small className="gd-muted">Judged for your team. Pick "All" above to add trade targets.</small>
           </section>
           <section>
             <h3>Position</h3>
@@ -667,12 +696,14 @@ export function Scouting({
                   </button>
                 </div>
               )}
-              {shown.length === 0 && (
+              {shown.length === 0 && (query?.worth?.length && !groups ? (
+                <p className="gd-empty">Checking who would help your team…</p>
+              ) : (
                 <p className="gd-empty">
                   No players meet every active filter. Remove a filter or pick
                   another saved search.
                 </p>
-              )}
+              ))}
               {view === "cards" ? (
                 <>
                   <div className="gd-cards">
