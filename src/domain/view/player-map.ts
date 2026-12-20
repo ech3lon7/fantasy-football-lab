@@ -34,7 +34,7 @@ export interface MapPlayer {
   beats: number; owned: number;
   // On the season's maps: inside the shown ranks, or a rising player.
   season: boolean;
-  // This week's ratings; null when he is out, his game has started or a number is missing.
+  // This week's ratings; null when he is out or a number is missing.
   week: WeekRating | null;
   // His last 3 games against the ones before; null without enough games. hot and cold: which side of Trending he is on.
   trend: { before: number; change: number; hot: boolean; cold: boolean } | null;
@@ -175,6 +175,17 @@ export function readMapChoice(filters: Record<string, string>, teamIds: string[]
 }
 export const isShown = (p: MapPlayer, show: string) => show === "all" || (show === "free" ? p.free : show === "owned" ? !p.free : p.owner === show);
 
+// Whether his game this week has started. Only Best of the week and Breakout games use it.
+export const hasPlayed = (p: MapPlayer) => !!p.week?.played;
+// What happened, for his card; empty before kickoff.
+export function playedText(p: MapPlayer): string {
+  const played = p.week?.played;
+  if (!played) return "";
+  if (played.score !== null) return `He scored ${played.score.toFixed(1)} this week. MPPG was ${p.week!.mppg.toFixed(1)}.`;
+  return played.ready ? "Your workbook has no score for him this week." : "His game has started. Import a newer workbook after it ends to see his score.";
+}
+export const PLAYED_LEGEND = "Faded: game started, with his score";
+
 export interface MapDot { player: MapPlayer; x: number; y: number; marked: boolean; arrow: -1 | 0 | 1 }
 // The chosen map's dots in the map's own units. A player without one of the two numbers isn't on that map.
 export function mapDots(map: PlayerMap, by: MapView, position: MapChoice["position"], cooling = false): MapDot[] {
@@ -201,7 +212,12 @@ export function mapTitle(dots: MapDot[], by: MapView, position: MapChoice["posit
   const where = position === "All" ? "all positions" : `${position}s`, freeOf = (list: MapDot[]) => list.filter((d) => d.player.free).length;
   if (by === "trend") return `${cooling ? "Cooling off" : MAP_VIEWS.trend.label}: ${where} · ${dots.length} player${dots.length === 1 ? "" : "s"}, ${freeOf(dots)} of them free`;
   const marked = dots.filter((d) => d.marked), free = freeOf(marked);
-  if (by === "week" || by === "bigGame") return `${MAP_VIEWS[by].label}: ${where} · ${marked.length} ${by === "week" ? "startable by both" : "with a sign"}, ${free} of them free`;
+  if (by === "week" || by === "bigGame") {
+    // The counts are for players you can still use.
+    const left = marked.filter((d) => !hasPlayed(d.player)), gone = marked.length - left.length;
+    if (dots.length && dots.every((d) => hasPlayed(d.player))) return `${MAP_VIEWS[by].label}: ${where} · every game has started`;
+    return `${MAP_VIEWS[by].label}: ${where} · ${left.length} ${by === "week" ? "startable by both" : "with a sign"}, ${freeOf(left)} of them free${gone ? ` · ${gone} more already started` : ""}`;
+  }
   const found = by === "best" ? `${free} free agent${free === 1 ? "" : "s"} to look at`
     : `${marked.length} to look at, ${free} of them ${free === 1 ? "a free agent" : "free agents"}`;
   return `${MAP_VIEWS[by].label}: ${where} · ${found}`;
@@ -211,7 +227,7 @@ export function mapTitle(dots: MapDot[], by: MapView, position: MapChoice["posit
 export function mapNotice(map: PlayerMap, by: MapView): string | null {
   if (!map.players.length) return `The map needs players with at least ${MAP_MIN_GAMES} games.`;
   if (by === "breakout" && !map.hasForecast) return "Rising players needs this week's forecast, which isn't loaded or is turned off in Settings. The other maps still work.";
-  if ((by === "week" || by === "bigGame") && !map.week.players.size) return `${MAP_VIEWS[by].label} needs this week's fundamentals, which aren't loaded, or every game has started. The other maps still work.`;
+  if ((by === "week" || by === "bigGame") && !map.week.players.size) return `${MAP_VIEWS[by].label} needs this week's fundamentals, which aren't loaded. The other maps still work.`;
   if (by === "bigGame" && !map.week.hasForecast) return "Breakout games needs this week's forecast, which isn't loaded or is turned off in Settings. The other maps still work.";
   if (by === "bigGame" && !map.week.hasFacts) return "Breakout games starts after the next nightly update. The other maps still work.";
   return null;
@@ -238,14 +254,15 @@ export function mapLines(m: Model, data: CheckData, id: string): { title: string
   return p ? [...formFor(data, p).map((x) => ({ title: x.title, good: x.tone === "good" })), ...signsFor(m, data, p).map((x) => ({ title: x.title, good: x.level === "good" }))].slice(0, 2) : [];
 }
 
-// The ranked list beside Breakout games, likeliest first. why: his signs, or "Strong fundamentals" when they alone lift him.
-export interface BigGameRow { player: MapPlayer; chance: string; usual: string; why: string }
-export function bigGameList(map: PlayerMap, position: MapChoice["position"], show: string): BigGameRow[] {
-  return mapDots(map, "bigGame", position).map((d) => d.player).filter((p) => isShown(p, show))
+// The ranked list beside Breakout games, likeliest first; started picks the players whose games have begun. why: his signs, or "Strong fundamentals" when they alone lift him.
+export interface BigGameRow { player: MapPlayer; chance: string; usual: string; why: string; score: string }
+export function bigGameList(map: PlayerMap, position: MapChoice["position"], show: string, started = false): BigGameRow[] {
+  return mapDots(map, "bigGame", position).map((d) => d.player).filter((p) => isShown(p, show) && hasPlayed(p) === started)
     .sort((a, b) => b.week!.bigGame!.chance - a.week!.bigGame!.chance || cmpId(a.id, b.id))
     .map((player) => {
       const { chance, usual, signs } = player.week!.bigGame!, lifted = Math.min(MAX_CHANCE, chance) - Math.min(MAX_CHANCE, usual) >= 0.03;
-      return { player, chance: chanceText(chance), usual: chanceText(usual), why: signs.length ? signs.map((s) => s.title).join(" · ") : lifted ? "Strong fundamentals" : "" };
+      const score = player.week!.played?.score ?? null;
+      return { player, score: score === null ? "—" : score.toFixed(1), chance: chanceText(chance), usual: chanceText(usual), why: signs.length ? signs.map((s) => s.title).join(" · ") : lifted ? "Strong fundamentals" : "" };
     });
 }
 // The Questionable regulars you can mark as sitting, by name. Marked players stay in the list, so you can undo it.

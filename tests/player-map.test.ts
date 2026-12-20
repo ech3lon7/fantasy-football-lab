@@ -167,7 +167,7 @@ it("puts rank 1 at the top right and draws only whole ranks", () => {
 });
 
 it("never lets two names overlap, gives a crowded marked player a line, and finds the nearest dot within 24 pixels", () => {
-  const dot = (i: number, marked: boolean): PlacedDot => ({ id: `${i}`, x: 400 + (i % 4) * 12, y: 250 + Math.floor(i / 4) * 12, marked, shown: true, named: true, selected: false, priority: marked ? 20 - i / 100 : 0, text: "Longname" });
+  const dot = (i: number, marked: boolean): PlacedDot => ({ id: `${i}`, x: 400 + (i % 4) * 12, y: 250 + Math.floor(i / 4) * 12, marked, shown: true, started: false, named: true, selected: false, priority: marked ? 20 - i / 100 : 0, text: "Longname" });
   const names = placeNames(Array.from({ length: 12 }, (_, i) => dot(i, i < 8)), 1, size);
   expect(names.filter((n) => Number(n.id) < 8)).toHaveLength(8);
   expect(names.some((n) => n.leader)).toBe(true);

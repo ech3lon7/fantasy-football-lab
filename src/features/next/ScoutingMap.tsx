@@ -5,7 +5,7 @@ import type { Model } from "../../domain/valuation";
 import { signedPoints } from "../../domain/fundamentals";
 import { FUNDAMENTAL_GROUPS } from "../../storage/nflverse-data";
 import {
-  bigGameList, COOLING_HOW, findOnMap, isShown, mapDots, mapLines, mapNotice, mapReason, mapTitle, mapViewIds, mayHaveToSit, sittingText, MAP_POSITIONS, MAP_VIEWS,
+  bigGameList, COOLING_HOW, findOnMap, hasPlayed, isShown, mapDots, mapLines, mapNotice, mapReason, mapTitle, mapViewIds, mayHaveToSit, playedText, PLAYED_LEGEND, sittingText, MAP_POSITIONS, MAP_VIEWS,
   playerMap, readMapChoice, type MapPlayer, type MapView,
 } from "../../domain/view/player-map";
 import {
@@ -28,11 +28,12 @@ function Mark({ x, y, r, kind }: { x: number; y: number; r: number; kind: "free"
     : kind === "mine" ? <circle className="gd-map-mine" cx={x} cy={y} r={r} />
     : <circle className="gd-map-owned" cx={x} cy={y} r={Math.max(1, r - 1)} />;
 }
-function Legend({ big }: { big?: string }) {
+function Legend({ big, started }: { big?: string; started: boolean }) {
   return <div className="gd-map-legend">
     {([["free", "Free agent"], ["owned", "On a team"], ["mine", "Your team"]] as const).map(([kind, label]) =>
       <span key={kind}><svg viewBox="0 0 24 24" aria-hidden="true"><Mark x={12} y={12} r={6} kind={kind} /></svg>{label}</span>)}
     <span>Bigger: {big ?? "worth a look"}</span>
+    {started && <span>{PLAYED_LEGEND}</span>}
   </div>;
 }
 
@@ -54,6 +55,7 @@ function Details({ m, data, player: p, by, onClose, closeRef, style }: {
     <h3>{p.name}</h3>
     <button ref={closeRef} type="button" className="gd-map-close" aria-label="Close" onClick={onClose}>×</button>
     <span className="gd-map-owner" data-free={p.free}>{owner}</span>
+    {(by === "week" || by === "bigGame") && hasPlayed(p) && <p className="gd-map-played">{playedText(p)}</p>}
     {reason && <p>{by === "bigGame" ? <b>{reason}</b> : reason}</p>}
     {by === "bigGame" && p.week?.bigGame?.signs.map((s) => <p key={s.key}><b>{s.title}: </b>{s.detail}</p>)}
     <dl>{rows.map(([label, value, rank]) => <div key={label}>
@@ -75,13 +77,13 @@ function Details({ m, data, player: p, by, onClose, closeRef, style }: {
 type Point = { x: number; y: number };
 type Gesture = { points: Map<number, Point>; travel: number; multi: boolean; distance: number | null };
 
-function BigGameList({ rows, selected, more, onMore, onPick }: {
-  rows: ReturnType<typeof bigGameList>; selected: string | null; more: boolean; onMore: () => void;
+function BigGameList({ rows, startedRows, selected, more, onMore, onPick }: {
+  rows: ReturnType<typeof bigGameList>; startedRows: ReturnType<typeof bigGameList>; selected: string | null; more: boolean; onMore: () => void;
   onPick: (id: string, button: HTMLButtonElement) => void;
 }) {
   return <aside className="gd-map-list">
     <h3>Likeliest big games</h3>
-    {!rows.length ? <p>Nobody here matches. Choose another position or team.</p> : <ol>
+    {!rows.length ? <p>{startedRows.length ? "Every game here has started." : "Nobody here matches. Choose another position or team."}</p> : <ol>
       {rows.slice(0, more ? 25 : 8).map(({ player: p, chance, usual, why }, i) => <li key={p.id}>
         <button type="button" className="gd-map-list-row" aria-pressed={selected === p.id} onClick={(e) => onPick(p.id, e.currentTarget)}>
           <span className="gd-map-list-rank">{i + 1}</span>
@@ -92,6 +94,17 @@ function BigGameList({ rows, selected, more, onMore, onPick }: {
       </li>)}
     </ol>}
     {rows.length > 8 && <button type="button" className="gd-map-more" onClick={onMore}>{more ? "Show fewer" : `Show ${Math.min(25, rows.length) - 8} more`}</button>}
+    {startedRows.length > 0 && <>
+      <h3>Already started</h3><ol>
+        {startedRows.slice(0, 5).map(({ player: p, chance, score }, i) => <li key={p.id}>
+          <button type="button" className="gd-map-list-row" aria-pressed={selected === p.id} onClick={(e) => onPick(p.id, e.currentTarget)}>
+            <span className="gd-map-list-rank">{i + 1}</span>
+            <b>{p.name}{(p.free || p.mine) && <span className="gd-map-list-tag" data-mine={p.mine}>{p.free ? "Free agent" : "Your team"}</span>}</b>
+            <strong>{score}</strong><small>{p.pos} v {p.week!.opponent} · MPPG {p.week!.mppg.toFixed(1)}</small><small>chance {chance}</small>
+          </button>
+        </li>)}
+      </ol>
+    </>}
   </aside>;
 }
 
@@ -122,6 +135,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
   const point = selected ? placed.find((d) => d.id === selected) : undefined;
   const found = useMemo(() => findOnMap(map, by, position, text, cooling), [map, by, position, text, cooling]);
   const list = useMemo(() => by === "bigGame" ? bigGameList(map, position, show) : [], [map, by, position, show]);
+  const startedList = useMemo(() => by === "bigGame" ? bigGameList(map, position, show, true) : [], [map, by, position, show]);
   const questionable = by === "bigGame" ? mayHaveToSit(map, position) : [];
   const sittingNames = mayHaveToSit(map, "All").filter((p) => sitting.has(p.id)).map((p) => p.name);
   const hasDots = dots.length > 0;
@@ -271,7 +285,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
       {by === "bigGame" && sittingNames.length > 0 && <div className="gd-map-what" role="status">
         <span>{sittingText(sittingNames)}</span><button type="button" onClick={() => { setSitting(new Set()); setSelected(null); }}>Clear</button>
       </div>}
-      <Legend big={view.big} />
+      <Legend big={view.big} started={placed.some((d) => d.started)} />
       {notice && <div className="gd-banner" role="note">{notice}</div>}
       <div className="gd-map-body" data-list={by === "bigGame"}>
       {!dots.length ? <p>{notice ?? "No one to show here."}</p> :
@@ -305,9 +319,9 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
               {placed.map((d) => {
                 const p = players.get(d.id)!, r = markRadius(d.marked, zoom.k);
                 const owner = p.free ? "Free agent" : p.mine ? "Your team" : teams.find((t) => t.id === p.owner)?.name ?? "";
-                return <g key={d.id} data-map-id={d.id} className="gd-map-dot" data-shown={d.shown}
+                return <g key={d.id} data-map-id={d.id} className="gd-map-dot" data-shown={d.shown} data-started={d.started}
                   role={d.shown ? "button" : undefined} tabIndex={d.shown && inside(d) ? 0 : undefined}
-                  aria-label={d.shown ? `${p.name}, ${p.pos} ${p.ranks.average}, ${owner}` : undefined}
+                  aria-label={d.shown ? `${p.name}, ${p.pos} ${p.ranks.average}, ${owner}${d.started ? ", game started" : ""}` : undefined}
                   onKeyDown={(e) => { if (d.shown && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); rowOpener.current = null; setSelected(d.id); } }}>
                   {d.selected && <circle className="gd-map-selected" cx={d.x} cy={d.y} r={r + 6} />}
                   <Mark x={d.x} y={d.y} r={r} kind={p.free ? "free" : p.mine ? "mine" : "owned"} />
@@ -316,7 +330,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
               {names.map((n) => {
                 const d = placed.find((p) => p.id === n.id)!;
                 const arrow = dots.find((p) => p.player.id === n.id)!.arrow;
-                return <g key={n.id} className="gd-map-name" data-marked={d.marked} aria-hidden="true">
+                return <g key={n.id} className="gd-map-name" data-marked={d.marked} data-started={d.started} aria-hidden="true">
                   {n.leader && <line className="gd-map-leader" x1={d.x} y1={d.y} x2={n.x} y2={n.y - 4} />}
                   <text x={n.x} y={n.y} textAnchor={n.anchor}>{arrow !== 0 && <tspan data-up={arrow > 0}>{arrow > 0 ? "▲ " : "▼ "}</tspan>}{d.text.replace(/^[▲▼] /, "")}</text>
                 </g>;
@@ -330,7 +344,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
           </div>
           {player && point && <Details m={m} data={data} player={player} by={by} onClose={close} closeRef={closeRef} style={selectedStyle} />}
         </div>}
-      {by === "bigGame" && <BigGameList rows={list} selected={selected} more={more} onMore={() => setMore(!more)} onPick={(id, button) => {
+      {by === "bigGame" && <BigGameList rows={list} startedRows={startedList} selected={selected} more={more} onMore={() => setMore(!more)} onPick={(id, button) => {
         rowOpener.current = button;
         if (selected === id) close(); else setSelected(id);
       }} />}

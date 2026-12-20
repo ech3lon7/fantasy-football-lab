@@ -1,6 +1,6 @@
 import { cmpId } from "./contracts";
 import { fundamentalsFor, type FundamentalsRow } from "./fundamentals";
-import { hasStarted, isOut, mppgOf, type CheckData } from "./start-check";
+import { hasStarted, isOut, mppgOf, weekScore, type CheckData } from "./start-check";
 import type { Model, Player } from "./valuation";
 
 // This week's ratings for the Scouting map (approved weekly-charts proposal): who is startable by both MPPG and
@@ -52,6 +52,8 @@ export interface WeekRating {
   startable: { mppg: boolean; fundamentals: boolean };
   // Null for quarterbacks, for players outside the tested pool and for anyone you marked as sitting.
   bigGame: BigGame | null;
+  // Null before kickoff. After it, his real points once the workbook has them; ready false means the workbook is too old.
+  played: { score: number | null; ready: boolean } | null;
 }
 export interface WeekRatings {
   players: Map<string, WeekRating>;
@@ -99,14 +101,14 @@ export function weekRatings(m: Model, data: CheckData, now: number, sitting: Rea
     if (list.length > last) cutoffs[pos] = { mppg: (byMppg[last - 1].mppg + byMppg[last].mppg) / 2, fundamentals: (byScore[last - 1].total + byScore[last].total) / 2 };
     const pool = new Set(pos === "QB" ? [] : ranked(list.filter((x) => x.forecast !== null), (x) => x.forecast!).slice(0, POOL * last).map((x) => x.id));
     for (const { id, p, row, mppg, total, forecast } of list) {
-      // Once his game has started there is nothing left to decide. He keeps his rank, so the others don't move.
-      if (hasStarted(m, data.weather, p, now)) continue;
+      // After kickoff he stays, with the ratings he had. A guess about who sits no longer applies to his game.
+      const started = hasStarted(m, data.weather, p, now), sits = (other: string) => !started && sitting.has(other);
       let bigGame: BigGame | null = null;
       const mates = pos !== "QB" && pool.has(id) && row.breakout ? (regulars.get(`${row.team}/${pos}`) ?? []).filter((x) => x.id !== id) : [];
-      for (const x of mates) if (x.questionable) questionable.set(x.id, { id: x.id, name: x.name, pos });
-      if (pos !== "QB" && pool.has(id) && !sitting.has(id) && row.breakout) {
+      if (!started) for (const x of mates) if (x.questionable) questionable.set(x.id, { id: x.id, name: x.name, pos });
+      if (pos !== "QB" && pool.has(id) && !sits(id) && row.breakout) {
         const facts = row.breakout;
-        const gone = mates.filter((x) => x.out || sitting.has(x.id)), signs: BreakoutSign[] = [];
+        const gone = mates.filter((x) => x.out || sits(x.id)), signs: BreakoutSign[] = [];
         const jumped = facts.snaps !== null && facts.seasonSnaps !== null && facts.snaps - facts.seasonSnaps >= SNAP_JUMP - 1e-9;
         if (gone.length && (facts.snaps ?? 0) >= HALF_SNAPS) signs.push({ key: "next_man_up", title: "Next man up", detail: `${listed(gone.map((x) => x.name))} out. He played ${percent(facts.snaps!)} of snaps last game.` });
         if (pos !== "RB" && ((facts.targets ?? 0) >= HEAVY_TARGETS || (facts.targetShare ?? 0) >= HEAVY_SHARE)) signs.push({ key: "heavy_workload", title: "Heavy workload", detail: `${(facts.targets ?? 0).toFixed(1)} targets a game, ${percent(facts.targetShare ?? 0)} of the team's, over his last 3.` });
@@ -116,7 +118,7 @@ export function weekRatings(m: Model, data: CheckData, now: number, sitting: Rea
         };
       }
       const ranks = { mppg: mppgRank.get(id)!, fundamentals: scoreRank.get(id)! };
-      players.set(id, { mppg, fundamentals: total, opponent: row.opp, groups: row.groups, ranks, startable: { mppg: ranks.mppg <= last, fundamentals: ranks.fundamentals <= last }, bigGame });
+      players.set(id, { mppg, fundamentals: total, opponent: row.opp, groups: row.groups, ranks, startable: { mppg: ranks.mppg <= last, fundamentals: ranks.fundamentals <= last }, bigGame, played: started ? weekScore(m, data.weather, p) : null });
     }
   }
   return { players, cutoffs, questionable: [...questionable.values()].sort((a, b) => a.name.localeCompare(b.name) || cmpId(a.id, b.id)), hasForecast: !!forecasts, hasFacts: rows.some((r) => r.breakout) };

@@ -145,6 +145,7 @@
 :root[data-gameday] .gd-map-selected { fill: none; stroke: var(--gd-ink); stroke-width: 3; }
 :root[data-gameday] .gd-map-dot[data-shown="true"] { cursor: pointer; }
 :root[data-gameday] .gd-map-dot[data-shown="false"] { opacity: .16; pointer-events: none; }
+:root[data-gameday] .gd-map-dot[data-started="true"][data-shown="true"] { opacity: .45; }
 :root[data-gameday] .gd-map-name { pointer-events: none; }
 :root[data-gameday] .gd-map-name text {
   fill: var(--gd-ink);
@@ -156,6 +157,7 @@
   stroke-linejoin: round;
 }
 :root[data-gameday] .gd-map-name[data-marked="true"] text { font-size: 14px; font-weight: 700; }
+:root[data-gameday] .gd-map-name[data-started="true"] text { fill: var(--gd-muted); font-weight: 500; opacity: 1; }
 :root[data-gameday] .gd-map-name tspan[data-up="true"],
 :root[data-gameday] .gd-map-line[data-good="true"] { fill: var(--gd-positive-ink); color: var(--gd-positive-ink); }
 :root[data-gameday] .gd-map-name tspan[data-up="false"],
@@ -225,6 +227,7 @@
 :root[data-gameday] .gd-map-card dd { margin: 0; text-align: right; font-weight: 700; }
 :root[data-gameday] .gd-map-card .gd-map-rank { font-weight: 500; }
 :root[data-gameday] .gd-map-card p { margin: 0; }
+:root[data-gameday] .gd-map-card .gd-map-played { font-weight: 700; }
 :root[data-gameday] .gd-map-card .gd-map-muted { color: var(--gd-muted); }
 .gd-map-groups { display: grid; gap: 3px; font-size: 13px; }
 .gd-map-groups > div { display: grid; grid-template-columns: auto 1fr 38px; gap: 3px 8px; align-items: center; }

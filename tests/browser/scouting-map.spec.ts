@@ -118,7 +118,7 @@ test("Worth grabbing counts match the players left in Cards", async ({ page }) =
 });
 
 // One synthetic NFL team supplies the regular and his backups. No private league data is used.
-async function seedWeeklyMaps(page: Page, nightly = true): Promise<string> {
+async function seedWeeklyMaps(page: Page, nightly = true, started = false): Promise<string> {
   const { dataset, files, questionable } = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     import { swapFinderFixture } from './tests/fixtures.ts';
     import { evaluate } from './src/domain/valuation.ts';
@@ -144,8 +144,24 @@ async function seedWeeklyMaps(page: Page, nightly = true): Promise<string> {
         groups: { Role: 4, 'Scoring chances': 2, Efficiency: 1, Matchup: 1, Game: 1, 'Depends on': 1 },
         stats: [], plays: { text: 'Active', rate: null }, situations: [], since: null,
         breakout: { games: 9, share: p.pos === 'RB' ? 0.4 : 0, lastWeek: week-1, snaps: 0.6, seasonSnaps: 0.6, targets: 0, targetShare: 0 } })) };
+    let weather;
+    if (${started}) {
+      dataset.tables.ModelContext[0].RefreshUTC = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const kickoffUTC = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+      weather = { version: 1, season, week, runUTC: time, credit: 'test', games: [...new Set(m.players.map(p => p.nfl))].map(home => ({
+        home, away: 'OPP', kickoffUTC, roof: 'indoors', temp: null, wind: null, gust: null, snow: null, rain: null
+      })) };
+      manifest.files['weather.json'] = entry;
+      for (const p of dataset.tables.ModelPlayers) {
+        p.Current_Actual_Games = String(p.PlayerID) === rb.id ? 1 : 0;
+        if (String(p.PlayerID) === rb.id) {
+          p.Season_Actual_Points = Number(p.ActualPoints) + 17.4;
+          p.Season_Games = Number(p.GamesPlayed) + 1;
+        }
+      }
+    }
     process.stdout.write(JSON.stringify({ dataset, questionable: rb.name, files: { 'manifest.json': manifest, 'players.json': identities,
-      'injuries.json': injuries, 'forecast.json': forecast, 'fundamentals.json': fundamentals } }));
+      'injuries.json': injuries, 'forecast.json': forecast, 'fundamentals.json': fundamentals, ...(weather ? { 'weather.json': weather } : {}) } }));
   `], { encoding: "utf8" })) as { dataset: Dataset; files: Record<string, unknown>; questionable: string };
   const state = initialState(dataset);
   const workspace: Workspace = { owner: "local", dataset, state: { ...state, filters: { ...state.filters, feelAnimation: "off" } }, datasetRevision: 0, stateRevision: 0, pendingDataset: false, pendingState: false, requestId: "synthetic-weekly", stateRequestId: "synthetic-weekly" };
@@ -174,6 +190,34 @@ async function seedWeeklyMaps(page: Page, nightly = true): Promise<string> {
 
 const chooseMap = (page: Page, name: string) => page.getByRole("group", { name: "Map by" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
 const bigRows = (page: Page) => page.locator(".gd-map-list-row");
+
+test("Best of the week keeps started games and shows the real score", async ({ page }) => {
+  const name = await seedWeeklyMaps(page, true, true);
+  await page.getByRole("group", { name: "Position" }).getByRole("button", { name: "RB" }).click();
+  await expect(page.getByRole("status")).toContainText("every game has started");
+  await expect(dots(page).first()).toBeVisible();
+  await expect(page.getByText("Faded: game started, with his score", { exact: true })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Find a player" }).fill(name);
+  await expect(page.getByRole("dialog", { name, exact: true })).toContainText("He scored 17.4 this week.");
+});
+
+test("Started breakout rows open cards and restore focus on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await seedWeeklyMaps(page, true, true);
+  await chooseMap(page, "Breakout games");
+  await page.getByRole("group", { name: "Position" }).getByRole("button", { name: "RB" }).click();
+  await expect(page.getByText("Every game here has started.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Already started" })).toBeVisible();
+  const row = bigRows(page).first();
+  await row.click();
+  const card = page.getByRole("dialog");
+  await expect(card).toBeVisible();
+  expect(await fits(page)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(row).toBeFocused();
+  expect(await fits(page)).toBe(true);
+});
 
 test("Map opens on Best of the week with both map groups", async ({ page }) => {
   await seedWeeklyMaps(page);

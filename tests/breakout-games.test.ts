@@ -3,7 +3,7 @@ import { swapFinderFixture } from "./fixtures";
 import { bigGameChance, chanceText, usualChance, weekRatings } from "../src/domain/breakout-games";
 import type { CheckData } from "../src/domain/start-check";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
-import { bigGameList, mapDots, mapReason, mapTitle, mayHaveToSit, playerMap, sittingText } from "../src/domain/view/player-map";
+import { bigGameList, mapDots, mapNotice, mapReason, mapTitle, mayHaveToSit, playedText, playerMap, sittingText } from "../src/domain/view/player-map";
 import { mapDomain, mapScale, NO_ZOOM, placeDots } from "../src/domain/view/map-layout";
 import { fundamentalsSchema } from "../src/storage/nflverse-data";
 
@@ -14,14 +14,15 @@ beforeAll(async () => { const d = await swapFinderFixture(20); base = evaluate(d
 type Facts = { games: number; share: number | null; lastWeek: number | null; snaps: number | null; seasonSnaps: number | null; targets: number | null; targetShare: number | null };
 interface Row {
   id: number; pos?: "QB" | "RB" | "WR" | "TE"; team?: string; owner?: string; espn?: number; forecast?: number; total?: number | null; report?: string;
-  facts?: Partial<Facts> | null; average?: number; recent?: number; games?: number; last?: number; inWorkbook?: boolean;
+  facts?: Partial<Facts> | null; score?: number; average?: number; recent?: number; games?: number; last?: number; inWorkbook?: boolean;
 }
 const FACTS: Facts = { games: 9, share: 0.05, lastWeek: 10, snaps: 0.6, seasonSnaps: 0.6, targets: 4, targetShare: 0.12 };
 // A league of exactly these players. ESPN, the forecast and fundamentals agree unless a case says otherwise.
-function league(rows: Row[], kickoff?: string): { m: Model; data: CheckData } {
+function league(rows: Row[], kickoff?: string, refreshed = "2026-11-13T11:00:00Z"): { m: Model; data: CheckData } {
   const template = base.players.find((p) => p.pos === "WR" && p.owner === "0")!, known = rows.filter((r) => r.inWorkbook !== false);
   const players = known.map((r): Player => ({
     ...template, id: String(r.id), name: `Test Player${r.id}`, pos: r.pos ?? "WR", nfl: r.team ?? "DEN", owner: r.owner ?? "0", games: r.games ?? 9, bye: 5, out: false, injury: "",
+    raw: { ...template.raw, ActualPoints: 90.1, Season_Actual_Points: r.score === undefined ? 90.1 : 90.1 + r.score, Current_Actual_Games: r.score === undefined ? 0 : 1 },
     weekly: r.espn ?? 10, actual: r.average ?? 10, recent: r.recent ?? r.average ?? 10, blendedExpected: r.average ?? 10,
   }));
   const contrib = { history: 0, usage: 0, lines: 0, qb: 0, other: 0 };
@@ -29,7 +30,7 @@ function league(rows: Row[], kickoff?: string): { m: Model; data: CheckData } {
   const entries = Object.fromEntries(rows.filter((r) => r.report).map((r) => [String(r.id), { report: r.report!, dnp: false, reserve: false, team: null }]));
   const m = {
     ...base, current: WEEK, players, byId: new Map(players.map((p) => [p.id, p])),
-    dataset: { ...base.dataset, tables: { ...base.dataset.tables, ModelHistory: known.map((r) => ({ PlayerID: String(r.id), Week: r.last ?? 10, Games: 1, Points: 10 })) } },
+    dataset: { ...base.dataset, tables: { ...base.dataset.tables, ModelContext: [{ ...base.dataset.tables.ModelContext[0], RefreshUTC: refreshed }], ModelHistory: known.map((r) => ({ PlayerID: String(r.id), Week: r.last ?? 10, Games: 1, Points: 10 })) } },
     availability: { version: 1, season: 2026, week: WEEK, entries, injuriesUTC: null, rostersUTC: null, forecast: { week: WEEK, runUTC: "2026-11-12T09:00:00Z", entries: forecast } },
   } as unknown as Model;
   const fundamentals = fundamentalsSchema.parse({
@@ -98,14 +99,12 @@ it("lets you mark a questionable regular as sitting, for the chances only", () =
   expect(sittingText(["A", "B", "C"])).toBe("If A, B and C sit. This is your guess, and only this chart uses it.");
 });
 
-it("leaves out quarterbacks' chances, MPPG 0, injured players, started games and files without the facts", () => {
+it("leaves out quarterbacks' chances, MPPG 0, injured players and files without the facts", () => {
   const r = rate([{ id: 1, pos: "QB", forecast: 18, espn: 18 }, { id: 2, espn: 0, forecast: 5 }, { id: 3, forecast: 9, report: "Out" }, { id: 4, forecast: 9 }, { id: 5 }]);
   expect(r.players.get("1")).toMatchObject({ bigGame: null, ranks: { mppg: 1 } });
   expect([r.players.has("2"), r.players.has("3"), r.players.has("4")]).toEqual([false, false, true]);
   // Without a forecast he still has MPPG and fundamentals, but no chance.
   expect(r.players.get("5")!.bigGame).toBeNull();
-  expect(rate([{ id: 4, forecast: 9 }], [], "2026-11-13T12:00:00Z").players.size).toBe(0);
-  expect(rate([{ id: 4, forecast: 9 }], [], "2026-11-13T12:00:01Z").players.size).toBe(1);
   const old = rate([{ id: 4, forecast: 9, facts: null }]);
   expect([old.hasFacts, old.players.get("4")!.bigGame]).toEqual([false, null]);
 });
@@ -159,4 +158,45 @@ it("names everyone on Trending, and only 14 marked players on a phone's weekly c
   const rows = Array.from({ length: 20 }, (_, i): Row => ({ id: i + 1, forecast: 10, total: 20 - i / 2, team: `T${i}`, facts: { targets: 10 } })), { m, data } = league(rows), map = playerMap(m, data, "1", NOW);
   const named = (by: "bigGame" | "trend", phone: boolean, k = 1) => { const dots = mapDots(map, by, "WR"), zoom = { ...NO_ZOOM, k }; return placeDots(dots, mapScale(mapDomain(dots, false, by), zoom, { width: 375, height: 460 }, false), zoom, "all", null, by, phone).filter((d) => d.named).length; };
   expect([named("bigGame", false), named("bigGame", true), named("bigGame", true, 1.6), named("trend", true)]).toEqual([20, 14, 20, 20]);
+});
+
+it("keeps a player after kickoff with the ratings he had, and ignores who sits for his game", () => {
+  const rows: Row[] = [{ id: 1, forecast: 8, score: 21.3 }, { id: 2, forecast: 9, report: "Questionable", facts: { share: 0.2 } }];
+  const before = rate(rows, [], "2026-11-13T12:00:01Z"), after = rate(rows, [], "2026-11-13T12:00:00Z"), sat = rate(rows, ["2"], "2026-11-13T12:00:00Z");
+  expect([before.players.get("1")!.played, before.questionable.length]).toEqual([null, 1]);
+  // Kicked off at noon; the workbook is from 11:00.
+  expect(after.players.get("1")!.played).toEqual({ score: null, ready: false });
+  expect(after.questionable).toEqual([]);
+  for (const id of ["1", "2"]) expect({ ...after.players.get(id)!, played: null }).toEqual(before.players.get(id));
+  expect(after.cutoffs).toEqual(before.cutoffs);
+  expect(sat).toEqual(after);
+});
+
+it("shows a real score only from a workbook refreshed 4 hours after kickoff", () => {
+  const rows: Row[] = [{ id: 1, forecast: 8, score: 21.3 }, { id: 2, forecast: 8 }, { id: 3, forecast: 8, score: 0 }, { id: 4, forecast: 8, team: "KC", score: 5 }];
+  const at = (refreshed: string) => { const { m, data } = league(rows, "2026-11-13T01:15:00Z", refreshed); return playerMap(m, data, "1", NOW); };
+  const get = (map: ReturnType<typeof at>, id: string) => map.players.find((p) => p.id === id)!;
+  const early = at("2026-11-13T05:14:59Z"), late = at("2026-11-13T05:15:00Z");
+  expect(playedText(get(early, "1"))).toBe("His game has started. Import a newer workbook after it ends to see his score.");
+  expect([get(early, "1"), get(late, "1"), get(late, "3")].map((p) => p.week!.played!.score)).toEqual([null, 21.3, 0]);
+  expect(playedText(get(late, "1"))).toBe(`He scored 21.3 this week. MPPG was ${get(late, "1").week!.mppg.toFixed(1)}.`);
+  expect(playedText(get(late, "2"))).toBe("Your workbook has no score for him this week.");
+  // His game has no kickoff time, so he counts as still to play.
+  expect([get(late, "4").week!.played, playedText(get(late, "4"))]).toEqual([null, ""]);
+  expect(bigGameList(late, "WR", "all").map((x) => x.player.id)).toEqual(["4"]);
+  expect(bigGameList(late, "WR", "all", true).map((x) => x.score).sort()).toEqual(["0.0", "21.3", "—"]);
+});
+
+it("counts only players still to play in the title, and draws started games behind with their scores", () => {
+  const rows = Array.from({ length: 6 }, (_, i): Row => ({ id: i + 1, forecast: 10, espn: 20 - i, total: 20 - i, team: i < 2 ? "DEN" : "KC", score: i === 0 ? 14.2 : undefined, facts: { targets: 10 } }));
+  const { m, data } = league(rows, "2026-11-13T01:15:00Z"), map = playerMap(m, data, "1", NOW), size = { width: 900, height: 640 };
+  const place = (by: "week" | "bigGame" | "best") => { const dots = mapDots(map, by, "WR"); return placeDots(dots, mapScale(mapDomain(dots, false, by), NO_ZOOM, size, false), NO_ZOOM, "all", null, by); };
+  expect(mapTitle(mapDots(map, "week", "WR"), "week", "WR")).toBe("Best of the week: WRs · 4 startable by both, 4 of them free · 2 more already started");
+  expect(mapTitle(mapDots(map, "bigGame", "WR"), "bigGame", "WR")).toBe("Breakout games: WRs · 4 with a sign, 4 of them free · 2 more already started");
+  expect(place("week").slice(0, 2).map((d) => [d.id, d.started, d.named]).sort()).toEqual([["1", true, true], ["2", true, true]]);
+  expect(place("week").find((d) => d.id === "1")!.text).toMatch(/ 14\.2$/);
+  expect(place("best").some((d) => d.started)).toBe(false);
+  const all = league(rows.slice(0, 2), "2026-11-13T01:15:00Z"), done = playerMap(all.m, all.data, "1", NOW);
+  expect(mapTitle(mapDots(done, "week", "WR"), "week", "WR")).toBe("Best of the week: WRs · every game has started");
+  expect(mapNotice(done, "week")).toBeNull();
 });

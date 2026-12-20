@@ -1,4 +1,4 @@
-import { BIG_GAME_TOP, isShown, type MapChoice, type MapDot, type MapView } from "./player-map";
+import { BIG_GAME_TOP, hasPlayed, isShown, type MapChoice, type MapDot, type MapView } from "./player-map";
 
 // The map's geometry: where dots, grid lines and names go on a chart of a given size. Nothing here knows about football.
 export const MAP_MARGIN = { left: 46, right: 16, top: 14, bottom: 46 };
@@ -60,29 +60,30 @@ export function niceTicks(a: number, b: number, count: number): number[] {
   return ticks;
 }
 
-// shown: he fits the Show choice; the others are faded. named: he gets a name when there is room.
-export interface PlacedDot { id: string; x: number; y: number; marked: boolean; shown: boolean; selected: boolean; named: boolean; priority: number; text: string }
+// shown: he fits the Show choice; the others are faded. started: his game has begun, on the two weekly charts that show it. named: he gets a name when there is room.
+export interface PlacedDot { id: string; x: number; y: number; marked: boolean; shown: boolean; started: boolean; selected: boolean; named: boolean; priority: number; text: string }
 export interface PlacedName { id: string; x: number; y: number; anchor: "start" | "middle" | "end"; leader: boolean }
 type Box = [number, number, number, number];
 const dotRadius = (marked: boolean, k: number) => (marked ? 7.5 : 5.5) * Math.min(1.7, 1 + (k - 1) * 0.12);
 export const markRadius = dotRadius;
 
-// Dots in screen pixels, in drawing order: faded ones first, then plain ones, then marked ones, with free agents on top.
+// Dots in screen pixels, in drawing order: faded ones first, then started games, then plain ones, then marked ones, with free agents on top.
 export function placeDots(dots: MapDot[], scale: MapScale, zoom: MapZoom, show: MapChoice["show"], selected: string | null, by?: MapView, phone = false): PlacedDot[] {
+  const weekly = by === "week" || by === "bigGame", begun = (p: MapDot["player"]) => weekly && hasPlayed(p);
   // Trending names everyone. On a phone, the two weekly charts name the 14 that matter most until you zoom in.
-  const rank = ({ player: p, y, marked }: MapDot) => (marked ? 20 : 0) + (p.free ? 6 : 0) + (p.mine ? 5 : 0) - p.ranks.average / 200 + (by === "bigGame" ? y * 60 : 0);
-  const few = phone && zoom.k < 1.6 && (by === "week" || by === "bigGame")
+  const rank = ({ player: p, y, marked }: MapDot) => (marked ? 20 : 0) + (p.free ? 6 : 0) + (p.mine ? 5 : 0) - p.ranks.average / 200 + (by === "bigGame" ? y * 60 : 0) - (begun(p) ? 15 : 0);
+  const few = phone && zoom.k < 1.6 && weekly
     ? new Set(dots.filter((d) => d.marked && isShown(d.player, show)).sort((a, b) => rank(b) - rank(a)).slice(0, PHONE_NAMES).map((d) => d.player.id)) : null;
   return dots.map((d) => {
     const { player: p, x, y, marked, arrow } = d;
-    const shown = isShown(p, show), chosen = p.id === selected;
+    const shown = isShown(p, show), chosen = p.id === selected, started = begun(p), score = started ? p.week!.played!.score : null;
     return { free: p.free, dot: {
-      id: p.id, x: scale.x(x), y: scale.y(y), marked, shown, selected: chosen,
+      id: p.id, x: scale.x(x), y: scale.y(y), marked, shown, started, selected: chosen,
       named: shown && (chosen || (few ? few.has(p.id) : marked || by === "trend" || show !== "all" || zoom.k >= 1.6 || (p.mine && zoom.k > 1.2))),
       priority: (chosen ? 100 : 0) + rank(d),
-      text: `${arrow ? (arrow > 0 ? "▲ " : "▼ ") : ""}${p.short}${p.out ? " (out)" : ""}`,
+      text: `${arrow ? (arrow > 0 ? "▲ " : "▼ ") : ""}${p.short}${p.out ? " (out)" : ""}${score === null ? "" : ` ${score.toFixed(1)}`}`,
     } };
-  }).sort((a, b) => Number(a.dot.shown) - Number(b.dot.shown) || Number(a.dot.marked) - Number(b.dot.marked) || Number(a.free) - Number(b.free)).map(({ dot }) => dot);
+  }).sort((a, b) => Number(a.dot.shown) - Number(b.dot.shown) || Number(b.dot.started) - Number(a.dot.started) || Number(a.dot.marked) - Number(b.dot.marked) || Number(a.free) - Number(b.free)).map(({ dot }) => dot);
 }
 
 // Put each name beside its dot without covering a dot or another name. A marked or chosen player with no room there gets

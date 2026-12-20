@@ -64,12 +64,24 @@ function gameOf(weather: WeatherData | null, p: Player) {
 }
 
 // Kickoff from the nightly weather file, or from the betting-lines schedule when that file is missing.
-export function hasStarted(m: Model, weather: WeatherData | null, p: Player, now: number): boolean {
+function kickoffOf(m: Model, weather: WeatherData | null, p: Player): number | null {
   const stored = gameOf(weather, p)?.kickoffUTC;
   const code = teamCode(p.nfl);
   const eastern = stored ? null : m.lines?.games.find((g) => g.week === m.current && (teamCode(g.home) === code || teamCode(g.away) === code))?.kickoffET;
-  const kickoff = stored ? Date.parse(stored) : eastern ? easternTime(eastern) : null;
+  return stored ? Date.parse(stored) : eastern ? easternTime(eastern) : null;
+}
+export function hasStarted(m: Model, weather: WeatherData | null, p: Player, now: number): boolean {
+  const kickoff = kickoffOf(m, weather, p);
   return kickoff !== null && now >= kickoff;
+}
+
+// A workbook refreshed this long after kickoff has the final score, not a running one.
+const GAME_MS = 4 * 60 * 60 * 1000;
+// His real points this week, or null. ready: the workbook is new enough to have them, so null then means no recorded game.
+export function weekScore(m: Model, weather: WeatherData | null, p: Player): { score: number | null; ready: boolean } {
+  const kickoff = kickoffOf(m, weather, p), refreshed = Date.parse(String(m.dataset.tables.ModelContext[0]?.RefreshUTC ?? ""));
+  const ready = kickoff !== null && refreshed >= kickoff + GAME_MS, season = p.raw.Season_Actual_Points, before = p.raw.ActualPoints;
+  return { ready, score: ready && num(p.raw.Current_Actual_Games) > 0 && typeof season === "number" ? Math.round((season - num(before)) * 100) / 100 : null };
 }
 
 // Measured on 2016-2026 outdoor games. Running backs, kickers and defenses have no weather sign.
