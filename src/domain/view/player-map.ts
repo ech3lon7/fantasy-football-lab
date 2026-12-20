@@ -173,7 +173,7 @@ export function readMapChoice(filters: Record<string, string>, teamIds: string[]
   // Breakout games has no quarterbacks; the saved position stays for the other maps.
   return { by, position: by === "bigGame" && saved === "QB" ? "WR" : saved, show, cooling: filters.scoutingMapCooling === "on" };
 }
-export const isShown = (p: MapPlayer, show: string) => show === "all" || (show === "free" ? p.free : show === "owned" ? !p.free : p.owner === show);
+export const isShown = (p: Pick<MapPlayer, "free" | "owner">, show: string) => show === "all" || (show === "free" ? p.free : show === "owned" ? !p.free : p.owner === show);
 
 // Whether his game this week has started. Only Best of the week and Breakout games use it.
 export const hasPlayed = (p: MapPlayer) => !!p.week?.played;

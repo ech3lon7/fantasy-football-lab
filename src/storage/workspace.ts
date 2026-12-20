@@ -42,6 +42,8 @@ export async function remove(owner: string, eraseNegotiations = true) {
   await tx.store.delete(owner);
   await tx.store.delete(`gem-tracking:${owner}`);
   await tx.store.delete(`previous-import:${owner}`);
+  // Saved map weeks exist only on this device, so signing out keeps them, like unsynced negotiations.
+  if (eraseNegotiations) await tx.store.delete(`map-weeks:${owner}`);
   // Explicit deletion includes private journal history; sign-out can retain account-scoped unsynced originals.
   if (eraseNegotiations)
     await tx.store.delete(

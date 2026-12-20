@@ -118,8 +118,10 @@
 :root[data-gameday] .gd-map-list-row[aria-pressed="true"] { background: var(--gd-surface-2); }
 .gd-map-list-rank { color: var(--gd-muted); font-weight: 600; }
 .gd-map-list-row strong { font: 700 22px/1 var(--gd-font-display); text-align: right; }
+.gd-map-list-row strong[data-big-game="true"] { color: var(--gd-positive-ink); }
 .gd-map-list-row small { grid-column: 2; color: var(--gd-muted); font-size: 13px; line-height: 1.3; }
 .gd-map-list-row small:nth-child(5) { grid-column: 3; text-align: right; white-space: nowrap; }
+.gd-map-list-row .gd-map-past-big { grid-column: 3; color: var(--gd-positive-ink); text-align: right; font-weight: 700; }
 .gd-map-list-row .gd-map-list-why { grid-column: 2 / 4; color: var(--gd-ink); }
 .gd-map-list-tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: var(--gd-selected); color: var(--gd-selected-ink); margin-left: 6px; white-space: nowrap; }
 .gd-map-list-tag[data-mine="true"] { background: var(--gd-ink); color: var(--gd-bg); }
@@ -146,6 +148,9 @@
 :root[data-gameday] .gd-map-dot[data-shown="true"] { cursor: pointer; }
 :root[data-gameday] .gd-map-dot[data-shown="false"] { opacity: .16; pointer-events: none; }
 :root[data-gameday] .gd-map-dot[data-started="true"][data-shown="true"] { opacity: .45; }
+:root[data-gameday] .gd-map-past-hit { fill: var(--gd-positive-ink); stroke: var(--gd-surface); stroke-width: 1px; }
+:root[data-gameday] .gd-map-past-miss { fill: var(--gd-surface); stroke: var(--gd-negative-ink); stroke-width: 2.5px; }
+:root[data-gameday] .gd-map-past-plain { fill: var(--gd-surface); stroke: var(--map-ring); stroke-width: 2px; }
 :root[data-gameday] .gd-map-name { pointer-events: none; }
 :root[data-gameday] .gd-map-name text {
   fill: var(--gd-ink);

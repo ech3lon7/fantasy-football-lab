@@ -64,7 +64,7 @@ function gameOf(weather: WeatherData | null, p: Player) {
 }
 
 // Kickoff from the nightly weather file, or from the betting-lines schedule when that file is missing.
-function kickoffOf(m: Model, weather: WeatherData | null, p: Player): number | null {
+export function kickoffOf(m: Model, weather: WeatherData | null, p: Player): number | null {
   const stored = gameOf(weather, p)?.kickoffUTC;
   const code = teamCode(p.nfl);
   const eastern = stored ? null : m.lines?.games.find((g) => g.week === m.current && (teamCode(g.home) === code || teamCode(g.away) === code))?.kickoffET;

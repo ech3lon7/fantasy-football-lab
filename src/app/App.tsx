@@ -43,6 +43,7 @@ import {
 } from "../ui/feel/feedback";
 import { PopoverLayer, PopoverProvider } from "../ui/popover/PopoverStack";
 import { FundamentalsContext } from "../features/next/fundamentalsContext";
+import { MapWeeksProvider } from "../features/next/mapWeeksContext";
 import { StartCheckProvider } from "../features/next/startCheckContext";
 import { usePlayerRowKeys } from "../ui/popover/rowNavigation";
 import { labTabForRoute, pageForRoute, sections } from "../domain/view/shell";
@@ -1834,6 +1835,8 @@ export default function App() {
         <PopoverProvider>
         <FundamentalsContext.Provider value={nflverseData?.fundamentals ?? null}>
         <StartCheckProvider weather={nflverseData?.weather ?? null} team={w?.state.preferredTeam ?? ""} lineupsRaw={w?.state.filters[starterLineupsKey]}>
+        {/* The imported workbook, never a what-if roster, is what gets saved. */}
+        <MapWeeksProvider m={realModel} owner={w?.owner ?? "local"}>
         {/* The single player card replaces the anchored popover and the player page. */}
         <PlayerCardProvider
           m={model}
@@ -1867,6 +1870,7 @@ export default function App() {
             <button type="button" aria-label="Dismiss" onClick={() => setAddNotice(null)}>×</button>
           </div>}
         </PlayerCardProvider>
+        </MapWeeksProvider>
         </StartCheckProvider>
         </FundamentalsContext.Provider>
       </PopoverProvider>

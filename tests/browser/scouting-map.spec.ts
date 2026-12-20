@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { initialState, type Dataset, type Workspace } from "../../src/domain/contracts";
+import type { MapWeeks } from "../../src/domain/map-weeks";
 import { seedLabelWhy } from "./label-why-seed";
 
 // Use the existing synthetic league. No nightly forecast is available in this fixture.
@@ -118,7 +119,7 @@ test("Worth grabbing counts match the players left in Cards", async ({ page }) =
 });
 
 // One synthetic NFL team supplies the regular and his backups. No private league data is used.
-async function seedWeeklyMaps(page: Page, nightly = true, started = false): Promise<string> {
+async function seedWeeklyMaps(page: Page, nightly = true, started = false, upcoming = false, openMapView = true): Promise<string> {
   const { dataset, files, questionable } = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     import { swapFinderFixture } from './tests/fixtures.ts';
     import { evaluate } from './src/domain/valuation.ts';
@@ -145,14 +146,14 @@ async function seedWeeklyMaps(page: Page, nightly = true, started = false): Prom
         stats: [], plays: { text: 'Active', rate: null }, situations: [], since: null,
         breakout: { games: 9, share: p.pos === 'RB' ? 0.4 : 0, lastWeek: week-1, snaps: 0.6, seasonSnaps: 0.6, targets: 0, targetShare: 0 } })) };
     let weather;
-    if (${started}) {
-      dataset.tables.ModelContext[0].RefreshUTC = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-      const kickoffUTC = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+    if (${started || upcoming}) {
+      if (${started}) dataset.tables.ModelContext[0].RefreshUTC = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const kickoffUTC = new Date(Date.now() + (${upcoming} ? 24 : -6) * 60 * 60 * 1000).toISOString();
       weather = { version: 1, season, week, runUTC: time, credit: 'test', games: [...new Set(m.players.map(p => p.nfl))].map(home => ({
         home, away: 'OPP', kickoffUTC, roof: 'indoors', temp: null, wind: null, gust: null, snow: null, rain: null
       })) };
       manifest.files['weather.json'] = entry;
-      for (const p of dataset.tables.ModelPlayers) {
+      if (${started}) for (const p of dataset.tables.ModelPlayers) {
         p.Current_Actual_Games = String(p.PlayerID) === rb.id ? 1 : 0;
         if (String(p.PlayerID) === rb.id) {
           p.Season_Actual_Points = Number(p.ActualPoints) + 17.4;
@@ -184,12 +185,92 @@ async function seedWeeklyMaps(page: Page, nightly = true, started = false): Prom
     db.close();
   }, workspace);
   await page.goto("./#/players"); await page.reload();
-  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Map" }).click();
+  if (openMapView) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Map" }).click();
   return questionable;
 }
 
 const chooseMap = (page: Page, name: string) => page.getByRole("group", { name: "Map by" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
 const bigRows = (page: Page) => page.locator(".gd-map-list-row");
+
+async function savedWeeks(page: Page, moveToPreviousWeek = false): Promise<number[]> {
+  return page.evaluate(async (move) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("fantasy-football-lab", 1);
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction("current", move ? "readwrite" : "readonly"), store = tx.objectStore("current");
+    const record = await new Promise<MapWeeks | undefined>((resolve, reject) => {
+      const request = store.get("map-weeks:local");
+      request.onsuccess = () => resolve(request.result as MapWeeks | undefined); request.onerror = () => reject(request.error);
+    });
+    if (move && record) {
+      for (const week of record.weeks) if (week.week === 10) week.week = 9;
+      store.put(record, "map-weeks:local");
+    }
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+    return record?.weeks.map((w) => w.week) ?? [];
+  }, moveToPreviousWeek);
+}
+
+async function finishSavedWeek(page: Page) {
+  await seedWeeklyMaps(page, true, false, true);
+  await expect.poll(() => savedWeeks(page)).toContain(10);
+  expect(await savedWeeks(page, true)).toContain(9);
+  await page.reload();
+}
+
+test("The app saves this week before the map opens, without offering a past week", async ({ page }) => {
+  await seedWeeklyMaps(page, true, false, true, false);
+  await expect.poll(() => savedWeeks(page)).toContain(10);
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Map" }).click();
+  await expect(page.getByRole("combobox", { name: "Week" })).toHaveCount(0);
+});
+
+test("Best of the week opens a saved week and restores the live map", async ({ page }) => {
+  await finishSavedWeek(page);
+  const week = page.getByRole("combobox", { name: "Week" });
+  await expect(week.getByRole("option", { name: "Week 9" })).toHaveCount(1);
+  await week.selectOption("9");
+  await expect(page.getByRole("status")).toContainText("Best of the week, Week 9");
+  await expect(page.locator(".gd-map-panel > p b")).toContainText("Startable by both:");
+  const dot = dots(page).first();
+  await expect(dot).toBeVisible(); await dot.focus(); await dot.press("Enter");
+  const card = page.getByRole("dialog");
+  await expect(card).toContainText("What the map said before the game");
+  await page.keyboard.press("Escape"); await expect(card).toHaveCount(0); await expect(dot).toBeFocused();
+  await week.selectOption("this");
+  await expect(page.getByRole("status")).toContainText("Best of the week:");
+});
+
+test("Breakout games uses the saved week without the sitting controls", async ({ page }) => {
+  await finishSavedWeek(page);
+  const week = page.getByRole("combobox", { name: "Week" });
+  await week.selectOption("9"); await chooseMap(page, "Breakout games");
+  await expect(week).toHaveValue("9");
+  await expect(page.getByRole("heading", { name: "Highest chances that week" })).toBeVisible();
+  await expect(page.getByText("Questionable. Who sits?")).toHaveCount(0);
+  await chooseMap(page, "Trending");
+  await expect(week).toHaveCount(0);
+});
+
+test("Both saved maps and their cards fit a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await finishSavedWeek(page);
+  await page.getByRole("combobox", { name: "Week" }).selectOption("9");
+  for (const name of ["Best of the week", "Breakout games"]) {
+    await chooseMap(page, name);
+    expect(await fits(page)).toBe(true);
+    const dot = dots(page).first();
+    await expect(dot).toBeVisible(); await dot.focus(); await dot.press("Space");
+    const card = page.getByRole("dialog");
+    await expect(card).toBeVisible(); expect(await fits(page)).toBe(true);
+    await page.keyboard.press("Escape"); await expect(card).toHaveCount(0); await expect(dot).toBeFocused();
+    expect(await fits(page)).toBe(true);
+  }
+});
 
 test("Best of the week keeps started games and shows the real score", async ({ page }) => {
   const name = await seedWeeklyMaps(page, true, true);

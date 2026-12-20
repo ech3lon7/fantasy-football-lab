@@ -1,3 +1,4 @@
+import type { PastDot } from "../map-weeks";
 import { BIG_GAME_TOP, hasPlayed, isShown, type MapChoice, type MapDot, type MapView } from "./player-map";
 
 // The map's geometry: where dots, grid lines and names go on a chart of a given size. Nothing here knows about football.
@@ -84,6 +85,20 @@ export function placeDots(dots: MapDot[], scale: MapScale, zoom: MapZoom, show: 
       text: `${arrow ? (arrow > 0 ? "▲ " : "▼ ") : ""}${p.short}${p.out ? " (out)" : ""}${score === null ? "" : ` ${score.toFixed(1)}`}`,
     } };
   }).sort((a, b) => Number(a.dot.shown) - Number(b.dot.shown) || Number(b.dot.started) - Number(a.dot.started) || Number(a.dot.marked) - Number(b.dot.marked) || Number(a.free) - Number(b.free)).map(({ dot }) => dot);
+}
+
+// A saved week's dots: picks are big, and picks and hits are named. On a phone, only the 14 that matter most until you zoom in.
+export function placePast(dots: PastDot[], scale: MapScale, zoom: MapZoom, show: MapChoice["show"], selected: string | null, phone = false): PlacedDot[] {
+  const matters = (d: PastDot) => d.marked || d.mark === "hit", rank = (d: PastDot) => (d.marked ? 20 : 0) + (d.mark === "hit" ? 10 : 0) + (d.player.mine ? 5 : 0) + (d.player.score ?? 0) / 10;
+  const few = phone && zoom.k < 1.6 ? new Set(dots.filter((d) => matters(d) && isShown(d.player, show)).sort((a, b) => rank(b) - rank(a)).slice(0, PHONE_NAMES).map((d) => d.player.id)) : null;
+  return dots.map((d): PlacedDot => {
+    const { player: p } = d, shown = isShown(p, show), chosen = p.id === selected;
+    return {
+      id: p.id, x: scale.x(d.x), y: scale.y(d.y), marked: d.marked, shown, started: false, selected: chosen,
+      named: shown && (chosen || (few ? few.has(p.id) : matters(d) || show !== "all" || zoom.k >= 1.6)),
+      priority: (chosen ? 100 : 0) + rank(d), text: `${p.short}${p.score === null ? "" : ` ${p.score.toFixed(1)}`}`,
+    };
+  }).sort((a, b) => Number(a.shown) - Number(b.shown) || Number(a.marked) - Number(b.marked));
 }
 
 // Put each name beside its dot without covering a dot or another name. A marked or chosen player with no room there gets
