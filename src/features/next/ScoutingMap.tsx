@@ -4,7 +4,8 @@ import type { CheckData } from "../../domain/start-check";
 import type { Model } from "../../domain/valuation";
 import { chanceText } from "../../domain/breakout-games";
 import { findPast, gradeText, PAST_LEGEND, pastDots, pastList, pastReason, pastTitle, pastWeek, pastWeeks, resultText, totalText, type PastMark, type PastPlayer, type PastView, type PastWeek } from "../../domain/map-weeks";
-import { signedPoints } from "../../domain/fundamentals";
+import { headToHead, signedPoints } from "../../domain/fundamentals";
+import { compareWith, helpedOn, helpText, isTossUp, movesOn, movesText, RING_LEGEND, teamLine, teamView, usesTeam } from "../../domain/view/map-team";
 import { FUNDAMENTAL_GROUPS } from "../../storage/nflverse-data";
 import {
   bigGameList, COOLING_HOW, findOnMap, hasPlayed, isShown, mapDots, mapLines, mapNotice, mapReason, mapTitle, mapViewIds, mayHaveToSit, playedText, PLAYED_LEGEND, sittingText, MAP_POSITIONS, MAP_VIEWS,
@@ -17,7 +18,9 @@ import {
 import { PlayerName } from "../../ui/PlayerName";
 import { Segmented } from "../../ui/primitives";
 import { PickupVerdict } from "./StartCheck";
-import { useMapWeeks } from "./mapWeeksContext";
+import { useMapFirst, useMapWeeks } from "./mapWeeksContext";
+import { useStartCheck } from "./startCheckContext";
+import { HeadToHeadView } from "./HeadToHead";
 
 const positions = [...MAP_POSITIONS, "All"] as const;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -31,11 +34,12 @@ function Mark({ x, y, r, kind }: { x: number; y: number; r: number; kind: "free"
     : kind === "mine" ? <circle className="gd-map-mine" cx={x} cy={y} r={r} />
     : <circle className="gd-map-owned" cx={x} cy={y} r={Math.max(1, r - 1)} />;
 }
-function Legend({ big, started }: { big?: string; started: boolean }) {
+function Legend({ big, started, ring }: { big?: string; started: boolean; ring?: string }) {
   return <div className="gd-map-legend">
     {([["free", "Free agent"], ["owned", "On a team"], ["mine", "Your team"]] as const).map(([kind, label]) =>
       <span key={kind}><svg viewBox="0 0 24 24" aria-hidden="true"><Mark x={12} y={12} r={6} kind={kind} /></svg>{label}</span>)}
     <span>Bigger: {big ?? "worth a look"}</span>
+    {ring && <span>{ring}</span>}
     {started && <span>{PLAYED_LEGEND}</span>}
   </div>;
 }
@@ -94,9 +98,10 @@ function PastGameList({ past, position, show, selected, onPick }: {
   </aside>;
 }
 
-function Details({ m, data, player: p, by, onClose, closeRef, style }: {
+function Details({ m, data, player: p, by, onClose, closeRef, style, moveText, compare, onCompare, onSomeoneElse }: {
   m: Model; data: CheckData; player: MapPlayer; by: MapView; onClose: () => void;
   closeRef: React.RefObject<HTMLButtonElement | null>; style?: React.CSSProperties;
+  moveText?: string; compare: { id: string; name: string } | null; onCompare: (id: string) => void; onSomeoneElse: () => void;
 }) {
   const owner = p.free ? "Free agent" : p.mine ? "Your team" : str(m.dataset.tables.ModelTeams.find((t) => str(t.TeamID) === p.owner)?.TeamName);
   const reason = mapReason(p, by), lines = mapLines(m, data, p.id), actual = m.byId.get(p.id)!;
@@ -113,6 +118,7 @@ function Details({ m, data, player: p, by, onClose, closeRef, style }: {
     <button ref={closeRef} type="button" className="gd-map-close" aria-label="Close" onClick={onClose}>×</button>
     <span className="gd-map-owner" data-free={p.free}>{owner}</span>
     {(by === "week" || by === "bigGame") && hasPlayed(p) && <p className="gd-map-played">{playedText(p)}</p>}
+    {moveText && <p>{moveText}</p>}
     {reason && <p>{by === "bigGame" ? <b>{reason}</b> : reason}</p>}
     {by === "bigGame" && p.week?.bigGame?.signs.map((s) => <p key={s.key}><b>{s.title}: </b>{s.detail}</p>)}
     <dl>{rows.map(([label, value, rank]) => <div key={label}>
@@ -127,12 +133,17 @@ function Details({ m, data, player: p, by, onClose, closeRef, style }: {
     </>}
     {!weekly && lines.map((line) => <p key={line.title} className="gd-map-line" data-good={line.good}>{line.good ? "▲" : "▼"} {line.title}</p>)}
     {!p.mine && <div className="gd-map-verdict"><span>For your team</span><PickupVerdict m={m} id={p.id} /></div>}
+    <div className="gd-map-compare-buttons">
+      {compare && <button type="button" onClick={() => onCompare(compare.id)}>Compare with {compare.name}</button>}
+      <button type="button" onClick={onSomeoneElse}>Compare with someone else</button>
+    </div>
     <PlayerName p={actual} className="gd-map-open">Open player card</PlayerName>
   </div>;
 }
 
 type Point = { x: number; y: number };
 type Gesture = { points: Map<number, Point>; travel: number; multi: boolean; distance: number | null };
+type Comparison = { first: string; second: string };
 
 function BigGameList({ rows, startedRows, selected, more, onMore, onPick }: {
   rows: ReturnType<typeof bigGameList>; startedRows: ReturnType<typeof bigGameList>; selected: string | null; more: boolean; onMore: () => void;
@@ -180,6 +191,12 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
   useEffect(() => { setSitting(new Set()); }, [m.current]);
   const map = useMemo(() => playerMap(m, data, team, now, sitting), [m, data, team, now, sitting]);
   const dots = useMemo(() => mapDots(map, by, position, cooling), [map, by, position, cooling]);
+  const { lineupsRaw } = useStartCheck(m), first = useMapFirst();
+  const mine = useMemo(() => past ? null : teamView(m, data, team, lineupsRaw, now, map.players), [past, m, data, team, lineupsRaw, now, map.players]);
+  const helped = useMemo(() => helpedOn(mine, by), [mine, by]);
+  const line = useMemo(() => teamLine(m, mine, by, position), [m, mine, by, position]);
+  const help = useMemo(() => helpText(dots, mine, by), [dots, mine, by]);
+  const moves = useMemo(() => past ? [] : movesOn(dots, by, first, m), [past, dots, by, first, m]);
   const oldDots = useMemo(() => past && pastBy ? pastDots(past, pastBy, position) : [], [past, pastBy, position]);
   const players = useMemo(() => new Map(dots.map((d) => [d.player.id, d.player])), [dots]);
   const oldPlayers = useMemo(() => new Map(oldDots.map((d) => [d.player.id, d])), [oldDots]);
@@ -187,15 +204,17 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
   const [zoom, setZoom] = useState<MapZoom>(NO_ZOOM), zoomRef = useRef<MapZoom>(NO_ZOOM);
   const [size, setSize] = useState<MapSize>({ width: 900, height: 640 });
   const [selected, setSelected] = useState<string | null>(null), [text, setText] = useState("");
+  const [waiting, setWaiting] = useState<string | null>(null), [comparison, setComparison] = useState<Comparison | null>(null);
   const [more, setMore] = useState(false);
   const [cardHeight, setCardHeight] = useState(0);
   const chart = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), closeRef = useRef<HTMLButtonElement>(null);
+  const mapRoot = useRef<HTMLDivElement>(null), compareHeading = useRef<HTMLHeadingElement>(null);
   const rowOpener = useRef<HTMLButtonElement | null>(null);
   const gesture = useRef<Gesture>({ points: new Map(), travel: 0, multi: false, distance: null });
   const clipId = useId(), view = MAP_VIEWS[by], notice = past ? null : mapNotice(map, by);
   const totals = useMemo(() => pastBy ? totalText(saved, m, pastBy, position) : "", [saved, m, pastBy, position]);
   const scale = useMemo(() => mapScale(domain, zoom, size, by === "ranks"), [domain, zoom, size, by]);
-  const placed = useMemo(() => past ? placePast(oldDots, scale, zoom, show, selected, size.width < 600) : placeDots(dots, scale, zoom, show, selected, by, size.width < 600), [past, oldDots, dots, scale, zoom, show, selected, by, size.width]);
+  const placed = useMemo(() => past ? placePast(oldDots, scale, zoom, show, selected, size.width < 600) : placeDots(dots, scale, zoom, show, selected, by, size.width < 600, helped), [past, oldDots, dots, scale, zoom, show, selected, by, size.width, helped]);
   const names = useMemo(() => placeNames(placed, zoom.k, size), [placed, zoom.k, size]);
   const player = !past && selected ? players.get(selected) : undefined;
   const pastPlayer = past && selected ? oldPlayers.get(selected)?.player : undefined;
@@ -206,7 +225,23 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
   const questionable = by === "bigGame" && !past ? mayHaveToSit(map, position) : [];
   const sittingNames = mayHaveToSit(map, "All").filter((p) => sitting.has(p.id)).map((p) => p.name);
   const hasDots = placed.length > 0;
+  const duel = useMemo(() => comparison ? headToHead(m, data.fundamentals, comparison.first, comparison.second) : null, [m, data.fundamentals, comparison]);
   useEffect(() => { if (selected && !player && !pastPlayer) setSelected(null); }, [selected, player, pastPlayer]);
+  useEffect(() => {
+    if (past || (waiting && !m.byId.has(waiting))) setWaiting(null);
+    if (past || (comparison && (!m.byId.has(comparison.first) || !m.byId.has(comparison.second)))) setComparison(null);
+  }, [past, m, waiting, comparison]);
+  useLayoutEffect(() => {
+    if (!comparison) return;
+    compareHeading.current?.focus({ preventScroll: true });
+    compareHeading.current?.scrollIntoView({ block: "start" });
+  }, [comparison]);
+  useEffect(() => {
+    if (!waiting) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector('[aria-modal="true"]')) { e.preventDefault(); setWaiting(null); } };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [waiting]);
   const applyZoom = useCallback((next: MapZoom) => { zoomRef.current = next; setZoom(next); }, []);
   const reset = () => applyZoom(NO_ZOOM);
   const zoomAround = useCallback((factor: number, at: Point) => {
@@ -249,6 +284,24 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
     rowOpener.current = null;
     if (id) requestAnimationFrame(() => row ? row.focus() : svg.current?.querySelector<SVGGElement>(`[data-map-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }));
   }, [selected]);
+  const startComparison = (firstId: string, secondId: string) => {
+    if (firstId === secondId) return;
+    rowOpener.current = null; setSelected(null); setWaiting(null); setComparison({ first: firstId, second: secondId });
+  };
+  const choosePlayer = (id: string, button?: HTMLButtonElement) => {
+    if (waiting) { startComparison(waiting, id); return; }
+    rowOpener.current = button ?? null;
+    if (button && selected === id) close(); else setSelected(id);
+  };
+  const waitForPlayer = (id: string) => { rowOpener.current = null; setSelected(null); setWaiting(id); };
+  const closeComparison = () => {
+    const id = comparison?.first;
+    setComparison(null);
+    requestAnimationFrame(() => {
+      const dot = id ? svg.current?.querySelector<SVGGElement>(`[data-map-id="${CSS.escape(id)}"][tabindex="0"]`) : null;
+      if (dot) dot.focus({ preventScroll: true }); else (chart.current ?? mapRoot.current)?.focus();
+    });
+  };
   useEffect(() => {
     if (!selected) return;
     const key = (e: KeyboardEvent) => {
@@ -298,24 +351,25 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
     g.points.delete(e.pointerId); g.distance = null;
     if (cancelled || g.multi || g.travel > 6) return;
     const p = at(e), hit = nearestDot(placed.filter((d) => d.shown && inside(d)), p.x, p.y);
-    if (hit) { rowOpener.current = null; setSelected(hit.id); }
+    if (hit) choosePlayer(hit.id);
     else if (selected) close();
   };
   const center = () => point ? { x: point.x, y: point.y } : { x: size.width / 2, y: size.height / 2 };
   const search = (value: string) => {
     setText(value);
-    const match = findOnMap(map, by, position, value, cooling);
+    const match = past ? findPast(past, position, value) : findOnMap(map, by, position, value, cooling);
     if (!match) return;
+    if (waiting === match.id) return;
     const patch: Record<string, string> = {};
     if (position !== "All" && match.pos !== position) patch.scoutingMapPosition = match.pos;
     if (!isShown(match, show)) patch.scoutingMapShow = "all";
     if (Object.keys(patch).length) onFilters(patch);
-    rowOpener.current = null; reset(); setSelected(match.id);
+    reset(); choosePlayer(match.id);
   };
-  const pickRow = (id: string, button: HTMLButtonElement) => {
-    rowOpener.current = button;
-    if (selected === id) close(); else setSelected(id);
-  };
+  const pickRow = (id: string, button: HTMLButtonElement) => choosePlayer(id, button);
+  const compareDots = comparison ? [placed.find((d) => d.id === comparison.first), placed.find((d) => d.id === comparison.second)] : [];
+  const moved = new Map(moves.map((move) => [move.id, move]));
+  const compareTarget = player ? compareWith(mine, player) : null;
   const diagonal = by === "breakout" || by === "ranks";
   const low = Math.max(Math.min(...domain.x), Math.min(...domain.y)), high = Math.min(Math.max(...domain.x), Math.max(...domain.y));
   const labelAt = low + (high - low) * 0.75, lx = scale.x(labelAt), ly = scale.y(labelAt);
@@ -325,7 +379,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
     left: clamp(point.x + 330 < size.width ? point.x + 20 : point.x - 330, 6, Math.max(6, size.width - 316)),
     top: clamp(point.y - cardHeight / 2, 6, Math.max(6, size.height - cardHeight - 6)),
   } : undefined;
-  return <div className="gd-map-view">
+  return <div className="gd-map-view" ref={mapRoot} tabIndex={-1}>
     <div className="gd-map-views" role="group" aria-label="Map by">{(["This week", "The season"] as const).map((group) =>
       <div key={group} className="gd-map-view-group" role="group" aria-label={group}>
         <h3>{group}</h3><div>{mapViewIds.filter((id) => MAP_VIEWS[id].group === group).map((id) =>
@@ -341,6 +395,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
       </select></label>
       {(by === "week" || by === "bigGame") && weeks.length > 0 && <label>Week <select aria-label="Week" value={chosen ? String(chosen.week) : "this"} onChange={(e) => {
         setWeek(e.target.value === "this" ? null : Number(e.target.value)); reset(); setSelected(null);
+        if (e.target.value !== "this") { setComparison(null); setWaiting(null); }
       }}><option value="this">This week</option>{weeks.map((w) => <option key={w.week} value={w.week}>Week {w.week}</option>)}</select></label>}
       {by === "trend" && <button type="button" className="gd-map-cooling" role="switch" aria-checked={cooling} onClick={() => {
         reset(); setSelected(null); onFilters({ scoutingMapCooling: cooling ? "off" : "on" });
@@ -351,6 +406,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
     <section className="gd-map-panel">
       <h2 role="status">{past && pastBy ? pastTitle(past, pastBy, position) : mapTitle(dots, by, position, cooling)}</h2>
       {past && pastBy ? <><p><b>{gradeText(past, pastBy, position)}</b></p>{totals && <p>{totals}</p>}</> : <p>{by === "trend" && cooling ? COOLING_HOW : view.how}</p>}
+      {!past && (help || moves.length > 0) && <p>{help && <b>{help}</b>}{help && moves.length > 0 && " "}{movesText(moves)}</p>}
       {questionable.length > 0 && <div className="gd-map-if" role="group" aria-label="Questionable. Who sits?">
         <span>Questionable. Who sits?</span>{questionable.map((p) => <button type="button" key={p.id} aria-pressed={sitting.has(p.id)} onClick={() => {
           setSitting((old) => { const next = new Set(old); if (next.has(p.id)) next.delete(p.id); else next.add(p.id); return next; });
@@ -360,11 +416,12 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
       {by === "bigGame" && !past && sittingNames.length > 0 && <div className="gd-map-what" role="status">
         <span>{sittingText(sittingNames)}</span><button type="button" onClick={() => { setSitting(new Set()); setSelected(null); }}>Clear</button>
       </div>}
-      {pastBy ? <PastLegend by={pastBy} /> : <Legend big={view.big} started={placed.some((d) => d.started)} />}
+      {pastBy ? <PastLegend by={pastBy} /> : <Legend big={view.big} started={placed.some((d) => d.started)} ring={mine && usesTeam(by) ? RING_LEGEND(by) : undefined} />}
+      {waiting && <div className="gd-map-what" role="status"><span>Tap a player to compare with {m.byId.get(waiting)?.name}.</span><button type="button" onClick={() => setWaiting(null)}>Cancel</button></div>}
       {notice && <div className="gd-banner" role="note">{notice}</div>}
       <div className="gd-map-body" data-list={by === "bigGame"}>
       {!hasDots ? <p>{notice ?? "No one to show here."}</p> :
-        <div ref={chart} className="gd-map-chart" data-zoomed={zoom.k > 1}
+        <div ref={chart} className="gd-map-chart" tabIndex={-1} data-zoomed={zoom.k > 1}
           onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={(e) => pointerUp(e)} onPointerCancel={(e) => pointerUp(e, true)}>
           <svg ref={svg} width="100%" height="100%" viewBox={`0 0 ${size.width} ${size.height}`} role="group" aria-label="Player map">
             <defs><clipPath id={clipId}><rect x={plot.x} y={plot.y} width={plot.width} height={plot.height} /></clipPath></defs>
@@ -376,13 +433,13 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
             <text className="gd-map-axis" x={13} y={plot.y + plot.height / 2} textAnchor="middle" transform={`rotate(-90 13 ${plot.y + plot.height / 2})`}>{view.up}{by !== "ranks" && " →"}</text>
             <g clipPath={`url(#${clipId})`}>
               {by === "week" && position !== "All" && (past ? past.cutoffs : map.week.cutoffs)[position] && (() => {
-                const cut = (past ? past.cutoffs : map.week.cutoffs)[position]!, x = scale.x(cut.mppg), y = scale.y(cut.fundamentals);
-                return <>{x >= plot.x && x <= plot.x + plot.width && <line className="gd-map-ref" x1={x} x2={x} y1={plot.y} y2={plot.y + plot.height} />}
-                  {y >= plot.y && y <= plot.y + plot.height && <><line className="gd-map-ref" x1={plot.x} x2={plot.x + plot.width} y1={y} y2={y} />
-                    <text className="gd-map-reftext" x={plot.x + plot.width - 4} y={y - 5} textAnchor="end">{view.line}</text></>}
+                const cut = (past ? past.cutoffs : map.week.cutoffs)[position]!, x = scale.x(cut.mppg);
+                return x >= plot.x && x <= plot.x + plot.width && <>
+                  <line className="gd-map-ref" x1={x} x2={x} y1={plot.y} y2={plot.y + plot.height} />
+                  <text className="gd-map-reftext" x={x - 7} y={plot.y + plot.height - 8} textAnchor="end">Startable</text>
                 </>;
               })()}
-              {by === "trend" && scale.y(0) >= plot.y && scale.y(0) <= plot.y + plot.height && <>
+              {(by === "trend" || by === "week") && scale.y(0) >= plot.y && scale.y(0) <= plot.y + plot.height && <>
                 <line className="gd-map-ref" x1={plot.x} x2={plot.x + plot.width} y1={scale.y(0)} y2={scale.y(0)} />
                 <text className="gd-map-reftext" x={plot.x + 6} y={scale.y(0) + 15}>{view.line}</text>
               </>}
@@ -391,16 +448,46 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
                   <text className="gd-map-reftext" x={lx} y={ly + 17} transform={`rotate(${angle < -90 ? angle + 180 : angle} ${lx} ${ly})`}>{view.line}</text>}</>}
               {by === "best" && typical !== null && <><line className="gd-map-ref" x1={plot.x} x2={plot.x + plot.width} y1={scale.y(typical)} y2={scale.y(typical)} />
                 <text className="gd-map-reftext" x={plot.x + plot.width - 4} y={scale.y(typical) + 16} textAnchor="end">{view.line}: {typical.toFixed(1)}</text></>}
+              {line && (() => {
+                const x = scale.x(line.value), y = scale.y(line.value), right = plot.x + plot.width, bottom = plot.y + plot.height;
+                if (line.axis === "x") {
+                  if (x < plot.x || x > right) return null;
+                  const left = right - x < 170;
+                  return <g className="gd-map-team-line">
+                    <line className="gd-map-team-under" x1={x} x2={x} y1={plot.y} y2={bottom} />
+                    <line className="gd-map-team-over" x1={x} x2={x} y1={plot.y} y2={bottom} />
+                    <text className="gd-map-team-label" x={x + (left ? -7 : 7)} y={plot.y + 12} textAnchor={left ? "end" : "start"}>{line.text}</text>
+                  </g>;
+                }
+                if (y < plot.y || y > bottom) return null;
+                return <g className="gd-map-team-line">
+                  <line className="gd-map-team-under" x1={plot.x} x2={right} y1={y} y2={y} />
+                  <line className="gd-map-team-over" x1={plot.x} x2={right} y1={y} y2={y} />
+                  <text className="gd-map-team-label" x={plot.x + 6} y={y - 7}>{line.text}</text>
+                </g>;
+              })()}
+              {moves.map((move) => {
+                const d = placed.find((p) => p.id === move.id);
+                return d?.shown && <g key={move.id} className="gd-map-trail" data-positive={move.change > 0}>
+                  <line x1={scale.x(move.from)} x2={d.x} y1={d.y} y2={d.y} />
+                  <circle cx={scale.x(move.from)} cy={d.y} r={2.5} />
+                </g>;
+              })}
+              {compareDots[0] && compareDots[1] && <line className="gd-map-compare-line" x1={compareDots[0].x} y1={compareDots[0].y} x2={compareDots[1].x} y2={compareDots[1].y} />}
               {placed.map((d) => {
                 const p = players.get(d.id), old = oldPlayers.get(d.id), r = markRadius(d.marked, zoom.k);
                 const owner = p?.free ? "Free agent" : p?.mine ? "Your team" : teams.find((t) => t.id === p?.owner)?.name ?? "";
                 const label = old && pastBy ? `${old.player.name}, ${old.player.pos} ${old.player.mppgRank}, ${old.mark === "plain" ? "neither" : PAST_LEGEND[pastBy][old.mark]}`
-                  : p ? `${p.name}, ${p.pos} ${p.ranks.average}, ${owner}${d.started ? ", game started" : ""}` : "";
+                  : p ? `${p.name}, ${p.pos} ${p.ranks.average}, ${owner}${d.started ? ", game started" : ""}${helped.has(d.id) ? by === "best" ? ", worth picking up" : ", would start for you" : ""}` : "";
                 return <g key={d.id} data-map-id={d.id} className="gd-map-dot" data-shown={d.shown} data-started={d.started}
                   role={d.shown ? "button" : undefined} tabIndex={d.shown && inside(d) ? 0 : undefined}
                   aria-label={d.shown ? label : undefined}
-                  onKeyDown={(e) => { if (d.shown && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); rowOpener.current = null; setSelected(d.id); } }}>
-                  {d.selected && <circle className="gd-map-selected" cx={d.x} cy={d.y} r={r + 6} />}
+                  onKeyDown={(e) => { if (d.shown && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choosePlayer(d.id); } }}>
+                  {helped.has(d.id) && d.shown && <>
+                    <circle className="gd-map-help-under" cx={d.x} cy={d.y} r={r + 4} />
+                    <circle className="gd-map-help-over" cx={d.x} cy={d.y} r={r + 4} />
+                  </>}
+                  {(d.selected || comparison?.first === d.id || comparison?.second === d.id) && <circle className="gd-map-selected" cx={d.x} cy={d.y} r={r + (comparison?.first === d.id || comparison?.second === d.id ? 8 : 6)} />}
                   {old ? <PastMarkDot x={d.x} y={d.y} r={r} mark={old.mark} /> : p && <Mark x={d.x} y={d.y} r={r} kind={p.free ? "free" : p.mine ? "mine" : "owned"} />}
                 </g>;
               })}
@@ -419,12 +506,19 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
             <button type="button" aria-label="Zoom out" disabled={zoom.k <= 1} onClick={() => zoomAround(1 / 1.6, center())}>−</button>
             <button type="button" aria-label="Show everyone" disabled={zoom.k <= 1} onClick={reset}>All</button>
           </div>
-          {player && point && <Details m={m} data={data} player={player} by={by} onClose={close} closeRef={closeRef} style={selectedStyle} />}
+          {player && point && <Details m={m} data={data} player={player} by={by} onClose={close} closeRef={closeRef} style={selectedStyle}
+            moveText={moved.get(player.id)?.text} compare={compareTarget} onCompare={(id) => startComparison(player.id, id)} onSomeoneElse={() => waitForPlayer(player.id)} />}
           {pastPlayer && past && pastBy && point && <PastDetails m={m} player={pastPlayer} by={pastBy} ready={past.ready} onClose={close} closeRef={closeRef} style={selectedStyle} />}
         </div>}
       {by === "bigGame" && (past ? <PastGameList past={past} position={position} show={show} selected={selected} onPick={pickRow} />
         : <BigGameList rows={list} startedRows={startedList} selected={selected} more={more} onMore={() => setMore(!more)} onPick={pickRow} />)}
       </div>
+      {comparison && duel && <section className="gd-map-comparison" aria-label="Compare">
+        <div className="gd-map-comparison-head"><h3 ref={compareHeading} tabIndex={-1}>{duel.a.name} v {duel.b.name}, this week</h3>
+          {isTossUp(m, comparison.first, comparison.second) && <b>Toss-up</b>}
+          <button type="button" onClick={closeComparison}>Close</button></div>
+        <HeadToHeadView h2h={duel} sides />
+      </section>}
       {past ? <p>These are the numbers the map showed before each game. A picked player who didn't play counts as a miss.</p> : view.note && <p>{view.note}</p>}
       <p>Scroll, pinch or use the buttons to zoom. Names appear as you zoom in. Tap any dot for details.</p>
     </section>

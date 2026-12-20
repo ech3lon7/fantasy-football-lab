@@ -3,7 +3,7 @@ import { chanceText, MAX_CHANCE, STARTABLE, type WeekRatings } from "./breakout-
 import { cmpId, num, str } from "./contracts";
 import { kickoffOf, type CheckData } from "./start-check";
 import type { Model } from "./valuation";
-import { MAP_POSITIONS, MAP_VIEWS, mapDots, playerMap, type MapChoice, type MapPosition } from "./view/player-map";
+import { fundamentalsEdge, MAP_POSITIONS, MAP_VIEWS, mapDots, playerMap, type MapChoice, type MapPosition } from "./view/player-map";
 
 // Saved weeks for Best of the week and Breakout games (approved saved-map-weeks proposal). Each player's numbers are kept as
 // the maps showed them and lock at his kickoff. Nothing is rebuilt later, and no forecast, rank, lineup or verdict reads this.
@@ -109,8 +109,9 @@ export const PAST_LEGEND: Record<PastView, { hit: string; miss: string; big: str
 
 export interface PastDot { player: PastPlayer; x: number; y: number; marked: boolean; mark: PastMark }
 export function pastDots(past: PastWeek, by: PastView, position: MapChoice["position"]): PastDot[] {
+  const edge = fundamentalsEdge(past.players);
   return past.players.filter((p) => position === "All" || p.pos === position).map((player) => ({
-    player, x: player.mppg, y: by === "week" ? player.fundamentals : Math.min(MAX_CHANCE, player.chance!), marked: player.picked, mark: pastMark(player, by, past.ready),
+    player, x: player.mppg, y: by === "week" ? edge(player) : Math.min(MAX_CHANCE, player.chance!), marked: player.picked, mark: pastMark(player, by, past.ready),
   }));
 }
 export function findPast(past: PastWeek, position: MapChoice["position"], text: string): PastPlayer | null {

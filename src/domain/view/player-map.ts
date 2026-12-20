@@ -128,9 +128,9 @@ export function playerMap(m: Model, data: CheckData, team: string, now: number, 
 interface MapText { group: "This week" | "The season"; label: string; summary: string; across: string; up: string; line: string | null; how: string; note: string; big?: string }
 export const MAP_VIEWS: Record<MapView, MapText> = {
   week: {
-    group: "This week", label: "Best of the week", summary: "Who should score the most this week", across: "MPPG this week", up: "Fundamentals score", line: "Startable by both ↑", big: "startable by both",
-    how: "The best plays are at the top right, where MPPG and fundamentals agree. Big marks are startable by both.",
-    note: "In 2022–2026, players rated startable by both finished startable 60% of the time. With only one of the two, it was 43–44%. The test used the nightly forecast in place of MPPG.",
+    group: "This week", label: "Best of the week", summary: "Who should score the most this week", across: "MPPG this week", up: "Fundamentals edge", line: "Usual for his MPPG", big: "startable by both",
+    how: "Farther right, more points expected. Higher, better fundamentals than other players with his MPPG. Big marks are startable by both.",
+    note: "In 2022–2026, players rated startable by both finished startable 60% of the time. With only one of the two, it was 43–44%. Between two players with nearly the same forecast, the one with a fundamentals edge at least 2 points higher scored more 57% of the time. The tests used the nightly forecast in place of MPPG.",
   },
   bigGame: {
     group: "This week", label: "Breakout games", summary: "Who could blow past his forecast this week", across: "MPPG this week", up: "Chance of a big game", line: null, big: "has a breakout sign",
@@ -186,11 +186,24 @@ export function playedText(p: MapPlayer): string {
 }
 export const PLAYED_LEGEND = "Faded: game started, with his score";
 
+// How many points better or worse his fundamentals are than usual for players at his position with his MPPG (approved
+// map-for-your-team proposal): the distance from the straight line through that position's players on Best of the week.
+export function fundamentalsEdge(list: { pos: MapPosition; mppg: number; fundamentals: number }[]): (p: { pos: MapPosition; mppg: number; fundamentals: number }) => number {
+  const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / (values.length || 1);
+  const lines = new Map(MAP_POSITIONS.map((pos) => {
+    const own = list.filter((p) => p.pos === pos), x = mean(own.map((p) => p.mppg)), y = mean(own.map((p) => p.fundamentals)), spread = own.reduce((sum, p) => sum + (p.mppg - x) ** 2, 0);
+    return [pos, { x, y, slope: spread > 0 ? own.reduce((sum, p) => sum + (p.mppg - x) * (p.fundamentals - y), 0) / spread : 0 }] as const;
+  }));
+  return (p) => { const { x, y, slope } = lines.get(p.pos)!; return p.fundamentals - (y + slope * (p.mppg - x)); };
+}
+
 export interface MapDot { player: MapPlayer; x: number; y: number; marked: boolean; arrow: -1 | 0 | 1 }
 // The chosen map's dots in the map's own units. A player without one of the two numbers isn't on that map.
 export function mapDots(map: PlayerMap, by: MapView, position: MapChoice["position"], cooling = false): MapDot[] {
+  const onWeek = (p: MapPlayer) => !!p.week && (p.week.ranks.mppg <= SHOWN[p.pos] || p.week.ranks.fundamentals <= SHOWN[p.pos]);
+  const edge = by === "week" ? fundamentalsEdge(map.players.filter(onWeek).map((p) => ({ pos: p.pos, mppg: p.week!.mppg, fundamentals: p.week!.fundamentals }))) : null;
   const at = (p: MapPlayer): [number, number | null] =>
-    by === "week" ? [p.week?.mppg ?? 0, p.week && (p.week.ranks.mppg <= SHOWN[p.pos] || p.week.ranks.fundamentals <= SHOWN[p.pos]) ? p.week.fundamentals : null]
+    by === "week" ? [p.week?.mppg ?? 0, onWeek(p) ? edge!({ pos: p.pos, mppg: p.week!.mppg, fundamentals: p.week!.fundamentals }) : null]
       : by === "bigGame" ? [p.week?.mppg ?? 0, p.week?.bigGame ? Math.min(MAX_CHANCE, p.week.bigGame.chance) : null]
       : by === "trend" ? [p.recent ?? 0, p.trend && (cooling ? p.trend.cold : p.trend.hot) ? p.trend.change : null]
       : !p.season ? [0, null] : by === "breakout" ? [p.average, p.forecast] : by === "best" ? [p.average, p.expected] : by === "points" ? [p.total, p.average] : position === "All" ? [p.overall.average, p.overall.expected] : [p.ranks.average, p.ranks.expected];
