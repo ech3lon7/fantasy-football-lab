@@ -7,8 +7,8 @@ import { findPast, gradeText, PAST_LEGEND, pastDots, pastList, pastReason, pastT
 import { signedPoints } from "../../domain/fundamentals";
 import { FUNDAMENTAL_GROUPS } from "../../storage/nflverse-data";
 import {
-  bigGameList, COOLING_HOW, findOnMap, hasPlayed, isShown, mapDots, mapLines, mapNotice, mapReason, mapTitle, mapViewIds, mayHaveToSit, playedText, PLAYED_LEGEND, sittingText, MAP_POSITIONS, MAP_VIEWS,
-  playerMap, readMapChoice, type MapPlayer, type MapView,
+  bigGameList, COOLING_HOW, edgeOf, edgeText, findOnMap, hasPlayed, isShown, mapDots, mapLines, mapNotice, mapReason, mapTitle, mapViewIds, mayHaveToSit, playedText, PLAYED_LEGEND, sittingText, MAP_POSITIONS, MAP_VIEWS,
+  playerMap, readMapChoice, type MapPlayer, type MapView, type PlayerMap,
 } from "../../domain/view/player-map";
 import {
   MAP_MARGIN, MAX_ZOOM, NO_ZOOM, mapDomain, mapScale, markRadius, nearestDot, placeDots, placeNames, placePast, zoomAt,
@@ -94,13 +94,14 @@ function PastGameList({ past, position, show, selected, onPick }: {
   </aside>;
 }
 
-function Details({ m, data, player: p, by, onClose, closeRef, style }: {
-  m: Model; data: CheckData; player: MapPlayer; by: MapView; onClose: () => void;
+function Details({ m, data, map, player: p, by, onClose, closeRef, style }: {
+  m: Model; data: CheckData; map: PlayerMap; player: MapPlayer; by: MapView; onClose: () => void;
   closeRef: React.RefObject<HTMLButtonElement | null>; style?: React.CSSProperties;
 }) {
   const owner = p.free ? "Free agent" : p.mine ? "Your team" : str(m.dataset.tables.ModelTeams.find((t) => str(t.TeamID) === p.owner)?.TeamName);
   const reason = mapReason(p, by), lines = mapLines(m, data, p.id), actual = m.byId.get(p.id)!;
   const weekly = (by === "week" || by === "bigGame") && p.week;
+  const edge = weekly ? edgeText(edgeOf(map, p)) : "";
   const rows = weekly ? [
     ["MPPG this week", weekly.mppg, weekly.ranks.mppg], ["Fundamentals score", weekly.fundamentals, weekly.ranks.fundamentals],
     ["Last 3", p.recent, p.ranks.recent],
@@ -118,6 +119,7 @@ function Details({ m, data, player: p, by, onClose, closeRef, style }: {
     <dl>{rows.map(([label, value, rank]) => <div key={label}>
       <dt>{label}</dt><dd>{value === null ? "—" : value.toFixed(1)}</dd><dd className="gd-map-rank">{rank === null ? "—" : `${p.pos} ${rank}`}</dd>
     </div>)}</dl>
+    {edge && <p>{edge}</p>}
     {weekly && <>
       <p className="gd-map-muted">Points each fundamentals group adds or takes away</p>
       <div className="gd-map-groups">{FUNDAMENTAL_GROUPS.map((name) => {
@@ -419,7 +421,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
             <button type="button" aria-label="Zoom out" disabled={zoom.k <= 1} onClick={() => zoomAround(1 / 1.6, center())}>−</button>
             <button type="button" aria-label="Show everyone" disabled={zoom.k <= 1} onClick={reset}>All</button>
           </div>
-          {player && point && <Details m={m} data={data} player={player} by={by} onClose={close} closeRef={closeRef} style={selectedStyle} />}
+          {player && point && <Details m={m} data={data} map={map} player={player} by={by} onClose={close} closeRef={closeRef} style={selectedStyle} />}
           {pastPlayer && past && pastBy && point && <PastDetails m={m} player={pastPlayer} by={pastBy} ready={past.ready} onClose={close} closeRef={closeRef} style={selectedStyle} />}
         </div>}
       {by === "bigGame" && (past ? <PastGameList past={past} position={position} show={show} selected={selected} onPick={pickRow} />

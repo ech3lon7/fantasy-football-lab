@@ -308,6 +308,20 @@ test("Map opens on Best of the week with both map groups", async ({ page }) => {
   await expect(dots(page).first()).toBeVisible();
 });
 
+test("Weekly cards explain the fundamentals edge and Best available cards do not", async ({ page }) => {
+  await seedWeeklyMaps(page);
+  const dot = dots(page).first(), card = page.getByRole("dialog");
+  await dot.focus(); await dot.press("Enter");
+  await expect(card).toContainText("Fundamentals edge");
+  await expect(card).toContainText("for his MPPG.");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await chooseMap(page, "Best available");
+  await dots(page).first().focus(); await dots(page).first().press("Enter");
+  await expect(card).toBeVisible();
+  await expect(card).not.toContainText("Fundamentals edge");
+});
+
 test("A questionable regular sitting changes only the breakout list and Clear restores it", async ({ page }) => {
   const name = await seedWeeklyMaps(page);
   await chooseMap(page, "Breakout games");

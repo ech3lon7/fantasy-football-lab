@@ -1,6 +1,6 @@
 import { cmpId, num, str } from "../contracts";
 import { chanceText, MAX_CHANCE, STARTABLE, weekRatings, type Teammate, type WeekRating, type WeekRatings } from "../breakout-games";
-import { fundamentalsFor, shortName } from "../fundamentals";
+import { fundamentalsFor, shortName, signedPoints } from "../fundamentals";
 import { formFor, isOut, signsFor, type CheckData } from "../start-check";
 import type { Model, Player } from "../valuation";
 
@@ -185,6 +185,33 @@ export function playedText(p: MapPlayer): string {
   return played.ready ? "Your workbook has no score for him this week." : "His game has started. Import a newer workbook after it ends to see his score.";
 }
 export const PLAYED_LEGEND = "Faded: game started, with his score";
+
+// How many points better or worse his fundamentals are than usual for players at his position with his MPPG (approved
+// map-for-your-team proposal): the distance from the straight line through that position's players on Best of the week.
+export function fundamentalsEdge(list: { pos: MapPosition; mppg: number; fundamentals: number }[]): (p: { pos: MapPosition; mppg: number; fundamentals: number }) => number {
+  const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / (values.length || 1);
+  const lines = new Map(MAP_POSITIONS.map((pos) => {
+    const own = list.filter((p) => p.pos === pos), x = mean(own.map((p) => p.mppg)), y = mean(own.map((p) => p.fundamentals)), spread = own.reduce((sum, p) => sum + (p.mppg - x) ** 2, 0);
+    return [pos, { x, y, slope: spread > 0 ? own.reduce((sum, p) => sum + (p.mppg - x) * (p.fundamentals - y), 0) / spread : 0 }] as const;
+  }));
+  return (p) => { const { x, y, slope } = lines.get(p.pos)!; return p.fundamentals - (y + slope * (p.mppg - x)); };
+}
+
+export function edgeOf(map: PlayerMap, p: MapPlayer): number | null {
+  if (!p.week) return null;
+  const shown = map.players.filter((x) => x.week && (x.week.ranks.mppg <= SHOWN[x.pos] || x.week.ranks.fundamentals <= SHOWN[x.pos]));
+  if (!shown.some((x) => x.id === p.id)) return null;
+  const edge = fundamentalsEdge(shown.map((x) => ({ pos: x.pos, mppg: x.week!.mppg, fundamentals: x.week!.fundamentals })));
+  return edge({ pos: p.pos, mppg: p.week.mppg, fundamentals: p.week.fundamentals });
+}
+
+export function edgeText(edge: number | null): string {
+  if (edge === null) return "";
+  const points = signedPoints(edge);
+  if (edge >= 0.5) return `Fundamentals edge ${points}: better than usual for his MPPG.`;
+  if (edge <= -0.5) return `Fundamentals edge ${points}: worse than usual for his MPPG.`;
+  return `Fundamentals edge ${points.replace(/^\+/, "")}: about usual for his MPPG.`;
+}
 
 export interface MapDot { player: MapPlayer; x: number; y: number; marked: boolean; arrow: -1 | 0 | 1 }
 // The chosen map's dots in the map's own units. A player without one of the two numbers isn't on that map.
