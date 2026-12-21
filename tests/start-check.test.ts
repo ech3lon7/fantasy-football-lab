@@ -11,6 +11,7 @@ import { thingsToKnow } from "../src/domain/view/things-to-know";
 import {
   addSummary, easternTime, hasStarted, playerVerdicts, setLineup, signsFor, startCheck, usableWeather, weatherSign,
   type CheckData, type FormLine, type Sign, type WeatherData,
+  mppgOf,
 } from "../src/domain/start-check";
 
 // The synthetic team: QB 21.6 (bench 12.0), RB 13.5 and 11.4 (bench 11.2, 3.2), WR 11.0 and 10.2 (bench 6.4, 4.1), TE 14.6, FLEX 9.3.
@@ -187,6 +188,16 @@ it("judges starting and picking up separately", () => {
   const gap = (points: number) => playerVerdicts(model([1013], { 3: projected(points) }), NONE, "1", undefined, "3", NOW)!.roster.word;
   expect([gap(13), gap(13.1)]).toEqual(["No", "Yes"]);
   expect(of("4").roster).toMatchObject({ question: "Keep", tone: "good", word: "Yes" });
+  // Not on an NFL team: no MPPG with that reason, and "No" whoever owns him. His Expected PPG is unchanged.
+  for (const id of ["2", "1013"]) {
+    const p = m.byId.get(id)!, nfl = p.nfl, eppg = p.blendedExpected;
+    p.nfl = "FA";
+    const fresh = { ...m, byId: new Map(m.byId) } as Model, verdicts = playerVerdicts(fresh, NONE, "1", undefined, id, NOW)!;
+    expect(verdicts.roster).toMatchObject({ tone: "bad", word: "No", text: "Not on an NFL team.", chip: "No NFL team" });
+    expect(mppgOf(fresh, p)).toMatchObject({ value: null, reason: "Not on an NFL team" });
+    expect(p.blendedExpected).toBe(eppg);
+    p.nfl = nfl;
+  }
   const theirs = m.players.find((p) => p.owner === "2")!;
   expect(of(theirs.id).roster.question).toBe("Trade for");
   expect(playerVerdicts(m, NONE, "", undefined, "1", NOW)).toBeNull();

@@ -54,6 +54,10 @@ export interface MppgResult {
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
+// Not on an NFL team: the workbook lists his team as FA until an import shows a new one (approved unavailable-players proposal).
+export const NO_TEAM = "Not on an NFL team";
+export const hasNoTeam = (p: Pick<Player, "nfl">) => (p.nfl ?? "").trim().toUpperCase() === "FA";
+
 // Compute the starter forecast with betting-line matchups.
 export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defenseStats?: Map<string, DefensePositionStat>): MppgResult {
   const eppg = p.blendedExpected ?? null;
@@ -63,6 +67,7 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
     lineTeam: null, lineImplied: null, lineAverage: null, linePct: null, linesUTC: null,
     espnWeekly: espn, espnShare: 0, streakFade: 0, base: 0, scoringLevel: 0, matchupEffect: null, effectCapped: false, matchupUnweighted: false, matchupIgnored: false, espnZero: false, availability: null });
   if (targetWeek !== m.current) return empty(`MPPG is available only for the imported week (Week ${m.current})`);
+  if (hasNoTeam(p)) return empty(NO_TEAM);
   const scheduled = m.dataset.tables.ModelSchedule.find((r) => (str(r.ProTeamID) === p.nflId || str(r.NFLTeam) === p.nfl) && num(r.Week) === targetWeek);
   if (p.bye === targetWeek || (scheduled && (num(scheduled.HasGame) === 0 || num(scheduled.ByeWeek) === 1))) return empty("Bye week");
   if (p.out || p.slot === 21 || ["OUT", "INJURY_RESERVE", "IR", "SUSPENSION", "SUSPENDED", "SSPD", "SUSP"].includes((p.injury || "").toUpperCase())) return empty("Out");

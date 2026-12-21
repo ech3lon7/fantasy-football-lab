@@ -7,7 +7,7 @@ import { gradeText, PAST_LEGEND, pastDots, pastList, pastNotFoundText, pastReaso
 import { signedPoints } from "../../domain/fundamentals";
 import { FUNDAMENTAL_GROUPS } from "../../storage/nflverse-data";
 import {
-  bigGameList, COOLING_HOW, edgeOf, edgeText, hasPlayed, isShown, LIST_FIRST, LIST_MOST, listTitle, mapDots, mapLines, mapList, mapNotice, mapReason, mapSuggestions, mapTitle, mapViewIds, mayHaveToSit, notFoundText, playedText, PLAYED_LEGEND, sittingText, MAP_POSITIONS, MAP_VIEWS,
+  awayText, bigGameList, COOLING_HOW, edgeOf, edgeText, FADED_LEGEND, hasPlayed, isFaded, isShown, LIST_FIRST, LIST_MOST, listTitle, mapDots, mapLines, mapList, mapNotice, mapReason, mapSuggestions, mapTitle, mapViewIds, mayHaveToSit, notFoundText, playedText, PLAYED_LEGEND, sittingText, MAP_POSITIONS, MAP_VIEWS,
   playerMap, readMapChoice, type MapPlayer, type MapView, type PlayerMap,
 } from "../../domain/view/player-map";
 import {
@@ -32,13 +32,14 @@ function Mark({ x, y, r, kind, below = false }: { x: number; y: number; r: numbe
     : kind === "mine" ? <circle className="gd-map-mine" data-below={below} cx={x} cy={y} r={radius} />
     : <circle className="gd-map-owned" data-below={below} cx={x} cy={y} r={below ? radius : Math.max(1, r - 1)} />;
 }
-function Legend({ big, started, below }: { big?: string; started: boolean; below: boolean }) {
+function Legend({ big, started, below, faded }: { big?: string; started: boolean; below: boolean; faded?: string }) {
   return <div className="gd-map-legend">
     {([["free", "Free agent"], ["owned", "On a team"], ["mine", "Your team"]] as const).map(([kind, label]) =>
       <span key={kind}><svg viewBox="0 0 24 24" aria-hidden="true"><Mark x={12} y={12} r={6} kind={kind} /></svg>{label}</span>)}
     <span>Bigger: {big ?? "worth a look"}</span>
     {below && <span>Hollow: below the top 3× startable, tested separately</span>}
     {started && <span>{PLAYED_LEGEND}</span>}
+    {faded && <span>{faded}</span>}
   </div>;
 }
 
@@ -148,7 +149,7 @@ function MapList({ map, by, position, show, cooling, selected, more, onMore, onP
   const startedBig = by === "bigGame" ? bigGameList(map, position, show, true) : [];
   const started = by === "week" ? mapList(map, by, position, show, cooling, true) : [];
   const count = big.length + rows.length;
-  const name = (p: MapPlayer) => <b>{p.name}{p.out ? " (out)" : ""}{(p.free || p.mine) && <span className="gd-map-list-tag" data-mine={p.mine}>{p.free ? "Free agent" : "Your team"}</span>}</b>;
+  const name = (p: MapPlayer) => <b>{p.name}{awayText(p)}{(p.free || p.mine) && <span className="gd-map-list-tag" data-mine={p.mine}>{p.free ? "Free agent" : "Your team"}</span>}</b>;
   const button = (p: MapPlayer, i: number, content: React.ReactNode) => <li key={p.id}>
     <button type="button" className="gd-map-list-row" aria-pressed={selected === p.id} onClick={(e) => onPick(p.id, e.currentTarget)}>
       <span className="gd-map-list-rank">{i + 1}</span>{name(p)}{content}
@@ -213,9 +214,9 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
   const pastPlayer = past && selected ? oldPlayers.get(selected)?.player : undefined;
   const point = selected ? placed.find((d) => d.id === selected) : undefined;
   const suggestions = useMemo(() => past ? pastSuggestions(past, position, show, text).map((p) => ({
-    id: p.id, name: p.name, pos: p.pos, nfl: null, free: p.free, mine: p.mine, out: false,
+    id: p.id, name: p.name, pos: p.pos, nfl: null, free: p.free, mine: p.mine, out: false, noTeam: false,
   })) : mapSuggestions(map, by, position, show, text, cooling).map((p) => ({
-    id: p.id, name: p.name, pos: p.pos, nfl: p.nfl, free: p.free, mine: p.mine, out: p.out,
+    id: p.id, name: p.name, pos: p.pos, nfl: p.nfl, free: p.free, mine: p.mine, out: p.out, noTeam: p.noTeam,
   })), [past, map, by, position, show, text, cooling]);
   useEffect(() => { setMore(false); }, [by, position, show, cooling]);
   const questionable = by === "bigGame" && !past ? mayHaveToSit(map, position) : [];
@@ -377,7 +378,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
         <ul id={suggestionsId} role="listbox" aria-label="Player suggestions" hidden={!searchOpen || !suggestions.length}>
           {suggestions.map((p, i) => <li key={p.id} role="presentation"><button type="button" role="option" id={`${suggestionsId}-${i}`}
             tabIndex={-1} aria-selected={activeOption === i} onClick={() => pickSuggestion(i)}>
-            <b>{p.name}{p.out ? " (out)" : ""}</b><small>{p.pos}{p.nfl !== null ? ` · ${p.nfl}` : ""}</small>
+            <b>{p.name}{awayText(p)}</b><small>{p.pos}{p.nfl !== null ? ` · ${p.nfl}` : ""}</small>
             {(p.free || p.mine) && <span className="gd-map-list-tag" data-mine={p.mine}>{p.free ? "Free agent" : "Your team"}</span>}
           </button></li>)}
         </ul>
@@ -396,7 +397,8 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
       {by === "bigGame" && !past && sittingNames.length > 0 && <div className="gd-map-what" role="status">
         <span>{sittingText(sittingNames)}</span><button type="button" onClick={() => { setSitting(new Set()); setSelected(null); }}>Clear</button>
       </div>}
-      {pastBy ? <PastLegend by={pastBy} /> : <Legend big={view.big} started={placed.some((d) => d.started)} below={by === "bigGame"} />}
+      {pastBy ? <PastLegend by={pastBy} /> : <Legend big={view.big} started={placed.some((d) => d.started)} below={by === "bigGame"}
+        faded={FADED_LEGEND[by] && placed.some((d) => { const p = players.get(d.id); return d.shown && !!p && isFaded(p, by); }) ? FADED_LEGEND[by] : undefined} />}
       {notice && <div className="gd-banner" role="note">{notice}</div>}
       <div className="gd-map-body" data-list={!past || by === "bigGame"}>
       {!hasDots ? <p>{notice ?? "No one to show here."}</p> :

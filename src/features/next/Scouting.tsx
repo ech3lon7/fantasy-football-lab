@@ -33,7 +33,7 @@ import {
   setGroupOpen,
 } from "../../domain/view/primitives";
 import type { Model, Player } from "../../domain/valuation";
-import { calculateMppg } from "../../domain/mppg";
+import { calculateMppg, NO_TEAM } from "../../domain/mppg";
 import { playerMatchups } from "../../domain/matchups";
 import {
   DataTable,
@@ -762,6 +762,8 @@ export function Scouting({
                                 <b style={{ fontSize: "1.15em" }}>
                                   {mppg.value !== null
                                     ? mppg.value.toFixed(1)
+                                    : mppg.reason === NO_TEAM
+                                    ? "No team"
                                     : mppg.reason === "Bye week"
                                     ? "Bye"
                                     : mppg.reason === "Out"
@@ -942,7 +944,7 @@ function ResultsTable({
         );
       }
       const label =
-        res.reason === "Bye week" ? "Bye" : res.reason === "Out" ? "Out" : "—";
+        res.reason === NO_TEAM ? "No team" : res.reason === "Bye week" ? "Bye" : res.reason === "Out" ? "Out" : "—";
       return (
         <span title={res.reason || undefined} tabIndex={0} className="gd-muted">
           {label}

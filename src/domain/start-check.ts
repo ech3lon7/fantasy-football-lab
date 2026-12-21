@@ -4,7 +4,7 @@ import { cmpId, num } from "./contracts";
 import { fundamentalsFor, shortName, type FundamentalsData, type FundamentalsRow } from "./fundamentals";
 import { formationTemplate, slotLabels, type FormationSlot, type SlotKind } from "./lineup-optimizer";
 import { irAssignments, roster, weeklyLineup } from "./lineups";
-import { calculateMppg, type MppgResult } from "./mppg";
+import { calculateMppg, hasNoTeam, NO_TEAM, type MppgResult } from "./mppg";
 import type { Model, Player } from "./valuation";
 import { formationLineup } from "./view/formation";
 import { combineSpreads, outscoreProbability } from "./view/odds";
@@ -220,7 +220,7 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
       };
     }
     if (!player) return { ...base, verdict: "check", swap: null, reasons: [{ who: null, text: "This spot is empty." }] };
-    if (missing) return { ...base, verdict: ["Out", "Bye week"].includes(result!.reason) ? "risky" : "check", swap: null, reasons: [{ who: null, text: missing }] };
+    if (missing) return { ...base, verdict: ["Out", "Bye week", NO_TEAM].includes(result!.reason) ? "risky" : "check", swap: null, reasons: [{ who: null, text: missing }] };
     return {
       ...base, swap: null, verdict: signs.some((x) => x.level === "strong") ? "risky" : signs.length ? "check" : "ok",
       reasons: signs.slice(0, MAX_REASONS).map((x) => ({ who: null, text: sentence(x) })),
@@ -320,6 +320,8 @@ export function playerVerdicts(m: Model, data: CheckData, team: string, lineupsR
   function rosterVerdict(): RosterVerdict {
     const question = p!.owner === team ? "Keep" : p!.owner === "0" ? "Pick up" : "Trade for";
     const eppg = p!.blendedExpected, pos = p!.pos;
+    // His Expected PPG stays as the workbook has it, but nobody should add, keep or trade for him.
+    if (hasNoTeam(p!)) return { question, tone: "bad", word: "No", text: "Not on an NFL team.", chip: "No NFL team", short: "Not on an NFL team." };
     if (eppg === null) return { question, tone: "none", word: "Unknown", text: "He has no Expected PPG yet.", chip: "No forecast yet", short: "He has no Expected PPG yet." };
     const stash = (data.fundamentals && fundamentalsFor(data.fundamentals, id)?.stash) || null;
     const left = m.weeks.filter((w) => w > m.current).length;

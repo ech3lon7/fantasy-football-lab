@@ -3,7 +3,7 @@ import { swapFinderFixture } from "./fixtures";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
 import { fundamentalsSchema } from "../src/storage/nflverse-data";
 import type { CheckData, FormLine } from "../src/domain/start-check";
-import { isShown, LIST_FIRST, LIST_MOST, listTitle, mapDots, mapList, mapSuggestions, matchOrder, notFoundText, mapLines, mapNotice, mapReason, mapTitle, ordinal, playerMap, readMapChoice } from "../src/domain/view/player-map";
+import { awayText, isFaded, isShown, LIST_FIRST, LIST_MOST, listTitle, mapDots, mapList, mapSuggestions, matchOrder, notFoundText, mapLines, mapNotice, mapReason, mapTitle, ordinal, playerMap, readMapChoice } from "../src/domain/view/player-map";
 import { clampZoom, mapDomain, mapScale, nearestDot, NO_ZOOM, niceTicks, placeDots, placeNames, zoomAt, type PlacedDot } from "../src/domain/view/map-layout";
 
 const size = { width: 1000, height: 500 };
@@ -209,4 +209,17 @@ it("lists each season map's players in its own order", () => {
   const rising = playerMap(league(field({ 35: { forecast: 34.5 } })), NONE, "1", NOW);
   expect(mapList(rising, "breakout", "WR", "all").map((r) => [r.player.id, r.value, r.detail])).toEqual([["35", "27th", "Season 35th, forecast 27th"]]);
   expect([listTitle("ranks"), listTitle("trend"), listTitle("trend", true), LIST_FIRST, LIST_MOST]).toEqual(["Biggest moves", "Hottest lately", "Cooling off fastest", 8, 25]);
+});
+
+it("fades only players without a team on Best available and Position ranks; injured free agents stay", () => {
+  const m = league([...field({ 5: { expected: 40.5 } }), { id: 50, average: 30, expected: 45 }, { id: 51, average: 29, expected: 44, out: true }]);
+  m.players.find((p) => p.id === "50")!.nfl = "FA";
+  m.players.find((p) => p.id === "5")!.nfl = "FA";
+  const map = playerMap(m, NONE, "1", NOW), get = (id: string) => map.players.find((p) => p.id === id)!;
+  expect([get("50").marks.best, get("51").marks.best]).toEqual([false, true]);
+  expect(mapList(map, "best", "WR", "all").map((r) => r.player.id)).toEqual(["51"]);
+  expect([get("5").marks.ranks, get("5").arrows.ranks]).toEqual([false, 0]);
+  expect(mapList(map, "ranks", "WR", "all").map((r) => r.player.id)).not.toContain("5");
+  expect([isFaded(get("50"), "best"), isFaded(get("51"), "best"), isFaded(get("51"), "trend"), isFaded(get("50"), "points")]).toEqual([true, false, true, false]);
+  expect([awayText(get("50")), awayText(get("51")), awayText(get("1"))]).toEqual([" (no team)", " (out)", ""]);
 });

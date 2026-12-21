@@ -110,6 +110,8 @@ describe("formation view: tone and badge", () => {
     expect(mppgBadge({ value: 21.6, reason: "" })).toBe("21.6");
     expect(mppgBadge({ value: 0, reason: "" })).toBe("0.0");
     expect(mppgBadge({ value: null, reason: "Bye week" })).toBe("BYE");
+    expect(mppgBadge({ value: null, reason: "Not on an NFL team" })).toBe("NO TEAM");
+    expect(formationTone(null, { value: null, reason: "Not on an NFL team" })).toBe("out");
     expect(mppgBadge({ value: null, reason: "Out" })).toBe("OUT");
     expect(mppgBadge({ value: null, reason: "No ESPN weekly projection" })).toBe(
       "—",

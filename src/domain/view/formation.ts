@@ -2,7 +2,7 @@ import { cmpId } from "../contracts";
 import { availabilityTag } from "../availability";
 import type { PositionGrade } from "../lineups";
 import { irAssignments, roster } from "../lineups";
-import { calculateMppg, type MppgResult } from "../mppg";
+import { calculateMppg, NO_TEAM, type MppgResult } from "../mppg";
 import { playerMatchups } from "../matchups";
 import type { FormationSlot, SlotKind } from "../lineup-optimizer";
 import { readStarterLineup, starterTemplate } from "../starter-lineups";
@@ -129,6 +129,7 @@ export function mppgBadge(mppg: { value: number | null; reason: string }): strin
   if (mppg.value !== null) return mppg.value.toFixed(1);
   if (mppg.reason === "Bye week") return "BYE";
   if (mppg.reason === "Out") return "OUT";
+  if (mppg.reason === NO_TEAM) return "NO TEAM";
   return "—";
 }
 
@@ -165,7 +166,7 @@ export function formationTone(
   matchup: { tone: string; bye: boolean; status?: string } | null,
   mppg: { value: number | null; reason: string },
 ): FormationTone {
-  if (matchup?.bye || mppg.reason === "Bye week" || mppg.reason === "Out") return "out";
+  if (matchup?.bye || mppg.reason === "Bye week" || mppg.reason === "Out" || mppg.reason === NO_TEAM) return "out";
   if (!matchup || matchup.status === "unavailable" || mppg.value === null) return "neutral";
   if (matchup.tone === "soft") return "good";
   if (matchup.tone === "tough") return "bad";

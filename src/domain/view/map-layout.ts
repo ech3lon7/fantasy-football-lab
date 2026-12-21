@@ -1,5 +1,5 @@
 import type { PastDot } from "../map-weeks";
-import { BIG_GAME_TOP, hasPlayed, isShown, type MapChoice, type MapDot, type MapView } from "./player-map";
+import { awayText, BIG_GAME_TOP, hasPlayed, isFaded, isShown, type MapChoice, type MapDot, type MapView } from "./player-map";
 
 // The map's geometry: where dots, grid lines and names go on a chart of a given size. Nothing here knows about football.
 export const MAP_MARGIN = { left: 46, right: 16, top: 14, bottom: 46 };
@@ -70,19 +70,20 @@ export const markRadius = dotRadius;
 
 // Dots in screen pixels, in drawing order: faded ones first, then started games, then plain ones, then marked ones, with free agents on top.
 export function placeDots(dots: MapDot[], scale: MapScale, zoom: MapZoom, show: MapChoice["show"], selected: string | null, by?: MapView, phone = false): PlacedDot[] {
-  const weekly = by === "week" || by === "bigGame", begun = (p: MapDot["player"]) => weekly && hasPlayed(p);
+  // Started games and faded players are drawn the same way, behind the rest.
+  const weekly = by === "week" || by === "bigGame", begun = (p: MapDot["player"]) => weekly ? hasPlayed(p) : !!by && isFaded(p, by);
   // Trending names everyone. On a phone, the two weekly charts name the 14 that matter most until you zoom in.
   const rank = ({ player: p, y, marked }: MapDot) => (marked ? 20 : 0) + (p.free ? 6 : 0) + (p.mine ? 5 : 0) - p.ranks.average / 200 + (by === "bigGame" ? y * 60 : 0) - (begun(p) ? 15 : 0);
   const few = phone && zoom.k < 1.6 && weekly
     ? new Set(dots.filter((d) => d.marked && isShown(d.player, show)).sort((a, b) => rank(b) - rank(a)).slice(0, PHONE_NAMES).map((d) => d.player.id)) : null;
   return dots.map((d) => {
     const { player: p, x, y, marked, arrow } = d;
-    const shown = isShown(p, show), chosen = p.id === selected, started = begun(p), score = started ? p.week!.played!.score : null;
+    const shown = isShown(p, show), chosen = p.id === selected, started = begun(p), score = started && weekly ? p.week!.played!.score : null;
     return { free: p.free, dot: {
       id: p.id, x: scale.x(x), y: scale.y(y), marked, shown, started, selected: chosen,
       named: shown && (chosen || (few ? few.has(p.id) : marked || by === "trend" || show !== "all" || zoom.k >= 1.6 || (p.mine && zoom.k > 1.2))),
       priority: (chosen ? 100 : 0) + rank(d),
-      text: `${arrow ? (arrow > 0 ? "▲ " : "▼ ") : ""}${p.short}${p.out ? " (out)" : ""}${score === null ? "" : ` ${score.toFixed(1)}`}`,
+      text: `${arrow ? (arrow > 0 ? "▲ " : "▼ ") : ""}${p.short}${awayText(p)}${score === null ? "" : ` ${score.toFixed(1)}`}`,
     } };
   }).sort((a, b) => Number(a.dot.shown) - Number(b.dot.shown) || Number(b.dot.started) - Number(a.dot.started) || Number(a.dot.marked) - Number(b.dot.marked) || Number(a.free) - Number(b.free)).map(({ dot }) => dot);
 }

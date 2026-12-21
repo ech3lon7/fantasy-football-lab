@@ -142,8 +142,9 @@ it("shows who is trending, and who is cooling off behind the switch", () => {
   expect(ids([{ id: 20, pos: "TE", average: 8, recent: 10.8 }])).toContain("20");
   expect(ids([{ id: 20, pos: "TE", average: 8, recent: 10.6 }])).not.toContain("20");
   expect(ids([{ id: 20, pos: "TE", average: 8, recent: 10.8, games: 5 }])).not.toContain("20");
-  expect(ids([{ id: 20, pos: "TE", average: 8, recent: 10.8, last: 6 }])).not.toContain("20");
-  expect(ids([{ id: 20, pos: "TE", average: 8, recent: 10.8, last: 7 }])).toContain("20");
+  // Week 11: his team's last 2 games are Weeks 10 and 9, so one missed game is allowed and two are not.
+  expect(ids([{ id: 20, pos: "TE", average: 8, recent: 10.8, last: 8 }])).not.toContain("20");
+  expect(ids([{ id: 20, pos: "TE", average: 8, recent: 10.8, last: 9 }])).toContain("20");
   const cold: Row = { id: 21, pos: "TE", average: 12, recent: 4 };
   expect(ids([cold])).not.toContain("21");
   expect(ids([cold], true)).toEqual(["21"]);
@@ -242,4 +243,25 @@ it("lists the week's best plays by MPPG, the started ones apart, and who is tren
   const t = league([...steady, { id: 20, pos: "TE", average: 8, recent: 10.8 }, { id: 21, pos: "TE", average: 12, recent: 4 }]), trend = playerMap(t.m, t.data, "1", NOW);
   expect(mapList(trend, "trend", "TE", "all")[0]).toMatchObject({ value: "10.8", detail: "6.6 a game before · +4.2" });
   expect(mapList(trend, "trend", "TE", "all", true).map((r) => [r.player.id, r.value, r.detail])).toEqual([["21", "4.0", "16.0 a game before · −12.0"]]);
+});
+
+it("skips a bye when counting his team's last 2 games, and fades players who are out or have no team", () => {
+  const steady = Array.from({ length: 12 }, (_, i): Row => ({ id: i + 1, pos: "TE", average: 20 - i / 2 }));
+  // A bye in Week 10: his team's last 2 games are Weeks 9 and 8.
+  const withBye = (last: number) => { const { m, data } = league([...steady, { id: 20, pos: "TE", average: 8, recent: 10.8, last }]); m.players.find((p) => p.id === "20")!.bye = 10; return mapDots(playerMap(m, data, "1", NOW), "trend", "TE").map((d) => d.player.id); };
+  expect(withBye(8)).toContain("20");
+  expect(withBye(7)).not.toContain("20");
+  const { m, data } = league([...steady, { id: 20, pos: "TE", average: 8, recent: 10.8, report: "Out" }, { id: 21, pos: "TE", average: 8, recent: 10.9 }, { id: 22, pos: "TE", average: 8, recent: 11 }]);
+  m.players.find((p) => p.id === "21")!.nfl = "FA";
+  const map = playerMap(m, data, "1", NOW), dots = mapDots(map, "trend", "TE"), get = (id: string) => dots.find((d) => d.player.id === id)!;
+  expect([get("20").player.out, get("21").player.noTeam, get("22").player.noTeam]).toEqual([true, true, false]);
+  expect([get("20").marked, get("21").marked, get("22").marked]).toEqual([false, false, true]);
+  expect(mapList(map, "trend", "TE", "all").map((r) => r.player.id)).not.toContain("20");
+  expect(mapList(map, "trend", "TE", "all").map((r) => r.player.id)).not.toContain("21");
+  expect(mapTitle(dots, "trend", "TE")).toBe(`Trending: TEs · ${dots.length - 2} players, ${dots.length - 2} of them free`);
+  expect([mapReason(get("20").player, "trend"), mapReason(get("21").player, "trend")]).toEqual(["Out this week, so he isn't counted as trending.", "Not on an NFL team, so he isn't counted here."]);
+  const zoom = NO_ZOOM, placed = placeDots(dots, mapScale(mapDomain(dots, false, "trend"), zoom, { width: 1000, height: 500 }, false), zoom, "all", null, "trend");
+  const at = (id: string) => placed.find((d) => d.id === id)!;
+  expect([at("20").started, at("21").started, at("22").started]).toEqual([true, true, false]);
+  expect([at("20").text, at("21").text]).toEqual(["Player20 (out)", "Player21 (no team)"]);
 });

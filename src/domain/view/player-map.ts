@@ -1,6 +1,7 @@
 import { cmpId, num, str } from "../contracts";
 import { bigGameText, chanceText, MAX_CHANCE, poolSize, shownChance, STARTABLE, weekRatings, type Teammate, type WeekRating, type WeekRatings } from "../breakout-games";
 import { fundamentalsFor, shortName, signedPoints } from "../fundamentals";
+import { hasNoTeam } from "../mppg";
 import { formFor, isOut, signsFor, type CheckData } from "../start-check";
 import type { Model, Player } from "../valuation";
 
@@ -15,14 +16,16 @@ const SHOWN: Record<MapPosition, number> = { QB: 31, RB: 60, WR: 75, TE: 32 };
 const BREAKOUT_LAST: Record<MapPosition, number> = { QB: 28, RB: 60, WR: 75, TE: 30 };
 const PLACES = 8;
 const MISSED_GAMES = 3;
-// Trending: 6 games, one of them in the last 4 weeks, so 3 recent games face at least 3 earlier ones.
-const TREND_GAMES = 6, TREND_WEEKS = 4, TREND_CHANGE = 4, TREND_REACH = 1.5;
+// Trending: 6 games, so 3 recent games face at least 3 earlier ones. His last game must be one of his team's last 2 (a bye isn't a game),
+// so one missed game is allowed (approved unavailable-players proposal).
+const TREND_GAMES = 6, TREND_TEAM_GAMES = 2, TREND_CHANGE = 4, TREND_REACH = 1.5;
 // The top of the chance axis, just above the highest chance shown.
 export const BIG_GAME_TOP = 0.27;
 
 export interface MapPlayer {
   id: string; name: string; short: string; pos: MapPosition; nfl: string;
-  owner: string; free: boolean; mine: boolean; out: boolean;
+  // noTeam: not on an NFL team (FA in the workbook).
+  owner: string; free: boolean; mine: boolean; out: boolean; noTeam: boolean;
   games: number; average: number; total: number; recent: number | null; expected: number;
   // This week's nightly forecast. Null when there is none, when he is out, and for a QB who isn't expected to start.
   forecast: number | null;
@@ -85,7 +88,8 @@ export function playerMap(m: Model, data: CheckData, team: string, now: number, 
     const pool = list.filter((x) => x.forecast !== null), poolAverage = rankBy(pool, (x) => x.average), forecast = rankBy(pool, (x) => x.forecast);
     const owned = list.filter((x) => x.p.owner !== "0").map((x) => x.expected).sort((a, b) => a - b);
     // Ranks for Trending count only players who have played lately.
-    const trends = list.flatMap((x) => x.recent !== null && x.p.games >= TREND_GAMES && (played.get(x.id) ?? 0) >= m.current - TREND_WEEKS
+    const teamWeeks = (p: Player) => { const weeks: number[] = []; for (let w = m.current - 1; w > 0 && weeks.length < TREND_TEAM_GAMES; w--) if (w !== p.bye) weeks.push(w); return weeks; };
+    const trends = list.flatMap((x) => x.recent !== null && x.p.games >= TREND_GAMES && teamWeeks(x.p).includes(played.get(x.id) ?? 0)
       ? [{ id: x.id, recent: x.recent, before: (x.total - 3 * x.recent) / (x.p.games - 3) }] : []);
     const trendOf = new Map(trends.map((x) => [x.id, x])), recentRank = rankBy(trends, (x) => x.recent), beforeRank = rankBy(trends, (x) => x.before);
     typical[pos] = owned.length ? owned[Math.floor(owned.length / 2)] : null;
@@ -104,18 +108,19 @@ export function playerMap(m: Model, data: CheckData, team: string, now: number, 
         before: t.before, change, cold: beforeRank.get(p.id)! <= reach && change <= -TREND_CHANGE,
         hot: recentRank.get(p.id)! <= STARTABLE[pos] || (recentRank.get(p.id)! <= reach && change >= TREND_CHANGE),
       } : null;
+      const noTeam = hasNoTeam(p), away = isOut(m, p) || noTeam;
       const weekly = !!week && (week.bigGame !== null || week.ranks.mppg <= SHOWN[pos] || week.ranks.fundamentals <= SHOWN[pos]);
       if (!season && !weekly && !trend?.hot && !trend?.cold) continue;
       players.push({
-        id: p.id, name: p.name, short: shortName(p.name), pos, nfl: p.nfl, owner: p.owner, free, mine: p.owner === team, out: isOut(m, p),
+        id: p.id, name: p.name, short: shortName(p.name), pos, nfl: p.nfl, owner: p.owner, free, mine: p.owner === team, out: isOut(m, p), noTeam,
         games: p.games, average: x.average, total: x.total, recent: x.recent, expected: x.expected, forecast: x.forecast,
         ranks: { average: r, total: total.get(x.id)!, recent: recent.get(x.id) ?? null, expected: next, forecast: inPool?.forecast ?? null },
         forecastPool: inPool, overall: { average: 0, expected: 0 }, beats, owned: owned.length, season, week, trend,
         marks: {
-          week: !!week?.startable.mppg && week.startable.fundamentals, bigGame: !!week?.bigGame?.signs.length, trend: !!trend && Math.abs(trend.change) >= TREND_CHANGE,
-          breakout, best: free && owned.length > 0 && beats >= owned.length / 4, ranks: up || down, points: missed || total.get(x.id)! <= 5,
+          week: !!week?.startable.mppg && week.startable.fundamentals, bigGame: !!week?.bigGame?.signs.length, trend: !away && !!trend && Math.abs(trend.change) >= TREND_CHANGE,
+          breakout, best: !noTeam && free && owned.length > 0 && beats >= owned.length / 4, ranks: !noTeam && (up || down), points: missed || total.get(x.id)! <= 5,
         },
-        arrows: { week: 0, bigGame: 0, trend: 0, breakout: breakout ? 1 : 0, best: 0, ranks: up ? 1 : down ? -1 : 0, points: 0 },
+        arrows: { week: 0, bigGame: 0, trend: 0, breakout: breakout ? 1 : 0, best: 0, ranks: noTeam ? 0 : up ? 1 : down ? -1 : 0, points: 0 },
       });
     }
   }
@@ -173,6 +178,12 @@ export function readMapChoice(filters: Record<string, string>, teamIds: string[]
   // Breakout games has no quarterbacks; the saved position stays for the other maps.
   return { by, position: by === "bigGame" && saved === "QB" ? "WR" : saved, show, cooling: filters.scoutingMapCooling === "on" };
 }
+// Faded on this map: on Trending, out or not on an NFL team; on Best available and Position ranks, not on an NFL team. A faded
+// player keeps his dot but gets no big mark and isn't in the list or the title's counts (approved unavailable-players proposal).
+export const isFaded = (p: Pick<MapPlayer, "out" | "noTeam">, by: MapView) => by === "trend" ? p.out || p.noTeam : (by === "best" || by === "ranks") && p.noTeam;
+// After his name, wherever the map names him.
+export const awayText = (p: Pick<MapPlayer, "out" | "noTeam">) => p.noTeam ? " (no team)" : p.out ? " (out)" : "";
+export const FADED_LEGEND: Partial<Record<MapView, string>> = { trend: "Faded: out or not on an NFL team", best: "Faded: not on an NFL team", ranks: "Faded: not on an NFL team" };
 export const isShown = (p: Pick<MapPlayer, "free" | "owner">, show: string) => show === "all" || (show === "free" ? p.free : show === "owned" ? !p.free : p.owner === show);
 
 // Whether his game this week has started. Only Best of the week and Breakout games use it.
@@ -256,7 +267,7 @@ export function notFoundText(m: Model, map: PlayerMap, by: MapView, position: Ma
   if (weekly && found.bye === m.current) return `${name}'s team is on bye this week.`;
   if (!weekly && found.games < MAP_MIN_GAMES) return `${name} has played ${found.games} ${found.games === 1 ? "game" : "games"}. The map needs ${MAP_MIN_GAMES}.`;
   if ((by === "bigGame" || by === "breakout") && (!on || on.forecast === null)) return `${name} has no forecast this week.`;
-  if (by === "trend") return !on?.trend ? `${name} isn't on ${label}. It needs 6 games, one of them in the last 4 weeks.`
+  if (by === "trend") return !on?.trend ? `${name} isn't on ${label}. It needs 6 games, and his last game must be one of his team's last 2.`
     : cooling ? `${name} hasn't cooled off. Turn off Cooling off to find him.` : on.trend.cold ? `${name} is cooling off. Turn on Cooling off to find him.`
     : `${name} isn't on ${label}. His scoring hasn't changed enough.`;
   return `${name} isn't on ${label}. He's outside the ranks it shows.`;
@@ -264,7 +275,7 @@ export function notFoundText(m: Model, map: PlayerMap, by: MapView, position: Ma
 
 export function mapTitle(dots: MapDot[], by: MapView, position: MapChoice["position"], cooling = false): string {
   const where = position === "All" ? "all positions" : `${position}s`, freeOf = (list: MapDot[]) => list.filter((d) => d.player.free).length;
-  if (by === "trend") return `${cooling ? "Cooling off" : MAP_VIEWS.trend.label}: ${where} · ${dots.length} player${dots.length === 1 ? "" : "s"}, ${freeOf(dots)} of them free`;
+  if (by === "trend") { const counted = dots.filter((d) => !isFaded(d.player, by)); return `${cooling ? "Cooling off" : MAP_VIEWS.trend.label}: ${where} · ${counted.length} player${counted.length === 1 ? "" : "s"}, ${freeOf(counted)} of them free`; }
   const marked = dots.filter((d) => d.marked), free = freeOf(marked);
   if (by === "week" || by === "bigGame") {
     // The counts are for players you can still use.
@@ -290,6 +301,7 @@ export function mapNotice(map: PlayerMap, by: MapView): string | null {
 export const ordinal = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 // Why he stands out on this map, in one sentence; empty when there is nothing to say.
 export function mapReason(p: MapPlayer, by: MapView): string {
+  if (isFaded(p, by)) return p.noTeam ? "Not on an NFL team, so he isn't counted here." : "Out this week, so he isn't counted as trending.";
   if (by === "week" && p.week) {
     const { startable: s, ranks } = p.week;
     return s.mppg && s.fundamentals ? `Startable by both: ${p.pos} ${ranks.mppg} in MPPG, ${p.pos} ${ranks.fundamentals} in fundamentals.` : s.mppg ? "Startable by MPPG only." : s.fundamentals ? "Startable by fundamentals only." : "";
@@ -349,7 +361,7 @@ const f1 = (x: number) => x.toFixed(1);
 const signed = (x: number) => `${x < 0 ? "−" : "+"}${Math.abs(x).toFixed(1)}`;
 export function mapList(map: PlayerMap, by: Exclude<MapView, "bigGame">, position: MapChoice["position"], show: string, cooling = false, started = false): MapRow[] {
   // Rising players and Position ranks list only their big marks; Best available lists free agents whatever Show says.
-  const keep = (d: MapDot) => (by === "best" ? d.player.free : isShown(d.player, show)) && (by !== "breakout" && by !== "ranks" || d.marked)
+  const keep = (d: MapDot) => !isFaded(d.player, by) && (by === "best" ? d.player.free : isShown(d.player, show)) && (by !== "breakout" && by !== "ranks" || d.marked)
     && (by !== "week" || hasPlayed(d.player) === started);
   const where = (p: MapPlayer) => position === "All" ? `${p.pos} · ` : "";
   return mapDots(map, by, position, cooling).filter(keep).map((d) => d.player).sort(listOrder(by, cooling)).map((p): MapRow => {
