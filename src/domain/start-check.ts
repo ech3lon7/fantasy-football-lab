@@ -114,7 +114,7 @@ export function formFor(data: CheckData, p: Player): FormLine[] {
 }
 
 // The chance, in whole percent, that the first player outscores the second: the head-to-head's figure. Null when it can't be known.
-export function winChance(m: Model, a: Player, b: Player | null): number | null {
+function winChance(m: Model, a: Player, b: Player | null): number | null {
   if (!b) return null;
   const x = mppgOf(m, a), y = mppgOf(m, b), chance = outscoreProbability({ mean: x.value, spread: x.spread }, { mean: y.value, spread: y.spread });
   return chance === null ? null : Math.round(chance * 100);
@@ -289,20 +289,6 @@ function bestSeats(m: Model, players: Player[]): { slot: SlotKind; player: Playe
     if (seat.player) used.add(seat.player.id);
   }
   return seats;
-}
-
-// Whom a newcomer at this position is judged against, by the same rules as playerVerdicts: start is the lowest scorer he could
-// replace in the best lineup by MPPG (null when a spot is empty), keep the player his pick-up verdict names.
-export interface TeamBar { start: Player | null; keep: Player | null }
-export function teamBar(m: Model, data: CheckData, team: string, lineupsRaw: string | undefined, pos: string, now: number): TeamBar {
-  const ids = roster(m, team), ir = new Set([...irAssignments(m, ids), ...ids.filter((x) => m.byId.get(x)?.slot === 21)]);
-  const mine = ids.flatMap((x) => { const q = m.byId.get(x); return q && !ir.has(x) ? [q] : []; });
-  const current = new Set(formationLineup(m, team, m.simulation ? m.simulation.lineupsRaw : lineupsRaw).lineup.map((s) => s.playerId));
-  const options = mine.filter((q) => mppgOf(m, q).value !== null && (current.has(q.id) || !hasStarted(m, data.weather, q, now)));
-  const rivals = bestSeats(m, options).filter((s) => accepts(s.slot, pos));
-  const start = !rivals.length || rivals.some((s) => !s.player) ? null : rivals.map((s) => s.player!).sort((a, b) => valueOf(m, a) - valueOf(m, b))[0];
-  const all = mine.filter((q) => q.pos === pos && q.blendedExpected !== null).sort((a, b) => a.blendedExpected! - b.blendedExpected! || cmpId(a.id, b.id));
-  return { start, keep: all.find((q) => !current.has(q.id)) ?? all[0] ?? null };
 }
 
 // Judged against this team: does he make its best lineup this week, and is he worth having after it?

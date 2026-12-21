@@ -141,21 +141,6 @@
 :root[data-gameday] .gd-map-axis { fill: var(--gd-ink); font-size: 14px; font-weight: 600; }
 :root[data-gameday] .gd-map-ref { stroke: var(--gd-muted); stroke-width: 1.5; stroke-dasharray: 6 5; }
 :root[data-gameday] .gd-map-reftext { fill: var(--gd-muted); font-size: 13px; font-weight: 600; }
-:root[data-gameday] .gd-map-team-under,
-:root[data-gameday] .gd-map-help-under { fill: none; stroke: var(--gd-ink); opacity: .55; }
-:root[data-gameday] .gd-map-team-under { stroke-width: 3.5; }
-:root[data-gameday] .gd-map-team-over { stroke: var(--gd-selected); stroke-width: 2; }
-:root[data-gameday] .gd-map-help-under { stroke-width: 4.5; }
-:root[data-gameday] .gd-map-help-over { fill: none; stroke: var(--gd-selected); stroke-width: 3; }
-:root[data-gameday] .gd-map-team-label {
-  fill: var(--gd-ink); font-size: 12px; font-weight: 700;
-  paint-order: stroke; stroke: var(--gd-surface); stroke-width: 4px; stroke-linejoin: round;
-}
-:root[data-gameday] .gd-map-trail { color: var(--gd-negative-ink); }
-:root[data-gameday] .gd-map-trail[data-positive="true"] { color: var(--gd-positive-ink); }
-:root[data-gameday] .gd-map-trail line { stroke: currentColor; stroke-width: 2; }
-:root[data-gameday] .gd-map-trail circle { fill: currentColor; }
-:root[data-gameday] .gd-map-compare-line { stroke: var(--gd-ink); stroke-width: 1.5; stroke-dasharray: 3 4; }
 :root[data-gameday] .gd-map-free { fill: var(--gd-selected); stroke: var(--gd-selected-ink); stroke-width: 1.5; }
 :root[data-gameday] .gd-map-mine { fill: var(--gd-ink); stroke: var(--gd-surface); stroke-width: 1.5; }
 :root[data-gameday] .gd-map-owned { fill: var(--gd-surface); stroke: var(--map-ring); stroke-width: 2.5; }
@@ -256,15 +241,6 @@
 .gd-map-group-track i { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 2px; background: var(--gd-positive-ink); }
 .gd-map-group-track i[data-negative="true"] { left: auto; right: 50%; background: var(--gd-negative-ink); }
 :root[data-gameday] .gd-map-verdict { display: grid; gap: 4px; }
-:root[data-gameday] .gd-map-compare-buttons { display: grid; gap: 6px; }
-:root[data-gameday] .gd-map-compare-buttons button,
-:root[data-gameday] .gd-map-comparison-head button {
-  min-height: 44px; padding: 0 12px; border: 2px solid var(--gd-line); border-radius: 10px;
-  background: var(--gd-surface); color: var(--gd-ink); font: inherit; font-weight: 700; cursor: pointer;
-}
-:root[data-gameday] .gd-map-comparison { display: grid; gap: 8px; width: 100%; max-width: 720px; border-top: 1px solid var(--gd-line); padding-top: 12px; }
-:root[data-gameday] .gd-map-comparison-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-:root[data-gameday] .gd-map-comparison-head h3 { margin: 0; flex: 1; }
 :root[data-gameday] .gd-map-open {
   display: flex;
   align-items: center;

@@ -2,7 +2,6 @@ import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { initialState, type Dataset, type Workspace } from "../../src/domain/contracts";
 import type { MapWeeks } from "../../src/domain/map-weeks";
-import type { MapFirst } from "../../src/domain/view/map-team";
 import { seedLabelWhy } from "./label-why-seed";
 
 // Use the existing synthetic league. No nightly forecast is available in this fixture.
@@ -120,23 +119,13 @@ test("Worth grabbing counts match the players left in Cards", async ({ page }) =
 });
 
 // One synthetic NFL team supplies the regular and his backups. No private league data is used.
-async function seedWeeklyMaps(page: Page, nightly = true, started = false, upcoming = false, openMapView = true, options: { extraQbs?: boolean } = {}): Promise<string> {
+async function seedWeeklyMaps(page: Page, nightly = true, started = false, upcoming = false, openMapView = true): Promise<string> {
   const { dataset, files, questionable } = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     import { swapFinderFixture } from './tests/fixtures.ts';
     import { evaluate } from './src/domain/valuation.ts';
     import { mppgOf } from './src/domain/start-check.ts';
     import { cmpId } from './src/domain/contracts.ts';
-    const dataset = await swapFinderFixture(20);
-    if (${options.extraQbs === true}) {
-      const qb = dataset.tables.ModelPlayers.find(p => p.Position === 'QB');
-      const history = dataset.tables.ModelHistory.filter(h => h.PlayerID === qb.PlayerID);
-      for (let i = 1; i <= 4; i++) {
-        const id = 900000 + i;
-        dataset.tables.ModelPlayers.push({ ...qb, PlayerID: id, Player: 'Extra QB ' + i, OnTeamID: 0 });
-        dataset.tables.ModelHistory.push(...history.map(h => ({ ...h, PlayerID: id })));
-      }
-    }
-    const m = evaluate(dataset, dataset.settings);
+    const dataset = await swapFinderFixture(20), m = evaluate(dataset, dataset.settings);
     const players = m.players.filter(p => ['QB','RB','WR','TE'].includes(p.pos) && (mppgOf(m,p).value ?? 0) > 0);
     const rb = players.filter(p => p.pos === 'RB').sort((a,b) => cmpId(a.id,b.id))[0];
     const time = new Date().toISOString(), week = m.current, season = Number(dataset.tables.ModelContext[0].Season);
@@ -226,109 +215,12 @@ async function savedWeeks(page: Page, moveToPreviousWeek = false): Promise<numbe
   }, moveToPreviousWeek);
 }
 
-async function finishSavedWeek(page: Page, options: { extraQbs?: boolean } = {}) {
-  await seedWeeklyMaps(page, true, false, true, true, options);
+async function finishSavedWeek(page: Page) {
+  await seedWeeklyMaps(page, true, false, true);
   await expect.poll(() => savedWeeks(page)).toContain(10);
   expect(await savedWeeks(page, true)).toContain(9);
   await page.reload();
 }
-
-async function mapFirstRecord(page: Page, raiseId?: string): Promise<MapFirst | null> {
-  return page.evaluate(async (id) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("fantasy-football-lab", 1);
-      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-    });
-    const tx = db.transaction("current", id ? "readwrite" : "readonly"), store = tx.objectStore("current");
-    const record = await new Promise<MapFirst | null>((resolve, reject) => {
-      const request = store.get("map-first:local");
-      request.onsuccess = () => resolve(request.result as MapFirst ?? null); request.onerror = () => reject(request.error);
-    });
-    if (id && record?.players[id]) { record.players[id].mppg += 3; store.put(record, "map-first:local"); }
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
-    });
-    db.close(); return record;
-  }, raiseId);
-}
-
-async function focusDot(page: Page, index: number) {
-  const dot = dots(page).nth(index), id = await dot.getAttribute("data-map-id"), name = (await dot.getAttribute("aria-label"))!.split(", ")[0];
-  await dot.focus(); await dot.press("Enter");
-  return { id: id!, name };
-}
-
-test("Best available shows the team line for a position and keeps the sentence for All", async ({ page }) => {
-  await seedWeeklyMaps(page); await chooseMap(page, "Best available");
-  await page.getByRole("group", { name: "Position" }).getByRole("button", { name: "RB" }).click();
-  const label = page.locator(".gd-map-team-label"), help = page.locator(".gd-map-panel > p b");
-  await expect(label).toHaveText(/^Beats/);
-  await expect(help).toHaveText(/worth picking up:|No free agent here is worth picking up\./);
-  await page.getByRole("group", { name: "Position" }).getByRole("button", { name: "All" }).click();
-  await expect(label).toHaveCount(0);
-  await expect(help).toHaveText(/worth picking up:|No free agent here is worth picking up\./);
-});
-
-test("Best of the week keeps its reference lines for saved weeks", async ({ page }) => {
-  await finishSavedWeek(page, { extraQbs: true });
-  await page.getByRole("group", { name: "Position" }).getByRole("button", { name: "QB" }).click();
-  const week = page.getByRole("combobox", { name: "Week" });
-  await expect(page.locator(".gd-map-reftext").filter({ hasText: "Usual for his MPPG" })).toBeVisible();
-  await expect(page.locator(".gd-map-reftext").filter({ hasText: "Startable" })).toBeVisible();
-  await week.selectOption("9");
-  await expect(page.locator(".gd-map-reftext").filter({ hasText: "Usual for his MPPG" })).toBeVisible();
-  await expect(page.locator(".gd-map-reftext").filter({ hasText: "Startable" })).toBeVisible();
-  await expect(page.locator(".gd-map-team-label")).toHaveCount(0);
-});
-
-test("Compare from two dots, return focus, and cancel waiting with Escape", async ({ page }) => {
-  await seedWeeklyMaps(page);
-  const first = await focusDot(page, 0);
-  await page.getByRole("button", { name: "Compare with someone else" }).click();
-  await expect(page.getByText(`Tap a player to compare with ${first.name}.`)).toBeVisible();
-  const second = await focusDot(page, 1), compare = page.getByRole("region", { name: "Compare" });
-  const heading = compare.getByRole("heading", { name: `${first.name} v ${second.name}, this week` });
-  await expect(heading).toBeFocused();
-  await compare.getByRole("button", { name: "Close" }).click();
-  await expect(page.locator(`[data-map-id="${first.id}"]`)).toBeFocused();
-  await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "Compare with someone else" }).click();
-  await page.keyboard.press("Escape");
-  await expect(page.getByText(`Tap a player to compare with ${first.name}.`)).toHaveCount(0);
-  await expect(compare).toHaveCount(0);
-});
-
-test("A changed first MPPG draws a trail and explains it on the card", async ({ page }) => {
-  await seedWeeklyMaps(page);
-  await expect.poll(async () => (await mapFirstRecord(page)) !== null).toBe(true);
-  const dot = dots(page).first(), id = (await dot.getAttribute("data-map-id"))!, name = (await dot.getAttribute("aria-label"))!.split(", ")[0];
-  expect((await mapFirstRecord(page, id))?.players[id]).toBeDefined();
-  await page.reload();
-  await expect(page.locator(".gd-map-panel > p")).toContainText([/Moved this week:/]);
-  await expect(page.locator(".gd-map-panel > p").filter({ hasText: "Moved this week:" })).toContainText(`${name} −3.0`);
-  await expect(page.locator(".gd-map-trail").filter({ has: page.locator("line") }).first()).toBeVisible();
-  const movedDot = page.locator(`[data-map-id="${id}"]`);
-  await movedDot.focus(); await movedDot.press("Enter");
-  await expect(page.getByRole("dialog")).toContainText("MPPG moved from");
-});
-
-test("Find a player opens the saved-week card", async ({ page }) => {
-  await finishSavedWeek(page);
-  await page.getByRole("combobox", { name: "Week" }).selectOption("9");
-  const name = (await dots(page).first().getAttribute("aria-label"))!.split(", ")[0];
-  await page.getByRole("searchbox", { name: "Find a player" }).fill(name);
-  await expect(page.getByRole("dialog", { name, exact: true })).toContainText("What the map said before the game");
-});
-
-test("The card and comparison fit a phone", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 }); await seedWeeklyMaps(page);
-  const first = await focusDot(page, 0);
-  await expect(page.getByRole("dialog")).toBeVisible(); expect(await fits(page)).toBe(true);
-  await page.getByRole("button", { name: "Compare with someone else" }).click();
-  await focusDot(page, 1);
-  await expect(page.getByRole("region", { name: "Compare" })).toBeVisible(); expect(await fits(page)).toBe(true);
-  expect(first.id).toBeTruthy();
-});
 
 test("The app saves this week before the map opens, without offering a past week", async ({ page }) => {
   await seedWeeklyMaps(page, true, false, true, false);

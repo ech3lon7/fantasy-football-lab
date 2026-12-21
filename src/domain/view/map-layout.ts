@@ -23,7 +23,6 @@ export function mapDomain(dots: Pick<MapDot, "x" | "y">[], ranks: boolean, by?: 
   };
   // The chance starts at zero; a change always shows the line of no change.
   if (by === "bigGame") return { x: pad(xs), y: [0, BIG_GAME_TOP] };
-  if (by === "week") { const [low, high] = pad(ys); return { x: pad(xs), y: [Math.min(low, -0.8), Math.max(high, 0.8)] }; }
   if (by === "trend") { const [low, high] = pad(ys); return { x: pad(xs), y: [Math.min(low, -0.8), Math.max(high, 0.8)] }; }
   return { x: pad(xs), y: pad(ys) };
 }
@@ -69,20 +68,19 @@ type Box = [number, number, number, number];
 const dotRadius = (marked: boolean, k: number) => (marked ? 7.5 : 5.5) * Math.min(1.7, 1 + (k - 1) * 0.12);
 export const markRadius = dotRadius;
 
-// helped: free agents the map rings for your team; they are always named when there is room.
 // Dots in screen pixels, in drawing order: faded ones first, then started games, then plain ones, then marked ones, with free agents on top.
-export function placeDots(dots: MapDot[], scale: MapScale, zoom: MapZoom, show: MapChoice["show"], selected: string | null, by?: MapView, phone = false, helped: ReadonlySet<string> = new Set()): PlacedDot[] {
+export function placeDots(dots: MapDot[], scale: MapScale, zoom: MapZoom, show: MapChoice["show"], selected: string | null, by?: MapView, phone = false): PlacedDot[] {
   const weekly = by === "week" || by === "bigGame", begun = (p: MapDot["player"]) => weekly && hasPlayed(p);
   // Trending names everyone. On a phone, the two weekly charts name the 14 that matter most until you zoom in.
-  const rank = ({ player: p, y, marked }: MapDot) => (marked ? 20 : 0) + (helped.has(p.id) ? 30 : 0) + (p.free ? 6 : 0) + (p.mine ? 5 : 0) - p.ranks.average / 200 + (by === "bigGame" ? y * 60 : 0) - (begun(p) ? 15 : 0);
+  const rank = ({ player: p, y, marked }: MapDot) => (marked ? 20 : 0) + (p.free ? 6 : 0) + (p.mine ? 5 : 0) - p.ranks.average / 200 + (by === "bigGame" ? y * 60 : 0) - (begun(p) ? 15 : 0);
   const few = phone && zoom.k < 1.6 && weekly
-    ? new Set(dots.filter((d) => (d.marked || helped.has(d.player.id)) && isShown(d.player, show)).sort((a, b) => rank(b) - rank(a)).slice(0, PHONE_NAMES).map((d) => d.player.id)) : null;
+    ? new Set(dots.filter((d) => d.marked && isShown(d.player, show)).sort((a, b) => rank(b) - rank(a)).slice(0, PHONE_NAMES).map((d) => d.player.id)) : null;
   return dots.map((d) => {
     const { player: p, x, y, marked, arrow } = d;
     const shown = isShown(p, show), chosen = p.id === selected, started = begun(p), score = started ? p.week!.played!.score : null;
     return { free: p.free, dot: {
       id: p.id, x: scale.x(x), y: scale.y(y), marked, shown, started, selected: chosen,
-      named: shown && (chosen || (few ? few.has(p.id) : marked || helped.has(p.id) || by === "trend" || show !== "all" || zoom.k >= 1.6 || (p.mine && zoom.k > 1.2))),
+      named: shown && (chosen || (few ? few.has(p.id) : marked || by === "trend" || show !== "all" || zoom.k >= 1.6 || (p.mine && zoom.k > 1.2))),
       priority: (chosen ? 100 : 0) + rank(d),
       text: `${arrow ? (arrow > 0 ? "▲ " : "▼ ") : ""}${p.short}${p.out ? " (out)" : ""}${score === null ? "" : ` ${score.toFixed(1)}`}`,
     } };
