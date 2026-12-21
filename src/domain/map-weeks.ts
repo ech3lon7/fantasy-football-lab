@@ -3,7 +3,7 @@ import { chanceText, MAX_CHANCE, STARTABLE, type WeekRatings } from "./breakout-
 import { cmpId, num, str } from "./contracts";
 import { kickoffOf, type CheckData } from "./start-check";
 import type { Model } from "./valuation";
-import { MAP_POSITIONS, MAP_VIEWS, mapDots, playerMap, type MapChoice, type MapPosition } from "./view/player-map";
+import { isShown, MAP_POSITIONS, MAP_VIEWS, mapDots, matchOrder, playerMap, type MapChoice, type MapPosition } from "./view/player-map";
 
 // Saved weeks for Best of the week and Breakout games (approved saved-map-weeks proposal). Each player's numbers are kept as
 // the maps showed them and lock at his kickoff. Nothing is rebuilt later, and no forecast, rank, lineup or verdict reads this.
@@ -39,7 +39,8 @@ export function recordWeek(saved: MapWeeks, m: Model, data: CheckData, now: numb
   const open = (id: string) => { const p = m.byId.get(id), kickoff = p ? kickoffOf(m, data.weather, p) : null; return kickoff !== null && now < kickoff; };
   const old = saved.weeks.find((w) => w.season === season && w.week === week);
   const players: SavedWeek["players"] = Object.fromEntries(Object.entries(old?.players ?? {}).filter(([id]) => !open(id)));
-  const onWeek = new Set(mapDots(map, "week", "All").map((d) => d.player.id)), onBig = new Set(mapDots(map, "bigGame", "All").map((d) => d.player.id));
+  const onWeek = new Set(mapDots(map, "week", "All").map((d) => d.player.id)), onBig = new Set(mapDots(map, "bigGame", "All").filter((d) => !d.player.week?.bigGame?.below).map((d) => d.player.id));
+  // Players below the tested pool are never saved for Breakout games, so they never count toward its picks or grades.
   const cutoffs: WeekRatings["cutoffs"] = { ...(old?.cutoffs ?? { QB: null, RB: null, WR: null, TE: null }) };
   for (const p of map.players) {
     if (!p.week || !open(p.id) || (!onWeek.has(p.id) && !onBig.has(p.id))) continue;
@@ -113,11 +114,15 @@ export function pastDots(past: PastWeek, by: PastView, position: MapChoice["posi
     player, x: player.mppg, y: by === "week" ? player.fundamentals : Math.min(MAX_CHANCE, player.chance!), marked: player.picked, mark: pastMark(player, by, past.ready),
   }));
 }
-export function findPast(past: PastWeek, position: MapChoice["position"], text: string): PastPlayer | null {
-  const query = text.trim().toLowerCase();
-  if (query.length < 2) return null;
-  const matches = past.players.filter((p) => p.name.toLowerCase().includes(query)).sort((a, b) => a.mppgRank - b.mppgRank || cmpId(a.id, b.id));
-  return matches.find((p) => position === "All" || p.pos === position) ?? matches[0] ?? null;
+// Find a player on a saved week: the same rules as the live map, in MPPG order.
+export function pastSuggestions(past: PastWeek, position: MapChoice["position"], show: string, text: string): PastPlayer[] {
+  return matchOrder(past.players.filter((p) => (position === "All" || p.pos === position) && isShown({ free: p.owner === "0", owner: p.owner }, show))
+    .sort((a, b) => a.mppgRank - b.mppgRank || cmpId(a.id, b.id)), text);
+}
+export function pastNotFoundText(past: PastWeek, position: MapChoice["position"], text: string): string {
+  const found = matchOrder(past.players, text)[0];
+  if (!found) return `No one on this week's map matches "${text.trim()}".`;
+  return position !== "All" && found.pos !== position ? `${found.name} is a ${found.pos}. Choose ${found.pos} or All to find him.` : `Show is hiding ${found.name}. Choose Everyone to find him.`;
 }
 
 interface Tally { picks: number; hits: number; mppgHits: number; onMap: number }

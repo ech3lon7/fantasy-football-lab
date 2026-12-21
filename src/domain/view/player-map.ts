@@ -1,5 +1,5 @@
 import { cmpId, num, str } from "../contracts";
-import { chanceText, MAX_CHANCE, STARTABLE, weekRatings, type Teammate, type WeekRating, type WeekRatings } from "../breakout-games";
+import { bigGameText, chanceText, MAX_CHANCE, poolSize, shownChance, STARTABLE, weekRatings, type Teammate, type WeekRating, type WeekRatings } from "../breakout-games";
 import { fundamentalsFor, shortName, signedPoints } from "../fundamentals";
 import { formFor, isOut, signsFor, type CheckData } from "../start-check";
 import type { Model, Player } from "../valuation";
@@ -218,7 +218,7 @@ export interface MapDot { player: MapPlayer; x: number; y: number; marked: boole
 export function mapDots(map: PlayerMap, by: MapView, position: MapChoice["position"], cooling = false): MapDot[] {
   const at = (p: MapPlayer): [number, number | null] =>
     by === "week" ? [p.week?.mppg ?? 0, p.week && (p.week.ranks.mppg <= SHOWN[p.pos] || p.week.ranks.fundamentals <= SHOWN[p.pos]) ? p.week.fundamentals : null]
-      : by === "bigGame" ? [p.week?.mppg ?? 0, p.week?.bigGame ? Math.min(MAX_CHANCE, p.week.bigGame.chance) : null]
+      : by === "bigGame" ? [p.week?.mppg ?? 0, p.week?.bigGame ? shownChance(p.week.bigGame) : null]
       : by === "trend" ? [p.recent ?? 0, p.trend && (cooling ? p.trend.cold : p.trend.hot) ? p.trend.change : null]
       : !p.season ? [0, null] : by === "breakout" ? [p.average, p.forecast] : by === "best" ? [p.average, p.expected] : by === "points" ? [p.total, p.average] : position === "All" ? [p.overall.average, p.overall.expected] : [p.ranks.average, p.ranks.expected];
   return map.players.flatMap((player) => {
@@ -227,12 +227,39 @@ export function mapDots(map: PlayerMap, by: MapView, position: MapChoice["positi
   });
 }
 
-// The player a typed name points to: the best-ranked match on this map, looking at the chosen position first. Null under 2 letters.
-export function findOnMap(map: PlayerMap, by: MapView, position: MapChoice["position"], text: string, cooling = false): MapPlayer | null {
+// Find a player (approved map-side-lists proposal): up to 8 names, only from the dots this map, position and Show choice put on
+// the chart. A name that starts with what you typed, or has a word that does, comes first; then the map's own order. Nothing
+// under 2 letters. Picking one never changes the position or Show.
+export const SUGGESTIONS = 8;
+export function matchOrder<T extends { name: string }>(list: T[], text: string): T[] {
   const query = text.trim().toLowerCase();
-  if (query.length < 2) return null;
-  const matches = mapDots(map, by, "All", cooling).map((d) => d.player).filter((p) => p.name.toLowerCase().includes(query)).sort((a, b) => a.ranks.average - b.ranks.average || cmpId(a.id, b.id));
-  return matches.find((p) => position === "All" || p.pos === position) ?? matches[0] ?? null;
+  if (query.length < 2) return [];
+  const score = (name: string) => { const n = name.toLowerCase(); return n.startsWith(query) ? 0 : n.split(/[\s.'-]+/).some((w) => w.startsWith(query)) ? 1 : n.includes(query) ? 2 : 3; };
+  return list.map((x, i) => ({ x, i, s: score(x.name) })).filter((r) => r.s < 3).sort((a, b) => a.s - b.s || a.i - b.i).slice(0, SUGGESTIONS).map((r) => r.x);
+}
+export function mapSuggestions(map: PlayerMap, by: MapView, position: MapChoice["position"], show: string, text: string, cooling = false): MapPlayer[] {
+  return matchOrder(mapDots(map, by, position, cooling).map((d) => d.player).filter((p) => isShown(p, show)).sort(listOrder(by, cooling)), text);
+}
+
+// Why a name isn't among the suggestions. m: every player in the league, including those the map leaves out.
+export function notFoundText(m: Model, map: PlayerMap, by: MapView, position: MapChoice["position"], show: string, text: string, cooling = false): string {
+  const query = text.trim(), found = matchOrder(m.players.filter((p) => p.games > 0 || p.owner !== "0").sort((a, b) => b.games - a.games || cmpId(a.id, b.id)), query)[0]
+    ?? matchOrder(m.players, query)[0];
+  if (!found) return `No one here matches "${query}".`;
+  const name = found.name, on = map.players.find((p) => p.id === found.id), label = MAP_VIEWS[by].label;
+  if (!(MAP_POSITIONS as readonly string[]).includes(found.pos)) return `${name} is a ${found.pos}. The map has QBs, RBs, WRs and TEs.`;
+  if (by === "bigGame" && found.pos === "QB") return `${name} is a QB. Breakout games has no quarterbacks.`;
+  if (position !== "All" && found.pos !== position) return `${name} is a ${found.pos}. Choose ${found.pos} or All to find him.`;
+  if (on && mapDots(map, by, position, cooling).some((d) => d.player.id === found.id)) return `Show is hiding ${name}. Choose Everyone to find him.`;
+  const weekly = by === "week" || by === "bigGame";
+  if (isOut(m, found) && (weekly || by === "breakout")) return `${name} is out this week.`;
+  if (weekly && found.bye === m.current) return `${name}'s team is on bye this week.`;
+  if (!weekly && found.games < MAP_MIN_GAMES) return `${name} has played ${found.games} ${found.games === 1 ? "game" : "games"}. The map needs ${MAP_MIN_GAMES}.`;
+  if ((by === "bigGame" || by === "breakout") && (!on || on.forecast === null)) return `${name} has no forecast this week.`;
+  if (by === "trend") return !on?.trend ? `${name} isn't on ${label}. It needs 6 games, one of them in the last 4 weeks.`
+    : cooling ? `${name} hasn't cooled off. Turn off Cooling off to find him.` : on.trend.cold ? `${name} is cooling off. Turn on Cooling off to find him.`
+    : `${name} isn't on ${label}. His scoring hasn't changed enough.`;
+  return `${name} isn't on ${label}. He's outside the ranks it shows.`;
 }
 
 export function mapTitle(dots: MapDot[], by: MapView, position: MapChoice["position"], cooling = false): string {
@@ -267,6 +294,7 @@ export function mapReason(p: MapPlayer, by: MapView): string {
     const { startable: s, ranks } = p.week;
     return s.mppg && s.fundamentals ? `Startable by both: ${p.pos} ${ranks.mppg} in MPPG, ${p.pos} ${ranks.fundamentals} in fundamentals.` : s.mppg ? "Startable by MPPG only." : s.fundamentals ? "Startable by fundamentals only." : "";
   }
+  if (by === "bigGame" && p.week?.bigGame?.below) return `${bigGameText(p.week.bigGame, p.pos)} chance of a big game. His forecast ranks below the top ${poolSize(p.pos)} ${p.pos}s, so this chance was tested separately.`;
   if (by === "bigGame" && p.week?.bigGame) return `${chanceText(p.week.bigGame.chance)} chance of a big game. Usually ${chanceText(p.week.bigGame.usual)} with his forecast.`;
   if (by === "trend" && p.trend) return `${p.trend.before.toFixed(1)} a game before, ${p.recent!.toFixed(1)} over his last 3.`;
   if (by === "breakout" && p.marks.breakout) return `Among ${p.pos}s expected to play, he ranks ${ordinal(p.forecastPool!.average)} for the season. The forecast has him ${ordinal(p.forecastPool!.forecast)}.`;
@@ -282,15 +310,57 @@ export function mapLines(m: Model, data: CheckData, id: string): { title: string
 }
 
 // The ranked list beside Breakout games, likeliest first; started picks the players whose games have begun. why: his signs, or "Strong fundamentals" when they alone lift him.
-export interface BigGameRow { player: MapPlayer; chance: string; usual: string; why: string; score: string }
+// below: ranked below the tested pool; usual is empty and why says so.
+export interface BigGameRow { player: MapPlayer; chance: string; usual: string; why: string; score: string; below: boolean }
 export function bigGameList(map: PlayerMap, position: MapChoice["position"], show: string, started = false): BigGameRow[] {
   return mapDots(map, "bigGame", position).map((d) => d.player).filter((p) => isShown(p, show) && hasPlayed(p) === started)
-    .sort((a, b) => b.week!.bigGame!.chance - a.week!.bigGame!.chance || cmpId(a.id, b.id))
+    .sort(listOrder("bigGame"))
     .map((player) => {
-      const { chance, usual, signs } = player.week!.bigGame!, lifted = Math.min(MAX_CHANCE, chance) - Math.min(MAX_CHANCE, usual) >= 0.03;
+      const big = player.week!.bigGame!, { chance, usual, signs, below } = big, lifted = Math.min(MAX_CHANCE, chance) - Math.min(MAX_CHANCE, usual) >= 0.03;
       const score = player.week!.played?.score ?? null;
-      return { player, score: score === null ? "—" : score.toFixed(1), chance: chanceText(chance), usual: chanceText(usual), why: signs.length ? signs.map((s) => s.title).join(" · ") : lifted ? "Strong fundamentals" : "" };
+      return {
+        player, below, score: score === null ? "—" : score.toFixed(1), chance: bigGameText(big, player.pos), usual: below ? "" : chanceText(usual),
+        why: below ? `Below the top ${poolSize(player.pos)}: tested separately` : signs.length ? signs.map((s) => s.title).join(" · ") : lifted ? "Strong fundamentals" : "",
+      };
     });
+}
+
+// Each map's list order (approved map-side-lists proposal); ties keep the order of player ids.
+const placesMoved = (p: MapPlayer) => p.ranks.average - p.ranks.expected;
+const risen = (p: MapPlayer) => p.forecastPool ? p.forecastPool.average - p.forecastPool.forecast : 0;
+export function listOrder(by: MapView, cooling = false): (a: MapPlayer, b: MapPlayer) => number {
+  const key: (p: MapPlayer) => number = by === "week" ? (p) => p.week?.mppg ?? 0
+    : by === "bigGame" ? (p) => p.week?.bigGame ? shownChance(p.week.bigGame) + p.week.bigGame.chance * 1e-6 : 0
+    : by === "trend" ? (p) => (cooling ? -1 : 1) * (p.trend?.change ?? 0)
+    : by === "breakout" ? risen : by === "best" ? (p) => p.expected : by === "ranks" ? (p) => Math.abs(placesMoved(p)) : (p) => p.total;
+  return (a, b) => key(b) - key(a) || cmpId(a.id, b.id);
+}
+
+// The list beside every other map. value: the number on the right. detail: the line under his name. score: his points once his game has started.
+export interface MapRow { player: MapPlayer; value: string; detail: string; score: string }
+export const LIST_TITLES: Record<MapView, string> = {
+  week: "Best plays this week", bigGame: "Likeliest big games", trend: "Hottest lately", breakout: "Biggest risers",
+  best: "Best free agents", ranks: "Biggest moves", points: "Most points",
+};
+export const listTitle = (by: MapView, cooling = false) => by === "trend" && cooling ? "Cooling off fastest" : LIST_TITLES[by];
+// Rows shown before "Show more", and the most "Show more" reaches.
+export const LIST_FIRST = 8, LIST_MOST = 25;
+const f1 = (x: number) => x.toFixed(1);
+const signed = (x: number) => `${x < 0 ? "−" : "+"}${Math.abs(x).toFixed(1)}`;
+export function mapList(map: PlayerMap, by: Exclude<MapView, "bigGame">, position: MapChoice["position"], show: string, cooling = false, started = false): MapRow[] {
+  // Rising players and Position ranks list only their big marks; Best available lists free agents whatever Show says.
+  const keep = (d: MapDot) => (by === "best" ? d.player.free : isShown(d.player, show)) && (by !== "breakout" && by !== "ranks" || d.marked)
+    && (by !== "week" || hasPlayed(d.player) === started);
+  const where = (p: MapPlayer) => position === "All" ? `${p.pos} · ` : "";
+  return mapDots(map, by, position, cooling).filter(keep).map((d) => d.player).sort(listOrder(by, cooling)).map((p): MapRow => {
+    const score = p.week?.played?.score ?? null, row = { player: p, score: score === null ? "—" : score.toFixed(1) };
+    if (by === "week") return { ...row, value: f1(p.week!.mppg), detail: `${p.pos} v ${p.week!.opponent} · fundamentals ${f1(p.week!.fundamentals)}${p.marks.week ? " · Startable by both" : ""}` };
+    if (by === "trend") return { ...row, value: f1(p.recent!), detail: `${where(p)}${f1(p.trend!.before)} a game before · ${signed(p.trend!.change)}` };
+    if (by === "breakout") return { ...row, value: ordinal(p.forecastPool!.forecast), detail: `${where(p)}Season ${ordinal(p.forecastPool!.average)}, forecast ${ordinal(p.forecastPool!.forecast)}` };
+    if (by === "best") return { ...row, value: f1(p.expected), detail: `${where(p)}Season ${f1(p.average)} · beats ${p.beats} of ${p.owned} ${p.pos}s on teams` };
+    if (by === "ranks") { const moved = placesMoved(p); return { ...row, value: `${moved > 0 ? "▲" : "▼"} ${Math.abs(moved)}`, detail: `${where(p)}${ordinal(p.ranks.average)} now, ${ordinal(p.ranks.expected)} from here` }; }
+    return { ...row, value: f1(p.total), detail: `${where(p)}${f1(p.average)} a game · ${p.games} ${p.games === 1 ? "game" : "games"}` };
+  });
 }
 // The Questionable regulars you can mark as sitting, by name. Marked players stay in the list, so you can undo it.
 export const mayHaveToSit = (map: PlayerMap, position: MapChoice["position"]): Teammate[] =>

@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { swapFinderFixture } from "./fixtures";
-import { gradeText, mapWeeksSchema, NO_WEEKS, pastDots, pastList, pastReason, pastTitle, pastWeek, pastWeeks, findPast, recordWeek, resultText, totalText, type MapWeeks } from "../src/domain/map-weeks";
+import { gradeText, mapWeeksSchema, NO_WEEKS, pastDots, pastList, pastReason, pastTitle, pastWeek, pastWeeks, pastNotFoundText, pastSuggestions, recordWeek, resultText, totalText, type MapWeeks } from "../src/domain/map-weeks";
 import type { CheckData } from "../src/domain/start-check";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
 import { mapDomain, mapScale, NO_ZOOM, placePast } from "../src/domain/view/map-layout";
@@ -63,6 +63,12 @@ describe("saving", () => {
     // Everyone has kicked off, so nothing can change any more.
     expect(record(friday, [{ id: 1, team: "DEN", espn: 1 }, { id: 2, espn: 1 }], MON)).toBe(friday);
   });
+  it("never saves a Breakout games chance for a player below the tested pool", () => {
+    // Ninety-one receivers: the pool is the top 90 by forecast, so the 91st has a chance on the live map but none saved.
+    const rows = Array.from({ length: 91 }, (_, i): Row => ({ id: i + 1, espn: 100 - i })), saved = record(NO_WEEKS, rows, WED).weeks[0].players;
+    expect(saved["90"].chance).not.toBeNull();
+    expect(saved["91"]?.chance ?? null).toBeNull();
+  });
   it("drops a player ruled out before his game, but keeps one ruled out after it", () => {
     const rows: Row[] = [{ id: 1, team: "DEN" }, { id: 2 }, { id: 3 }], first = record(NO_WEEKS, rows, WED);
     const after = record(first, rows.map((r) => r.id === 3 ? r : { ...r, report: "Out" }), FRI);
@@ -100,7 +106,10 @@ describe("looking back", () => {
     const marks = Object.fromEntries(pastDots(past, "week", "TE").map((d) => [d.player.id, d.mark]));
     expect([marks["1"], marks["2"], marks["3"], marks["13"]]).toEqual(["miss", "miss", "hit", "hit"]);
     expect([get("1").mine, get("2").free, pastReason(get("3"), "week")]).toEqual([true, true, "Startable by both."]);
-    expect(findPast(past, "TE", "player13")?.id).toBe("13");
+    expect(pastSuggestions(past, "TE", "all", "player13").map((p) => p.id)).toEqual(["13"]);
+    expect(pastSuggestions(past, "TE", "free", "player1").map((p) => p.id)).not.toContain("1");
+    expect(pastNotFoundText(past, "QB", "player13")).toBe("Test Player13 is a TE. Choose TE or All to find him.");
+    expect(pastNotFoundText(past, "TE", "zz")).toBe('No one on this week\'s map matches "zz".');
     // Ties share the better place.
     const tied = pastWeek(saved().weeks[0], league(ends, 12, scores([9, 9, 8])).m, "1", "week");
     expect(tied.players.filter((p) => p.score !== null).map((p) => [p.id, p.finish]).sort()).toEqual([["1", 1], ["2", 1], ["3", 3]]);

@@ -62,11 +62,34 @@ test("Map zoom enables the controls and Show everyone resets them", async ({ pag
 test("Find a player opens his card and reports a missing name", async ({ page }) => {
   await bestMap(page);
   const name = (await dots(page).first().getAttribute("aria-label"))!.split(", ")[0];
-  const search = page.getByRole("searchbox", { name: "Find a player" });
+  const search = page.getByRole("combobox", { name: "Find a player" });
   await search.fill(name);
+  const option = page.getByRole("option").filter({ has: page.getByText(name, { exact: true }) });
+  await expect(option).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await option.click();
   await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
   await search.fill("zzz");
-  await expect(page.getByRole("status").filter({ hasText: "No one on this map" })).toHaveText('No one on this map matches "zzz".');
+  await expect(page.getByRole("status").filter({ hasText: "No one here matches" })).toHaveText('No one here matches "zzz".');
+});
+
+test("Every map has a list, and search never changes the position", async ({ page }) => {
+  await bestMap(page);
+  const position = page.getByRole("group", { name: "Position" });
+  await position.getByRole("button", { name: "RB" }).click();
+  await expect(page.getByRole("heading", { name: "Best free agents" })).toBeVisible();
+  const row = page.locator(".gd-map-list-row").first();
+  await expect(row).toBeVisible();
+  const name = (await row.locator("b").textContent())!.replace(/(Free agent|Your team)$/, "");
+  await row.click();
+  await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await position.getByRole("button", { name: "WR" }).click();
+  const wr = (await dots(page).first().getAttribute("aria-label"))!.split(", ")[0];
+  await position.getByRole("button", { name: "RB" }).click();
+  await page.getByRole("combobox", { name: "Find a player" }).fill(wr);
+  await expect(page.getByRole("status").filter({ hasText: "Choose WR or All to find him." })).toHaveText(`${wr} is a WR. Choose WR or All to find him.`);
+  await expect(position.getByRole("button", { name: "RB" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Map, position and Show survive a reload", async ({ page }) => {
@@ -278,7 +301,8 @@ test("Best of the week keeps started games and shows the real score", async ({ p
   await expect(page.getByRole("status")).toContainText("every game has started");
   await expect(dots(page).first()).toBeVisible();
   await expect(page.getByText("Faded: game started, with his score", { exact: true })).toBeVisible();
-  await page.getByRole("searchbox", { name: "Find a player" }).fill(name);
+  await page.getByRole("combobox", { name: "Find a player" }).fill(name);
+  await page.getByRole("listbox").getByRole("option", { name }).click();
   await expect(page.getByRole("dialog", { name, exact: true })).toContainText("He scored 17.4 this week.");
 });
 

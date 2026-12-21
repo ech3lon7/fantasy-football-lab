@@ -30,7 +30,22 @@ const USUAL: Record<"RB" | "WR" | "TE", Pick<Weights, "base" | "forecast" | "squ
   WR: { base: -2.86978, forecast: 0.126817, squared: -0.0025032 },
   TE: { base: -3.10828, forecast: 0.138631, squared: -0.0019944 },
 };
+// Below the pool (approved map-side-lists proposal): fitted on 2022-2026 players ranked below the pool, forecast and fundamentals only.
+// Each season tested on the others. The breakout signs didn't help there, so these players get none. RBs had too few big games
+// to rank (18 in 1,244 player-weeks), so every RB below the pool gets the same chance.
+const BELOW: Record<"WR" | "TE", Pick<Weights, "base" | "forecast" | "fundamentals">> = {
+  WR: { base: -4.61497, forecast: 0.07271, fundamentals: 0.37954 },
+  TE: { base: -5.23269, forecast: 0.11517, fundamentals: 0.4677 },
+};
+const RB_BELOW = 0.0145;
+// Above this the chances below the pool were too confident (12.9% said at 10%+, 4.5% happened), so nothing higher is shown.
+export const BELOW_MAX = 0.06;
 const logistic = (x: number) => 1 / (1 + Math.exp(-x));
+export function belowChance(pos: "RB" | "WR" | "TE", x: { forecast: number; fundamentals: number }): number {
+  if (pos === "RB") return RB_BELOW;
+  const w = BELOW[pos];
+  return logistic(w.base + w.forecast * x.forecast + w.fundamentals * x.fundamentals);
+}
 export function bigGameChance(pos: "RB" | "WR" | "TE", x: { forecast: number; fundamentals: number; teammateOut: boolean; snapsJumped: boolean }): number {
   const w = CHANCE[pos];
   return logistic(w.base + w.forecast * x.forecast + w.squared * x.forecast ** 2 + w.fundamentals * x.fundamentals + (x.teammateOut ? w.teammate : 0) + (x.snapsJumped ? w.snaps : 0));
@@ -45,12 +60,21 @@ export interface Teammate { id: string; name: string; pos: WeeklyPosition }
 export interface BigGame {
   // Uncapped, for the order; show them with chanceText.
   chance: number; usual: number; signs: BreakoutSign[];
+  // Ranked below the tested pool by forecast: chance from the separate test, no usual chance and no signs.
+  below: boolean;
 }
+// The chance the chart, the list and the order use: capped where each test stopped being reliable.
+export const shownChance = (big: BigGame) => Math.min(big.below ? BELOW_MAX : MAX_CHANCE, big.chance);
+// RBs below the pool all share one chance, so it reads "about 1%".
+export const bigGameText = (big: BigGame, pos: WeeklyPosition) =>
+  !big.below ? chanceText(big.chance) : pos === "RB" ? "about 1%" : big.chance >= BELOW_MAX ? "6%+" : percent(big.chance);
+// The pool's size at each position: three times the startable ranks.
+export const poolSize = (pos: WeeklyPosition) => POOL * STARTABLE[pos];
 export interface WeekRating {
   mppg: number; fundamentals: number; opponent: string; groups: FundamentalsRow["groups"];
   ranks: { mppg: number; fundamentals: number };
   startable: { mppg: boolean; fundamentals: boolean };
-  // Null for quarterbacks, for players outside the tested pool and for anyone you marked as sitting.
+  // Null for quarterbacks, for players without a forecast and for anyone you marked as sitting.
   bigGame: BigGame | null;
   // Null before kickoff. After it, his real points once the workbook has them; ready false means the workbook is too old.
   played: { score: number | null; ready: boolean } | null;
@@ -114,8 +138,10 @@ export function weekRatings(m: Model, data: CheckData, now: number, sitting: Rea
         if (pos !== "RB" && ((facts.targets ?? 0) >= HEAVY_TARGETS || (facts.targetShare ?? 0) >= HEAVY_SHARE)) signs.push({ key: "heavy_workload", title: "Heavy workload", detail: `${(facts.targets ?? 0).toFixed(1)} targets a game, ${percent(facts.targetShare ?? 0)} of the team's, over his last 3.` });
         if (jumped) signs.push({ key: "snaps_jumped", title: "Snaps jumped", detail: `${percent(facts.snaps!)} last game, ${percent(facts.seasonSnaps!)} for the season.` });
         bigGame = {
-          chance: bigGameChance(pos, { forecast: forecast!, fundamentals: total, teammateOut: gone.length > 0, snapsJumped: jumped }), usual: usualChance(pos, forecast!), signs,
+          chance: bigGameChance(pos, { forecast: forecast!, fundamentals: total, teammateOut: gone.length > 0, snapsJumped: jumped }), usual: usualChance(pos, forecast!), signs, below: false,
         };
+      } else if (pos !== "QB" && forecast !== null && !pool.has(id) && !sits(id)) {
+        bigGame = { chance: belowChance(pos, { forecast, fundamentals: total }), usual: 0, signs: [], below: true };
       }
       const ranks = { mppg: mppgRank.get(id)!, fundamentals: scoreRank.get(id)! };
       players.set(id, { mppg, fundamentals: total, opponent: row.opp, groups: row.groups, ranks, startable: { mppg: ranks.mppg <= last, fundamentals: ranks.fundamentals <= last }, bigGame, played: started ? weekScore(m, data.weather, p) : null });

@@ -4,7 +4,7 @@ import { evaluate, type Model } from "../src/domain/valuation";
 import type { Dataset } from "../src/domain/contracts";
 import { fundamentalsSchema, weatherSchema } from "../src/storage/nflverse-data";
 import type { FundamentalsRow } from "../src/domain/fundamentals";
-import { headToHead } from "../src/domain/fundamentals";
+import { headToHead, shortName } from "../src/domain/fundamentals";
 import { saveStarterLineup } from "../src/domain/starter-lineups";
 import { formationLineup } from "../src/domain/view/formation";
 import { thingsToKnow } from "../src/domain/view/things-to-know";
@@ -177,6 +177,12 @@ it("judges starting and picking up separately", () => {
   expect(of("1013", fundamentals(m, [{ id: "1013", pos: "RB", signs: [strong] }])).start.word).toBe("Yes, but risky");
   // Your own players: "No" only when a free agent at the position is at least 1.0 better (14.0 here).
   expect(of("2").roster).toMatchObject({ question: "Keep", tone: "bad", word: "No" });
+  // Both players are named, so "he" never reads as the free agent.
+  const two = m.byId.get("2")!, last = shortName(two.name);
+  expect(of("2").roster.text).toMatch(new RegExp(`^[^.]+, a free agent, should score more: 14\\.0 a game against ${last}'s \\d+\\.\\d\\. `));
+  const stashed = of("2", fundamentals(m, [{ id: "2", pos: two.pos, stash: "His share of the targets is up: 20% lately" }])).roster;
+  expect(stashed).toMatchObject({ tone: "good", word: "Yes" });
+  expect(stashed.text).toMatch(new RegExp(`^As a stash\\. [^.]+, a free agent, should score more: 14\\.0 a game against ${last}'s \\d+\\.\\d\\. Keep ${last} because his share of the targets is up: 20% lately\\. `));
   expect(of("3").roster).toMatchObject({ question: "Keep", tone: "good", word: "Yes" });
   const gap = (points: number) => playerVerdicts(model([1013], { 3: projected(points) }), NONE, "1", undefined, "3", NOW)!.roster.word;
   expect([gap(13), gap(13.1)]).toEqual(["No", "Yes"]);

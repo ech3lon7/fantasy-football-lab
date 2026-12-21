@@ -332,7 +332,8 @@ export function playerVerdicts(m: Model, data: CheckData, team: string, lineupsR
       // Only a free agent who is clearly better, by the pick-up rule's gap, is a reason to let him go.
       const ahead = !best || round1(round1(best.blendedExpected!) - round1(eppg)) < DEPTH_GAP;
       const text = ahead ? `${expected}.${best ? ` The best available ${pos}, ${best.name}, is at ${f1(best.blendedExpected!)}.` : ""}`
-        : `${best.name} is available at ${f1(best.blendedExpected!)} a game, against ${f1(eppg)}.${stash ? ` But he's worth a stash. ${stash}.` : ""}`;
+        // Name both players: "he" read as the free agent (approved map-side-lists proposal).
+        : `${stash ? "As a stash. " : ""}${best.name}, a free agent, should score more: ${f1(best.blendedExpected!)} a game against ${shortName(p!.name)}'s ${f1(eppg)}.${stash ? ` Keep ${shortName(p!.name)} because ${stash.charAt(0).toLowerCase()}${stash.slice(1)}.` : ""}`;
       return { question, tone: ahead || stash ? "good" : "bad", word: ahead || stash ? "Yes" : "No", text: `${text}${weeks}`, chip: "", short: "" };
     }
     // The workbook doesn't say when he returns, so an injured player gets no yes or no.

@@ -3,7 +3,7 @@ import { swapFinderFixture } from "./fixtures";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
 import { fundamentalsSchema } from "../src/storage/nflverse-data";
 import type { CheckData, FormLine } from "../src/domain/start-check";
-import { findOnMap, isShown, mapDots, mapLines, mapNotice, mapReason, mapTitle, ordinal, playerMap, readMapChoice } from "../src/domain/view/player-map";
+import { isShown, LIST_FIRST, LIST_MOST, listTitle, mapDots, mapList, mapSuggestions, matchOrder, notFoundText, mapLines, mapNotice, mapReason, mapTitle, ordinal, playerMap, readMapChoice } from "../src/domain/view/player-map";
 import { clampZoom, mapDomain, mapScale, nearestDot, NO_ZOOM, niceTicks, placeDots, placeNames, zoomAt, type PlacedDot } from "../src/domain/view/map-layout";
 
 const size = { width: 1000, height: 500 };
@@ -177,12 +177,36 @@ it("never lets two names overlap, gives a crowded marked player a line, and find
   expect(nearestDot([{ x: 10, y: 10 }], 40, 10)).toBeNull();
 });
 
-it("finds a player by name, in the chosen position first", () => {
-  const map = playerMap(league([{ id: 11, average: 9 }, { id: 12, average: 12 }, { id: 13, pos: "TE", average: 20, forecast: 20 }]), NONE, "1", NOW);
-  expect(findOnMap(map, "best", "WR", "player1")?.id).toBe("12");
-  expect(findOnMap(map, "best", "WR", " PLAYER11 ")?.id).toBe("11");
-  expect(findOnMap(map, "best", "WR", "player13")?.id).toBe("13");
-  expect(findOnMap(map, "best", "All", "player1")?.id).toBe("12");
-  expect(findOnMap(map, "breakout", "WR", "player11")).toBeNull();
-  expect(findOnMap(map, "best", "WR", "p")).toBeNull();
+it("suggests only players on this map, position and Show choice, best match first, and says why a name isn't there", () => {
+  const m = league([{ id: 11, average: 9 }, { id: 12, average: 12 }, { id: 13, pos: "TE", average: 20, forecast: 20 }, { id: 14, owner: "2", average: 15 }, { id: 15, average: 30, games: 2 }, { id: 16, pos: "K", average: 8 }]);
+  const map = playerMap(m, NONE, "1", NOW), ids = (list: { id: string }[]) => list.map((p) => p.id);
+  expect(ids(mapSuggestions(map, "best", "WR", "all", "player1"))).toEqual(["14", "12", "11"]);
+  expect(ids(mapSuggestions(map, "best", "WR", "free", " PLAYER1 "))).toEqual(["12", "11"]);
+  expect(ids(mapSuggestions(map, "best", "All", "all", "player13"))).toEqual(["13"]);
+  expect(mapSuggestions(map, "best", "WR", "all", "p")).toEqual([]);
+  const names = (list: string[]) => list.map((name) => ({ name }));
+  expect(matchOrder(names(["Amon-Ra St. Brown", "Brown Jr.", "Marquise Brown"]), "brow").map((x) => x.name)).toEqual(["Brown Jr.", "Amon-Ra St. Brown", "Marquise Brown"]);
+  expect(matchOrder(names(Array.from({ length: 12 }, (_, i) => `Name ${i}`)), "name")).toHaveLength(8);
+  expect(notFoundText(m, map, "best", "WR", "all", "player13")).toBe("Test Player13 is a TE. Choose TE or All to find him.");
+  expect(notFoundText(m, map, "best", "WR", "free", "player14")).toBe("Show is hiding Test Player14. Choose Everyone to find him.");
+  expect(notFoundText(m, map, "best", "WR", "all", "player15")).toBe("Test Player15 has played 2 games. The map needs 4.");
+  expect(notFoundText(m, map, "breakout", "WR", "all", "player11")).toBe("Test Player11 has no forecast this week.");
+  expect(notFoundText(m, map, "best", "All", "all", "player16")).toBe("Test Player16 is a K. The map has QBs, RBs, WRs and TEs.");
+  expect(notFoundText(m, map, "best", "WR", "all", "zz")).toBe('No one here matches "zz".');
+});
+
+it("lists each season map's players in its own order", () => {
+  const m = league([{ id: 11, average: 9 }, { id: 12, average: 12 }, { id: 14, owner: "2", average: 15 }]), map = playerMap(m, NONE, "1", NOW);
+  // Best free agents ignores Show; Most points follows it.
+  expect(mapList(map, "best", "WR", "2").map((r) => [r.player.id, r.value, r.detail])).toEqual([["12", "12.0", "Season 12.0 · beats 0 of 1 WRs on teams"], ["11", "9.0", "Season 9.0 · beats 0 of 1 WRs on teams"]]);
+  expect(mapList(map, "points", "WR", "all").map((r) => [r.player.id, r.value, r.detail])).toEqual([["14", "150.0", "15.0 a game · 10 games"], ["12", "120.0", "12.0 a game · 10 games"], ["11", "90.0", "9.0 a game · 10 games"]]);
+  expect(mapList(map, "points", "WR", "2").map((r) => r.player.id)).toEqual(["14"]);
+  // Position ranks and Rising players list only big marks; in All, each line starts with the position.
+  // Player 5 slipping below 20 lifts player 20 one more place.
+  const ranks = playerMap(league(field({ 20: { expected: 50.5 }, 5: { expected: 40.5 } })), NONE, "1", NOW);
+  expect(mapList(ranks, "ranks", "WR", "all").map((r) => [r.player.id, r.value, r.detail])).toEqual([["5", "▼ 15", "5th now, 20th from here"], ["20", "▲ 10", "20th now, 10th from here"]]);
+  expect(mapList(ranks, "ranks", "All", "all")[0].detail).toBe("WR · 5th now, 20th from here");
+  const rising = playerMap(league(field({ 35: { forecast: 34.5 } })), NONE, "1", NOW);
+  expect(mapList(rising, "breakout", "WR", "all").map((r) => [r.player.id, r.value, r.detail])).toEqual([["35", "27th", "Season 35th, forecast 27th"]]);
+  expect([listTitle("ranks"), listTitle("trend"), listTitle("trend", true), LIST_FIRST, LIST_MOST]).toEqual(["Biggest moves", "Hottest lately", "Cooling off fastest", 8, 25]);
 });

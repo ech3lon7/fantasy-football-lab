@@ -1,9 +1,9 @@
 import { beforeAll, expect, it } from "vitest";
 import { swapFinderFixture } from "./fixtures";
-import { bigGameChance, chanceText, usualChance, weekRatings } from "../src/domain/breakout-games";
+import { BELOW_MAX, belowChance, bigGameChance, bigGameText, chanceText, shownChance, usualChance, weekRatings } from "../src/domain/breakout-games";
 import type { CheckData } from "../src/domain/start-check";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
-import { bigGameList, mapDots, mapNotice, mapReason, mapTitle, mayHaveToSit, playedText, playerMap, sittingText } from "../src/domain/view/player-map";
+import { bigGameList, mapDots, mapList, mapNotice, mapReason, mapTitle, mayHaveToSit, playedText, playerMap, sittingText } from "../src/domain/view/player-map";
 import { mapDomain, mapScale, NO_ZOOM, placeDots } from "../src/domain/view/map-layout";
 import { fundamentalsSchema } from "../src/storage/nflverse-data";
 
@@ -199,4 +199,47 @@ it("counts only players still to play in the title, and draws started games behi
   const all = league(rows.slice(0, 2), "2026-11-13T01:15:00Z"), done = playerMap(all.m, all.data, "1", NOW);
   expect(mapTitle(mapDots(done, "week", "WR"), "week", "WR")).toBe("Best of the week: WRs · every game has started");
   expect(mapNotice(done, "week")).toBeNull();
+});
+
+it("gives players below the tested pool their own chance, capped at 6%, with no signs and no usual chance", () => {
+  expect(belowChance("WR", { forecast: 4.04, fundamentals: 5.5 })).toBeCloseTo(1 / (1 + Math.exp(4.61497 - 0.07271 * 4.04 - 0.37954 * 5.5)), 6);
+  expect(belowChance("TE", { forecast: 0, fundamentals: 0 })).toBeCloseTo(1 / (1 + Math.exp(5.23269)), 6);
+  expect(belowChance("RB", { forecast: 30, fundamentals: 30 })).toBe(0.0145);
+  // Thirty-one TEs: the pool is the top 36, so the forecast of every TE counts. Ninety-one WRs leave the last one below.
+  const rows = Array.from({ length: 91 }, (_, i): Row => ({ id: i + 1, forecast: 100 - i, total: i === 90 ? 9 : 10, facts: i === 90 ? { snaps: 0.66, seasonSnaps: 0.25 } : {} }));
+  const { m, data } = league([...rows, { id: 200, pos: "RB", forecast: 1 }, { id: 201, pos: "RB" }]);
+  const r = weekRatings(m, data, NOW), low = r.players.get("91")!.bigGame!;
+  expect(r.players.get("90")!.bigGame!.below).toBe(false);
+  expect(low).toMatchObject({ below: true, signs: [] });
+  expect(shownChance({ ...low, chance: 0.2 })).toBe(BELOW_MAX);
+  expect(shownChance({ ...low, below: false, chance: 0.2 })).toBe(0.2);
+  expect([bigGameText({ ...low, chance: 0.0549 }, "WR"), bigGameText({ ...low, chance: 0.06 }, "TE"), bigGameText({ ...low, chance: 0.0145 }, "RB")]).toEqual(["5%", "6%+", "about 1%"]);
+  // An RB pool of 72 leaves no one below with one RB; an RB without a forecast gets no chance.
+  expect(r.players.get("200")!.bigGame!.below).toBe(false);
+  expect(r.players.get("201")!.bigGame).toBeNull();
+  const map = playerMap(m, data, "1", NOW), list = bigGameList(map, "WR", "all");
+  const last = list.find((x) => x.player.id === "91")!;
+  expect(last).toMatchObject({ below: true, usual: "", why: "Below the top 90: tested separately" });
+  expect(mapReason(last.player, "bigGame")).toBe(`${last.chance} chance of a big game. His forecast ranks below the top 90 WRs, so this chance was tested separately.`);
+  expect(mapDots(map, "bigGame", "WR").find((d) => d.player.id === "91")).toMatchObject({ marked: false });
+  // The list orders by the chance it shows, so a capped 6% never passes a tested 7%.
+  const shown = list.map((x) => shownChance(x.player.week!.bigGame!));
+  expect(shown).toEqual([...shown].sort((x, y) => y - x));
+  const capped = { ...low, chance: 0.3 }, tested = { ...low, below: false, chance: 0.07 };
+  expect(shownChance(capped) < shownChance(tested)).toBe(true);
+});
+
+it("lists the week's best plays by MPPG, the started ones apart, and who is trending or cooling", () => {
+  const rows = Array.from({ length: 14 }, (_, i): Row => ({ id: i + 1, pos: "TE", espn: 30 - i, forecast: 30 - i, total: i === 0 ? 1 : 30 - i }));
+  const before = league(rows, "2026-11-13T12:00:01Z"), map = playerMap(before.m, before.data, "1", NOW), week = mapList(map, "week", "TE", "all");
+  expect(week.map((r) => r.player.id).slice(0, 3)).toEqual(["1", "2", "3"]);
+  expect(week[0].detail).toBe("TE v LV · fundamentals 1.0");
+  expect(week.find((r) => r.player.id === "12")!.detail).toBe("TE v LV · fundamentals 19.0 · Startable by both");
+  expect(mapList(map, "week", "TE", "all", false, true)).toEqual([]);
+  const after = league(rows, "2026-11-13T12:00:00Z"), started = playerMap(after.m, after.data, "1", NOW);
+  expect([mapList(started, "week", "TE", "all").length, mapList(started, "week", "TE", "all", false, true).length]).toEqual([0, 14]);
+  const steady = Array.from({ length: 12 }, (_, i): Row => ({ id: i + 1, pos: "TE", average: 20 - i / 2 }));
+  const t = league([...steady, { id: 20, pos: "TE", average: 8, recent: 10.8 }, { id: 21, pos: "TE", average: 12, recent: 4 }]), trend = playerMap(t.m, t.data, "1", NOW);
+  expect(mapList(trend, "trend", "TE", "all")[0]).toMatchObject({ value: "10.8", detail: "6.6 a game before · +4.2" });
+  expect(mapList(trend, "trend", "TE", "all", true).map((r) => [r.player.id, r.value, r.detail])).toEqual([["21", "4.0", "16.0 a game before · −12.0"]]);
 });
