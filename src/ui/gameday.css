@@ -629,6 +629,7 @@
   color: var(--gd-ink);
   font-size: 20px;
 }
+:root[data-gameday] .gd-card-step button[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
 :root[data-gameday] .gd-tabs {
   display: flex;
   gap: 4px;

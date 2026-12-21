@@ -115,6 +115,7 @@ function CardView({
   const [id, setId] = useState(start),
     [tab, setTab] = useState<CardTab>(startTab),
     chart = useRef<HTMLDivElement>(null),
+    cardView = useRef<HTMLDivElement>(null),
     swipe = useRef<{ x: number; y: number } | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const check = useStartCheck(m);
@@ -136,6 +137,19 @@ function CardView({
     },
     [list, at, notify],
   );
+  useEffect(() => {
+    if (!list || at < 0) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !cardView.current || cardView.current.closest("[inert]")) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target && (isEditableTarget(target) || target.closest('[role="radiogroup"], [role="listbox"], [role="menu"]'))) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      step(e.key === "ArrowLeft" ? -1 : 1);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [list, at, step]);
   // The chart badge opens the card scrolled to the moving-average chart.
   useEffect(() => {
     if (scrollToChart) chart.current?.scrollIntoView({ block: "nearest" });
@@ -165,6 +179,7 @@ function CardView({
   };
   return (
     <div
+      ref={cardView}
       className="gd-card-view"
       onTouchStart={(e) => {
         const t = e.touches[0];
@@ -186,13 +201,6 @@ function CardView({
           (e.currentTarget.closest(".gd-popover")?.scrollTop ?? 0) === 0
         )
           close();
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        if (e.altKey || e.ctrlKey || e.metaKey) return;
-        if (isEditableTarget(e.target as HTMLElement)) return;
-        e.preventDefault();
-        step(e.key === "ArrowLeft" ? -1 : 1);
       }}
     >
       <header
@@ -293,7 +301,7 @@ function CardView({
               <button
                 type="button"
                 aria-label="Previous player"
-                disabled={at === 0}
+                aria-disabled={at === 0}
                 onClick={() => step(-1)}
               >
                 ‹
@@ -304,7 +312,7 @@ function CardView({
               <button
                 type="button"
                 aria-label="Next player"
-                disabled={at === list.length - 1}
+                aria-disabled={at === list.length - 1}
                 onClick={() => step(1)}
               >
                 ›

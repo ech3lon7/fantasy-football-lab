@@ -17,6 +17,25 @@ const count = async (page: Page) =>
     ).split(" ")[0],
   );
 
+test("card arrows step from Close and keep working at the ends", async ({ page }) => {
+  await open(page);
+  const links = page.locator("[data-player-row] a.player-link");
+  await expect(links.nth(1)).toBeVisible();
+  const total = await links.count();
+  await links.first().click();
+  const card = page.getByRole("dialog"), count = card.locator(".gd-card-step span");
+  await expect(card.locator(".gd-popover-close")).toBeFocused();
+  await expect(count).toHaveText(`1 of ${total}`);
+  await page.keyboard.press("ArrowRight");
+  await expect(count).toHaveText(`2 of ${total}`);
+  await page.keyboard.press("ArrowLeft");
+  await expect(count).toHaveText(`1 of ${total}`);
+  await page.keyboard.press("ArrowLeft");
+  await expect(count).toHaveText(`1 of ${total}`);
+  await page.keyboard.press("ArrowRight");
+  await expect(count).toHaveText(`2 of ${total}`);
+});
+
 // The explorer opens on the Gem screener search, filters live with a count beside each option, and has no Apply button.
 test("scouting filters apply live with counts and no Apply button", async ({
   page,
