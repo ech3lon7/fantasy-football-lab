@@ -113,12 +113,12 @@ describe("UI Integration: PositionGradeChips in TradeWorkspace", () => {
     const draft = { teamA: "1", teamB: "2", give: [], get: [] };
     const impact: ChainPositionImpact = {
       own: [
-        { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2 },
-        { position: "WR", before: "B", after: "B-", drop: 1, stepDelta: -1 },
+        { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2, weight: 1 },
+        { position: "WR", before: "B", after: "B-", drop: 1, stepDelta: -1, weight: 1 },
       ],
       other: [
-        { position: "WR", before: "A-", after: "B+", drop: 2, stepDelta: -2 },
-        { position: "FLEX", before: "B", after: "A-", drop: 0, stepDelta: 2 },
+        { position: "WR", before: "A-", after: "B+", drop: 2, stepDelta: -2, weight: 1 },
+        { position: "FLEX", before: "B", after: "A-", drop: 0, stepDelta: 2, weight: 1 },
       ],
     };
 
@@ -143,9 +143,9 @@ describe("UI Integration: PositionGradeChips in TradeWorkspace", () => {
     expect(html).toContain("+2 steps");
     expect(html).toContain("-1 steps");
 
-    // Displays overall net step badge on the right (+2 + -1 = +1)
+    // Displays overall net step badge on the right (+2.0 − 1.0 = +1.0)
     expect(html).toContain("trade-position-net-step good");
-    expect(html).toContain("+1 overall steps");
+    expect(html).toContain("+1.0 overall steps");
   });
 
   it("in Lineup impact, only displays positional impacts and excludes unchanged positions", async () => {
@@ -154,10 +154,10 @@ describe("UI Integration: PositionGradeChips in TradeWorkspace", () => {
     const draft = { teamA: "1", teamB: "2", give: [], get: [] };
     const impact: ChainPositionImpact = {
       own: [
-        { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2 },
-        { position: "WR", before: "B", after: "B-", drop: 1, stepDelta: -1 },
-        { position: "QB", before: "A", after: "A", drop: 0, stepDelta: 0 },
-        { position: "TE", before: "B", after: "B", drop: 0, stepDelta: 0 },
+        { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2, weight: 1 },
+        { position: "WR", before: "B", after: "B-", drop: 1, stepDelta: -1, weight: 1 },
+        { position: "QB", before: "A", after: "A", drop: 0, stepDelta: 0, weight: 1 },
+        { position: "TE", before: "B", after: "B", drop: 0, stepDelta: 0, weight: 1 },
       ],
       other: [],
     };
@@ -182,7 +182,7 @@ describe("UI Integration: PositionGradeChips in TradeWorkspace", () => {
     // Positions that stay the same step-wise are NOT displayed as chips
     expect(html).not.toContain("QB unchanged");
     expect(html).not.toContain("TE unchanged");
-    expect(html).not.toContain("0 steps");
+    expect(html).not.toContain('class="pos-step-delta">0 steps');
   });
 
   it("in Lineup impact, shows 'No grade changes' when all positions stay the same step-wise", async () => {
@@ -191,8 +191,8 @@ describe("UI Integration: PositionGradeChips in TradeWorkspace", () => {
     const draft = { teamA: "1", teamB: "2", give: [], get: [] };
     const impact: ChainPositionImpact = {
       own: [
-        { position: "QB", before: "A", after: "A", drop: 0, stepDelta: 0 },
-        { position: "RB", before: "B", after: "B", drop: 0, stepDelta: 0 },
+        { position: "QB", before: "A", after: "A", drop: 0, stepDelta: 0, weight: 1 },
+        { position: "RB", before: "B", after: "B", drop: 0, stepDelta: 0, weight: 1 },
       ],
       other: [],
     };
@@ -209,7 +209,7 @@ describe("UI Integration: PositionGradeChips in TradeWorkspace", () => {
     );
 
     expect(html).toContain("No grade changes");
-    expect(html).not.toContain("0 steps");
+    expect(html).not.toContain('class="pos-step-delta">0 steps');
     expect(html).toContain("0 overall steps");
   });
 });
@@ -284,8 +284,8 @@ describe("UI Integration: PositionGradeChips tooltips", () => {
   it("uses proper tooltip for upgrades, downgrades, and unchanged grades", () => {
     const impact: ChainPositionImpact = {
       own: [
-        { position: "WR", before: "C", after: "B", drop: 0, stepDelta: 2 },
-        { position: "RB", before: "B", after: "C", drop: 2, stepDelta: -2 },
+        { position: "WR", before: "C", after: "B", drop: 0, stepDelta: 2, weight: 1 },
+        { position: "RB", before: "B", after: "C", drop: 2, stepDelta: -2, weight: 1 },
         { position: "TE", before: "B", after: "B", drop: null, stepDelta: null },
       ],
       other: [],

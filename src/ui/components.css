@@ -747,6 +747,17 @@
   color: var(--gd-muted);
   border-color: var(--gd-line);
 }
+:root[data-gameday] .gd-steps-btn { cursor: pointer; }
+:root[data-gameday] .gd-steps-btn:hover { text-decoration: underline; }
+:root[data-gameday] .gd-steps-btn:focus-visible { outline: 3px solid var(--gd-edit); outline-offset: 2px; }
+:root[data-gameday] .gd-tape-steps .gd-steps-btn { margin-left: 0; font-size: 13px; padding: 3px 10px; }
+:root[data-gameday] .gd-steps-table { width: 100%; font-variant-numeric: tabular-nums; }
+:root[data-gameday] .gd-steps-table th,
+:root[data-gameday] .gd-steps-table td { text-align: right; }
+:root[data-gameday] .gd-steps-table th:first-child,
+:root[data-gameday] .gd-steps-table td:first-child { text-align: left; }
+:root[data-gameday] .gd-steps-table tfoot { border-top: 1px solid var(--gd-line); font-weight: 700; }
+:root[data-gameday] .gd-steps-warn { font-size: 12px; text-align: center; color: var(--gd-negative-ink); }
 :root[data-gameday] .trade-position-impact-row > td {
   padding-top: 0 !important;
   padding-bottom: 10px !important;

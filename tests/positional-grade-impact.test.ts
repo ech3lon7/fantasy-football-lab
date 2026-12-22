@@ -3,7 +3,10 @@ import {
   chainPositionImpact,
   evaluateGradeImpacts,
   gradeStepDelta,
-  netGradeStepDelta,
+  gradeStepWeights,
+  overallGradeSteps,
+  overallStepsText,
+  validGoalSteps,
   type ChainPositionImpact,
   type PositionalGradeImpactRule,
 } from "../src/domain/chain-position-impact";
@@ -388,32 +391,63 @@ describe("positional grade impact domain engine", () => {
     expect(budgetEval.passes).toBe(true);
     expect(budgetEval.failures).toEqual([]);
   });
-  describe("netGradeStepDelta", () => {
-    it("sums step counts across position changes", () => {
+  describe("the weighted overall total", () => {
+    const change = (position: string, stepDelta: number | null, weight?: number | null) => ({
+      position, before: "B", after: "B", drop: null, stepDelta, weight,
+    });
+    it("counts a D/ST letter for much less than an RB letter", () => {
+      expect(overallGradeSteps([change("RB", 4, 1)])).toBe(4);
+      expect(overallGradeSteps([change("D/ST", 4, 0.2)])).toBe(0.8);
       expect(
-        netGradeStepDelta([
-          { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2 },
-          { position: "WR", before: "A-", after: "B+", drop: 2, stepDelta: -2 },
-        ]),
-      ).toBe(0);
-
-      expect(
-        netGradeStepDelta([
-          { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2 },
-          { position: "WR", before: "B", after: "B-", drop: 1, stepDelta: -1 },
-        ]),
-      ).toBe(1);
-
-      expect(
-        netGradeStepDelta([
-          { position: "RB", before: "B", after: "C", drop: 3, stepDelta: -3 },
-          { position: "WR", before: "B", after: "B+", drop: 0, stepDelta: 1 },
-        ]),
-      ).toBe(-2);
-
-      expect(netGradeStepDelta([])).toBe(0);
-      expect(netGradeStepDelta(null)).toBe(0);
-      expect(netGradeStepDelta(undefined)).toBe(0);
+        overallGradeSteps([change("RB", -5, 1), change("TE", 7, 0.3), change("D/ST", 2, 0.2)]),
+      ).toBe(-2.5);
+    });
+    it("leaves out ungraded and unchanged positions, and is unavailable without a weight", () => {
+      expect(overallGradeSteps([change("K", null, 0.3), change("WR", 1, 1)])).toBe(1);
+      expect(overallGradeSteps([change("K", 0), change("WR", 1, 1)])).toBe(1);
+      expect(overallGradeSteps([change("RB", 1, null)])).toBeNull();
+      expect(overallGradeSteps([change("RB", 1)])).toBeNull();
+      expect(overallGradeSteps([])).toBe(0);
+      expect(overallGradeSteps(null)).toBe(0);
+    });
+    it("writes the total the same way everywhere", () => {
+      expect([0.4, -2.5, 4, 0, null].map(overallStepsText)).toEqual(["+0.4", "−2.5", "+4.0", "0", "—"]);
+    });
+    it("weighs a position by its median times its starting spots", () => {
+      const m = {
+        dataset: { tables: { ModelContext: [{ QBSlots: 1, RBSlots: 2, WRSlots: 2, TESlots: 1, FlexSlots: 1, KSlots: 0, DSTSlots: 1 }] } },
+      } as unknown as Parameters<typeof gradeStepWeights>[0];
+      const row = (position: string, median: number | null) => ({ position, grade: "B", median });
+      const team = (rows: ReturnType<typeof row>[]) => new Map([["1", rows]]);
+      const weights = gradeStepWeights(m, team([
+        row("QB", 17.61), row("RB", 17.15), row("WR", 16.68), row("TE", 9.59),
+        row("FLEX", 14.78), row("K", 9.16), row("D/ST", 5.94),
+      ]));
+      expect(Object.fromEntries(weights)).toEqual({ QB: 0.5, RB: 1, WR: 1, TE: 0.3, FLEX: 0.4, "D/ST": 0.2 });
+      expect(gradeStepWeights(m, team([row("RB", null), row("WR", null), row("QB", 17)])).size).toBe(0);
+      expect(gradeStepWeights(m, team([row("RB", 17), row("WR", 17), row("D/ST", 0.5)])).get("D/ST")).toBe(0.1);
+    });
+    it("judges overall goals on the weighted total and position goals on letters", () => {
+      const impact = { own: [change("D/ST", 4, 0.2)], other: [change("RB", 1, 1)] };
+      const rule = (patch: Partial<PositionalGradeImpactRule>): PositionalGradeImpactRule => ({
+        id: "r", side: "own", position: "OVERALL", type: "upgrade", steps: 1, ...patch,
+      });
+      expect(evaluateGradeImpacts(impact, [rule({})]).passes).toBe(false);
+      expect(evaluateGradeImpacts(impact, [rule({ steps: 0.5 })]).passes).toBe(true);
+      expect(evaluateGradeImpacts(impact, [rule({ position: "D/ST", steps: 4 })]).passes).toBe(true);
+      const match = rule({ side: "other", type: "match_net", steps: 0 });
+      expect(evaluateGradeImpacts(impact, [match]).passes).toBe(true);
+      expect(evaluateGradeImpacts({ own: [change("TE", 1, 0.5)], other: [change("RB", 1, 1)] }, [match]).passes).toBe(true);
+      expect(evaluateGradeImpacts({ own: [change("TE", 1, 0.4)], other: [change("RB", 1, 1)] }, [match]).passes).toBe(false);
+      expect(evaluateGradeImpacts({ own: [change("RB", 9, null)], other: [] }, [rule({})]).failures).toEqual([
+        "Your overall grade steps are unavailable.",
+      ]);
+    });
+    it("allows half a step only for an overall upgrade", () => {
+      expect(validGoalSteps({ position: "OVERALL", steps: 0.5, type: "upgrade" })).toBe(true);
+      expect(validGoalSteps({ position: "D/ST", steps: 0.5, type: "upgrade" })).toBe(false);
+      expect(validGoalSteps({ position: "OVERALL", steps: 1.5, type: "upgrade" })).toBe(false);
+      expect(validGoalSteps({ position: "OVERALL", steps: -2, type: "drop_limit" })).toBe(true);
     });
   });
 
@@ -477,8 +511,8 @@ describe("positional grade impact domain engine", () => {
         evaluateGradeImpacts(
           {
             own: [
-              { position: "RB", before: "C+", after: "B+", drop: 0, stepDelta: 3 },
-              { position: "WR", before: "B", after: "B", drop: 0, stepDelta: 0 },
+              { position: "RB", before: "C+", after: "B+", drop: 0, stepDelta: 3, weight: 1 },
+              { position: "WR", before: "B", after: "B", drop: 0, stepDelta: 0, weight: 1 },
             ],
             other: [],
           },
@@ -490,8 +524,8 @@ describe("positional grade impact domain engine", () => {
       const fail = evaluateGradeImpacts(
         {
           own: [
-            { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2 },
-            { position: "WR", before: "B", after: "B−", drop: 1, stepDelta: -1 },
+            { position: "RB", before: "C+", after: "B", drop: 0, stepDelta: 2, weight: 1 },
+            { position: "WR", before: "B", after: "B−", drop: 1, stepDelta: -1, weight: 1 },
           ],
           other: [],
         },
@@ -517,8 +551,8 @@ describe("positional grade impact domain engine", () => {
           {
             own: [],
             other: [
-              { position: "RB", before: "B", after: "B−", drop: 1, stepDelta: -1 },
-              { position: "WR", before: "C", after: "C+", drop: 0, stepDelta: 1 },
+              { position: "RB", before: "B", after: "B−", drop: 1, stepDelta: -1, weight: 1 },
+              { position: "WR", before: "C", after: "C+", drop: 0, stepDelta: 1, weight: 1 },
             ],
           },
           [limitRule],
@@ -530,8 +564,8 @@ describe("positional grade impact domain engine", () => {
         {
           own: [],
           other: [
-            { position: "RB", before: "B", after: "C+", drop: 2, stepDelta: -2 },
-            { position: "WR", before: "C", after: "C", drop: 0, stepDelta: 0 },
+            { position: "RB", before: "B", after: "C+", drop: 2, stepDelta: -2, weight: 1 },
+            { position: "WR", before: "C", after: "C", drop: 0, stepDelta: 0, weight: 1 },
           ],
         },
         [limitRule],
@@ -553,10 +587,10 @@ describe("positional grade impact domain engine", () => {
       const equalGain = evaluateGradeImpacts(
         {
           own: [
-            { position: "TE", before: "B", after: "A", drop: 0, stepDelta: 2 },
+            { position: "TE", before: "B", after: "A", drop: 0, stepDelta: 2, weight: 1 },
           ],
           other: [
-            { position: "RB", before: "C", after: "B-", drop: 0, stepDelta: 2 },
+            { position: "RB", before: "C", after: "B-", drop: 0, stepDelta: 2, weight: 1 },
           ],
         },
         [matchRule],
@@ -569,12 +603,12 @@ describe("positional grade impact domain engine", () => {
       const equalZero = evaluateGradeImpacts(
         {
           own: [
-            { position: "TE", before: "B", after: "A", drop: 0, stepDelta: 2 },
-            { position: "WR", before: "A", after: "B", drop: 2, stepDelta: -2 },
+            { position: "TE", before: "B", after: "A", drop: 0, stepDelta: 2, weight: 1 },
+            { position: "WR", before: "A", after: "B", drop: 2, stepDelta: -2, weight: 1 },
           ],
           other: [
-            { position: "RB", before: "C", after: "B-", drop: 0, stepDelta: 2 },
-            { position: "TE", before: "B", after: "C", drop: 2, stepDelta: -2 },
+            { position: "RB", before: "C", after: "B-", drop: 0, stepDelta: 2, weight: 1 },
+            { position: "TE", before: "B", after: "C", drop: 2, stepDelta: -2, weight: 1 },
           ],
         },
         [matchRule],
@@ -586,10 +620,10 @@ describe("positional grade impact domain engine", () => {
       const mismatch = evaluateGradeImpacts(
         {
           own: [
-            { position: "TE", before: "B", after: "A", drop: 0, stepDelta: 2 },
+            { position: "TE", before: "B", after: "A", drop: 0, stepDelta: 2, weight: 1 },
           ],
           other: [
-            { position: "RB", before: "C", after: "C+", drop: 0, stepDelta: 1 },
+            { position: "RB", before: "C", after: "C+", drop: 0, stepDelta: 1, weight: 1 },
           ],
         },
         [matchRule],
@@ -597,7 +631,7 @@ describe("positional grade impact domain engine", () => {
       );
       expect(mismatch.passes).toBe(false);
       expect(mismatch.failures[0]).toContain(
-        "Chorizo overall step delta (+1) does not match your overall step delta (+2)",
+        "Chorizo overall step delta (+1.0) is not within 0.5 of your overall step delta (+2.0)",
       );
     });
   });

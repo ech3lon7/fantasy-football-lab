@@ -4,9 +4,11 @@ import { evaluateTrade } from "../src/domain/trades";
 import { tradeImpact } from "../src/domain/trade-impact";
 import {
   gradeGoalSentence,
+  gradeLineupDisagreement,
   gradeStepChips,
   lineupGainSpread,
   lineupMoves,
+  overallStepsView,
   taleOfTape,
   verdicts,
 } from "../src/domain/view/trade-room";
@@ -176,6 +178,38 @@ describe("tale of the tape", () => {
   });
 });
 
+describe("the overall steps table and its warning", () => {
+  const change = (position: string, before: string, after: string, stepDelta: number | null, weight: number) => ({
+    position, before, after, drop: null, stepDelta, weight,
+  });
+  it("lists steps, weight and what each position counts as", () => {
+    const view = overallStepsView([
+      change("RB", "B", "D+", -5, 1),
+      change("WR", "B", "B", 0, 1),
+      change("TE", "C", "A+", 7, 0.3),
+      change("K", "n.a.", "n.a.", null, 0.3),
+      change("D/ST", "A−", "A+", 2, 0.2),
+    ]);
+    expect(view.text).toBe("−2.5");
+    expect(view.tone).toBe("bad");
+    expect(view.rows.map((r) => [r.position, r.steps, r.weight, r.counts])).toEqual([
+      ["RB", "−5", "1.0", "−5.0"],
+      ["TE", "+7", "0.3", "+2.1"],
+      ["D/ST", "+2", "0.2", "+0.4"],
+    ]);
+    expect(view.noGrade).toEqual(["K"]);
+  });
+  it("speaks only when the total and the lineup clearly disagree", () => {
+    expect(gradeLineupDisagreement(0.5, -2.26)).toBe("Grades improve, but your lineup loses 2.3 points a game.");
+    expect(gradeLineupDisagreement(-0.5, 1.2)).toBe("Grades drop, but your lineup gains 1.2 points a game.");
+    expect(gradeLineupDisagreement(-0.1, 1.3)).toBeNull();
+    expect(gradeLineupDisagreement(0.5, -0.24)).toBeNull();
+    expect(gradeLineupDisagreement(2, 3)).toBeNull();
+    expect(gradeLineupDisagreement(null, -3)).toBeNull();
+    expect(gradeLineupDisagreement(2, null)).toBeNull();
+  });
+});
+
 describe("grade goal sentences", () => {
   const rule = (
     side: "own" | "other",
@@ -221,12 +255,17 @@ describe("grade goal sentences", () => {
     );
     expect(
       gradeGoalSentence(rule("other", "OVERALL", 0, "match_net"), null),
-    ).toContain("match your overall");
+    ).toContain("within 0.5 of your overall");
     expect(gradeGoalSentence(rule("other", "TE", -2, "deplete"), null)).toBe(
       "Their TE must drop at least 2 steps.",
     );
     expect(
       gradeGoalSentence(rule("own", "OVERALL", 2, "upgrade"), null),
     ).toContain("total +2 or more");
+    expect(
+      gradeGoalSentence(rule("own", "OVERALL", 3, "upgrade"), null, new Map([["D/ST", 0.2]])),
+    ).toBe(
+      "Your overall steps must total +3 or more. One RB or WR letter counts as about 1; one D/ST letter as 0.2.",
+    );
   });
 });

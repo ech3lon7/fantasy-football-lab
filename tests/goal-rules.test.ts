@@ -43,6 +43,15 @@ describe("positional grade goal rules", () => {
     expect(ownStepOptions.some((o) => o.type === "deplete")).toBe(false);
   });
 
+  it("offers half a step only for an overall goal, and drops it with the position", () => {
+    const half = rule({ position: "OVERALL", steps: 0.5 });
+    expect(stepOptionsFor(half).map((o) => o.key).slice(0, 7)).toEqual(["5", "4", "3", "2", "1", "0.5", "0"]);
+    expect(stepOptionsFor({ ...half, side: "other" }).some((o) => o.key === "0.5")).toBe(true);
+    expect(stepOptionsFor(rule()).some((o) => o.key === "0.5")).toBe(false);
+    expect(withStepKey(rule({ position: "OVERALL" }), "0.5")).toEqual(half);
+    expect(goalKey(half)).toBe("0.5");
+    expect(withPosition(half, "WR").steps).toBe(1);
+  });
   it("offers matching your overall steps only for their overall goal", () => {
     expect(stepOptionsFor(rule({ side: "other", position: "OVERALL" }))[0]).toBe(matchNetOption);
     expect(stepOptionsFor(rule({ side: "other", position: "RB" })).includes(matchNetOption)).toBe(false);

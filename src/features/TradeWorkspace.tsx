@@ -11,7 +11,8 @@ import type { Model, Player } from "../domain/valuation";
 import type { TradeSearchQuery } from "../domain/trade-search";
 import type { LineupBasis } from "../domain/trade-impact";
 import { tradeImpact } from "../domain/trade-impact";
-import { type ChainPositionImpact, type ChainPositionChange, netGradeStepDelta } from "../domain/chain-position-impact";
+import { type ChainPositionImpact, type ChainPositionChange, overallGradeSteps, overallStepsText } from "../domain/chain-position-impact";
+import { OverallSteps } from "./next/trade/OverallSteps";
 import { scenarioLineupBoard } from "../domain/roster-scenarios";
 import { fmt, signed } from "../ui/components";
 import { PlayerName } from "../ui/PlayerName";
@@ -165,13 +166,6 @@ export function TradeScoreStrip({
           ["Their", draft.teamB, impact?.other, positionImpact?.other],
         ] as const
       ).map(([side, id, values, posList]) => {
-        const net = posList && posList.length > 0 ? netGradeStepDelta(posList) : null;
-        const netTone =
-          net === null || net === 0
-            ? "neutral"
-            : net > 0
-              ? "good"
-              : "bad";
         return (
           <div className="trade-score-team" key={side}>
             <div>
@@ -183,15 +177,7 @@ export function TradeScoreStrip({
               <ArrowRight size={17} aria-hidden="true" />
               <strong>{pending ? "…" : fmt(values?.afterPerWeek ?? null)}</strong>
               <b>{pending ? "…" : signed(values?.expectedPerWeek ?? null)}</b>
-              {net !== null && (
-                <span
-                  className={`trade-position-net-step ${netTone}`}
-                  style={{ marginLeft: "6px" }}
-                  aria-label={`${side} overall net grade step change: ${net > 0 ? `+${net}` : net} steps`}
-                >
-                  {net > 0 ? `+${net}` : `${net}`} steps
-                </span>
-              )}
+              {posList && posList.length > 0 && <OverallSteps changes={posList} side={side} unit="steps" />}
             </div>
           </div>
         );
@@ -204,13 +190,7 @@ export function TradeScoreStrip({
         </small>
         <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
           {positionImpact?.own && positionImpact.own.length > 0 && (
-            <span
-              className={`trade-deal-pill ${netGradeStepDelta(positionImpact.own) > 0 ? "good" : netGradeStepDelta(positionImpact.own) < 0 ? "bad" : "neutral"}`}
-              role="status"
-              aria-label={`Overall net grade steps: ${netGradeStepDelta(positionImpact.own) > 0 ? `+${netGradeStepDelta(positionImpact.own)}` : netGradeStepDelta(positionImpact.own)}`}
-            >
-              Net steps: <strong>{netGradeStepDelta(positionImpact.own) > 0 ? `+${netGradeStepDelta(positionImpact.own)}` : `${netGradeStepDelta(positionImpact.own)}`}</strong>
-            </span>
+            <OverallSteps changes={positionImpact.own} side="Your" unit="net steps" className="trade-deal-pill" />
           )}
           {dealGrade && (
             <span
@@ -305,10 +285,10 @@ export function PositionGradeChips({
 
   // When both sides are displayed (e.g. candidate trade cards), organize into distinct side-by-side groups
   if (ownList.length === 0 && otherList.length === 0) return null;
-  const ownNet = netGradeStepDelta(ownList);
-  const otherNet = netGradeStepDelta(otherList);
-  const ownTone = ownNet > 0 ? "good" : ownNet < 0 ? "bad" : "neutral";
-  const otherTone = otherNet > 0 ? "good" : otherNet < 0 ? "bad" : "neutral";
+  const ownNet = overallGradeSteps(ownList);
+  const otherNet = overallGradeSteps(otherList);
+  const ownTone = ownNet !== null && ownNet > 0 ? "good" : ownNet !== null && ownNet < 0 ? "bad" : "neutral";
+  const otherTone = otherNet !== null && otherNet > 0 ? "good" : otherNet !== null && otherNet < 0 ? "bad" : "neutral";
 
   const ownDisplay = onlyImpacts
     ? ownList.filter((row) => row.stepDelta !== null && row.stepDelta !== 0)
@@ -325,9 +305,9 @@ export function PositionGradeChips({
             <span className="side-title">Your team:</span>
             <span
               className={`trade-position-net-step ${ownTone}`}
-              aria-label={`Your overall net grade step change: ${ownNet > 0 ? `+${ownNet}` : ownNet} steps`}
+              aria-label={`Your overall net grade step change: ${overallStepsText(ownNet)} steps`}
             >
-              {ownNet > 0 ? `+${ownNet}` : `${ownNet}`} overall steps
+              {overallStepsText(ownNet)} overall steps
             </span>
           </div>
           <div className="trade-position-chips">
@@ -346,9 +326,9 @@ export function PositionGradeChips({
             <span className="side-title">{teamBName ? `${teamBName}:` : "Their team:"}</span>
             <span
               className={`trade-position-net-step ${otherTone}`}
-              aria-label={`${teamBName ?? "Their"} overall net grade step change: ${otherNet > 0 ? `+${otherNet}` : otherNet} steps`}
+              aria-label={`${teamBName ?? "Their"} overall net grade step change: ${overallStepsText(otherNet)} steps`}
             >
-              {otherNet > 0 ? `+${otherNet}` : `${otherNet}`} overall steps
+              {overallStepsText(otherNet)} overall steps
             </span>
           </div>
           <div className="trade-position-chips">
@@ -448,14 +428,14 @@ export function TradeLineupField({
             <PositionGradeChips impact={positionImpact} side={side} onlyImpacts />
           </div>
           {(() => {
-            const net = netGradeStepDelta(posChanges);
-            const netClass = net > 0 ? "good" : net < 0 ? "bad" : "neutral";
+            const net = overallGradeSteps(posChanges);
+            const netClass = net !== null && net > 0 ? "good" : net !== null && net < 0 ? "bad" : "neutral";
             return (
               <span
                 className={`trade-position-net-step ${netClass}`}
-                aria-label={`${side === "own" ? "Your" : "Their"} overall net grade step change`}
+                aria-label={`${side === "own" ? "Your" : "Their"} overall net grade step change: ${overallStepsText(net)} steps`}
               >
-                {net > 0 ? `+${net}` : `${net}`} overall steps
+                {overallStepsText(net)} overall steps
               </span>
             );
           })()}

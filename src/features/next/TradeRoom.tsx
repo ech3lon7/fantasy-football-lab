@@ -13,9 +13,11 @@ import {
 import { scenarioTradeErrors, type RosterScenario } from "../../domain/roster-scenarios";
 import {
   chainPositionImpact,
-  netGradeStepDelta,
+  overallGradeSteps,
+  overallStepsText,
 } from "../../domain/chain-position-impact";
 import {
+  gradeLineupDisagreement,
   gradeStepChips,
   lineupGainSpread,
   lineupMoves,
@@ -23,6 +25,7 @@ import {
   verdicts,
   type LineupSlot,
 } from "../../domain/view/trade-room";
+import { OverallSteps } from "./trade/OverallSteps";
 import type { Model, Player } from "../../domain/valuation";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { useOpenPlayer } from "./PlayerCard";
@@ -202,8 +205,9 @@ function ManualAnalyzer({
     () => (valid ? chainPositionImpact(m, draft, valid) : null),
     [m, draft, valid],
   );
-  const ownNetSteps = positionImpact ? netGradeStepDelta(positionImpact.own) : 0;
-  const otherNetSteps = positionImpact ? netGradeStepDelta(positionImpact.other) : 0;
+  const stepsWarning = positionImpact
+    ? gradeLineupDisagreement(overallGradeSteps(positionImpact.own), impact?.own.expectedPerWeek)
+    : null;
   const verdictRows = valid ? verdicts(m, valid, basis) : null;
   const popovers = usePopovers();
   const surface = useMemo(
@@ -449,12 +453,7 @@ function ManualAnalyzer({
                   {c.text}
                 </span>
               ))}
-              <span
-                className={`trade-position-net-step ${ownNetSteps > 0 ? "good" : ownNetSteps < 0 ? "bad" : "neutral"}`}
-                style={{ marginLeft: "auto" }}
-              >
-                {ownNetSteps > 0 ? `+${ownNetSteps}` : `${ownNetSteps}`} net steps
-              </span>
+              {positionImpact && <OverallSteps changes={positionImpact.own} side="Your" unit="net steps" />}
             </div>
           )}
         </div>
@@ -567,18 +566,11 @@ function ManualAnalyzer({
                   >
                     Net Grade Step Gain / Loss
                   </span>
-                  <span
-                    className={`trade-position-net-step ${ownNetSteps > 0 ? "good" : ownNetSteps < 0 ? "bad" : "neutral"}`}
-                    style={{
-                      fontSize: "13px",
-                      padding: "3px 10px",
-                    }}
-                  >
-                    {ownNetSteps > 0 ? `+${ownNetSteps}` : `${ownNetSteps}`} overall steps
-                  </span>
+                  <OverallSteps changes={positionImpact.own} side="Your" unit="overall steps" />
                   <span style={{ fontSize: "11px", color: "var(--gd-muted)" }}>
-                    Opponent: {otherNetSteps > 0 ? `+${otherNetSteps}` : `${otherNetSteps}`} steps
+                    Opponent: {overallStepsText(overallGradeSteps(positionImpact.other))} steps
                   </span>
+                  {stepsWarning && <p className="gd-steps-warn" role="status">{stepsWarning}</p>}
                 </div>
               )}
             </div>
@@ -755,12 +747,7 @@ function ManualAnalyzer({
                   {c.text}
                 </span>
               ))}
-              <span
-                className={`trade-position-net-step ${otherNetSteps > 0 ? "good" : otherNetSteps < 0 ? "bad" : "neutral"}`}
-                style={{ marginLeft: "auto" }}
-              >
-                {otherNetSteps > 0 ? `+${otherNetSteps}` : `${otherNetSteps}`} net steps
-              </span>
+              {positionImpact && <OverallSteps changes={positionImpact.other} side="Their" unit="net steps" />}
             </div>
           )}
         </div>

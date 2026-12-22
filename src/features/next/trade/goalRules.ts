@@ -1,7 +1,9 @@
-import type {
-  GradeImpactSide,
-  GradeImpactType,
-  PositionalGradeImpactRule,
+import {
+  isOverallPosition,
+  validGoalSteps,
+  type GradeImpactSide,
+  type GradeImpactType,
+  type PositionalGradeImpactRule,
 } from "../../../domain/chain-position-impact";
 
 // The step choices of a positional grade goal, with the plain label each one carries.
@@ -56,14 +58,27 @@ export const matchNetOption: StepOption = {
   label: "Match your overall steps",
 };
 
-export const isOverall = (position: string) =>
-  position.toUpperCase() === "OVERALL";
+export const isOverall = isOverallPosition;
+
+// Overall totals carry decimals, so an overall goal may also ask for half an RB/WR letter.
+export const halfStepOption: StepOption = {
+  key: "0.5",
+  type: "upgrade",
+  steps: 0.5,
+  label: "Upgrade ≥ 0.5 steps",
+};
+const withHalfStep = (options: StepOption[]): StepOption[] =>
+  options.flatMap((o) =>
+    o.type === "upgrade" && o.steps === 1 ? [o, halfStepOption] : [o],
+  );
 
 // The step choices a rule offers, given its side and position.
 export function stepOptionsFor(rule: PositionalGradeImpactRule): StepOption[] {
-  if (rule.side === "own") return ownStepOptions;
-  return isOverall(rule.position)
-    ? [matchNetOption, ...otherStepOptions]
+  const overall = isOverall(rule.position);
+  if (rule.side === "own")
+    return overall ? withHalfStep(ownStepOptions) : ownStepOptions;
+  return overall
+    ? [matchNetOption, ...withHalfStep(otherStepOptions)]
     : otherStepOptions;
 }
 
@@ -109,7 +124,9 @@ export function withPosition(
 ): PositionalGradeImpactRule {
   if (rule.type === "match_net" && !isOverall(position))
     return { ...rule, position, type: "upgrade", steps: 1 };
-  return { ...rule, position };
+  const next = { ...rule, position };
+  // Half a step exists only for the overall total.
+  return validGoalSteps(next) ? next : { ...next, steps: 1 };
 }
 
 // Apply a chosen step option to a rule, carrying its type.

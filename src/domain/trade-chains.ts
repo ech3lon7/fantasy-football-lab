@@ -59,6 +59,7 @@ import {
   chainPositionImpact,
   chainGradeFailures,
   gradeImpactFailures,
+  validGoalSteps,
   type ChainGradeLimit,
   type ChainPositionImpact,
   type PositionalGradeImpactRule,
@@ -580,7 +581,7 @@ export function chainErrors(m: Model, q: ChainQuery): string[] {
       errors.push(
         `${name} trade needs a whole-number maximum grade drop from 0–${positionGradeScale.length - 1}.`,
       );
-    // Positional grade impact goals require valid side, non-empty position, and whole-number step target.
+    // Positional grade impact goals require valid side, non-empty position, and valid step target.
     if (step.gradeImpacts) {
       if (
         !Array.isArray(step.gradeImpacts) ||
@@ -590,7 +591,7 @@ export function chainErrors(m: Model, q: ChainQuery): string[] {
             !["own", "other"].includes(rule.side) ||
             typeof rule.position !== "string" ||
             rule.position.trim() === "" ||
-            !Number.isInteger(rule.steps),
+            !validGoalSteps(rule),
         )
       ) {
         errors.push(

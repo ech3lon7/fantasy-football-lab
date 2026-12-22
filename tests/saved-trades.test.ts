@@ -217,6 +217,13 @@ it("round-trips positional grade goals and accepts their inactive query key", as
       steps: 0,
       type: "match_net" as const,
     },
+    {
+      id: "own-overall-half",
+      side: "own" as const,
+      position: "OVERALL",
+      steps: 0.5,
+      type: "upgrade" as const,
+    },
     { id: "legacy", side: "own" as const, position: "RB", steps: 0 },
   ];
   for (const gradeImpacts of [undefined, [], goals]) {
@@ -231,6 +238,7 @@ it("round-trips positional grade goals and accepts their inactive query key", as
   // Keep strict validation for malformed goals rather than discarding them or saving unusable controls.
   for (const rule of [
     { ...goals[0], steps: 1.5 },
+    { ...goals[0], steps: 0.5 },
     { ...goals[0], position: " " },
     { ...goals[0], id: "" },
     { ...goals[0], type: "boost" as "upgrade" },

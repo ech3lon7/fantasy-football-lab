@@ -3,6 +3,7 @@ import type { Model } from "../../../domain/valuation";
 import type { Draft } from "../../../domain/contracts";
 import {
   availableStarterPositions,
+  gradeStepWeights,
   type PositionalGradeImpactRule,
 } from "../../../domain/chain-position-impact";
 import { teamsAssessment } from "../../../domain/lineups";
@@ -43,6 +44,7 @@ export function GradeGoals({
     () => teamsAssessment(m).get(draft.teamA) ?? [],
     [m, draft.teamA],
   );
+  const weights = useMemo(() => gradeStepWeights(m), [m]);
   const label = (text: string) => (scope ? `${scope}: ${text}` : text);
   const set = (index: number, next: PositionalGradeImpactRule) =>
     onChange(rules.map((r, i) => (i === index ? next : r)));
@@ -122,7 +124,7 @@ export function GradeGoals({
             >
               ✕
             </button>
-            <p className="gd-quiet gd-goal-line">{gradeGoalSentence(rule, own)}</p>
+            <p className="gd-quiet gd-goal-line">{gradeGoalSentence(rule, own, weights)}</p>
           </div>
         );
       })}

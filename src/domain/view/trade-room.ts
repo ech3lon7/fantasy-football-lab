@@ -1,6 +1,10 @@
 import type { Draft } from "../contracts";
 import {
   chainPositionImpact,
+  isOverallPosition,
+  overallGradeSteps,
+  overallStepsText,
+  type ChainPositionChange,
   type PositionalGradeImpactRule,
 } from "../chain-position-impact";
 import { positionGradeScale } from "../trade-safeguards";
@@ -129,6 +133,58 @@ export function gradeStepChips(
         tone: r.stepDelta! > 0 ? "positive" : "negative",
       }));
   return { own: chips(impact.own), other: chips(impact.other) };
+}
+
+export interface OverallStepsView {
+  text: string;
+  tone: "good" | "bad" | "neutral";
+  rows: {
+    position: string;
+    before: string;
+    after: string;
+    steps: string;
+    weight: string;
+    counts: string;
+  }[];
+  // Positions the trade touches that have no grade, so they are not in the total.
+  noGrade: string[];
+}
+
+// One team's overall total and the steps × weight table behind it.
+export function overallStepsView(
+  changes: ChainPositionChange[],
+): OverallStepsView {
+  const total = overallGradeSteps(changes);
+  return {
+    text: overallStepsText(total),
+    tone: !total ? "neutral" : total > 0 ? "good" : "bad",
+    rows: changes
+      .filter((c) => c.stepDelta)
+      .map((c) => ({
+        position: c.position,
+        before: c.before,
+        after: c.after,
+        steps: `${c.stepDelta! > 0 ? "+" : "−"}${Math.abs(c.stepDelta!)}`,
+        weight: c.weight == null ? "—" : c.weight.toFixed(1),
+        counts: overallStepsText(overallGradeSteps([c])),
+      })),
+    noGrade: changes.filter((c) => c.stepDelta === null).map((c) => c.position),
+  };
+}
+
+// Letters hide losses smaller than a letter, so say so when the total and the lineup point opposite ways.
+export function gradeLineupDisagreement(
+  total: number | null,
+  gainPerWeek: number | null | undefined,
+): string | null {
+  if (total === null || gainPerWeek === null || gainPerWeek === undefined)
+    return null;
+  const points = Math.abs(gainPerWeek).toFixed(1);
+  if (total >= 0.5 && gainPerWeek <= -0.25)
+    return `Grades improve, but your lineup loses ${points} points a game.`;
+  if (total <= -0.5 && gainPerWeek >= 0.25)
+    return `Grades drop, but your lineup gains ${points} points a game.`;
+  return null;
 }
 
 export interface GainSpread {
@@ -359,8 +415,9 @@ const gradeScale = positionGradeScale;
 export function gradeGoalSentence(
   rule: PositionalGradeImpactRule,
   ownGrade: string | null,
+  weights?: ReadonlyMap<string, number>,
 ): string {
-  const overall = rule.position.toUpperCase() === "OVERALL";
+  const overall = isOverallPosition(rule.position);
   const type =
     rule.type ??
     (rule.side === "own"
@@ -374,23 +431,27 @@ export function gradeGoalSentence(
           : "deplete");
   const n = Math.abs(rule.steps);
   const steps = (k: number) => `${k} step${k === 1 ? "" : "s"}`;
+  // Says what an overall number means, in this league's own weights.
+  const dst = weights?.get("D/ST");
+  const meaning = ` One RB or WR letter counts as about 1${dst ? `; one D/ST letter as ${dst}` : ""}.`;
+  const tail = overall ? meaning : "";
   if (rule.side === "other") {
     const who = overall
       ? "Their overall grade steps"
       : `Their ${rule.position}`;
     if (type === "match_net")
-      return "Their overall steps must match your overall steps.";
+      return `Their overall steps must be within 0.5 of your overall steps.${tail}`;
     if (type === "upgrade")
-      return `${who} must improve by ${steps(n)} or more.`;
-    if (type === "deplete") return `${who} must drop at least ${steps(n)}.`;
+      return `${who} must improve by ${steps(n)} or more.${tail}`;
+    if (type === "deplete") return `${who} must drop at least ${steps(n)}.${tail}`;
     return n === 0
-      ? `${who} must not drop.`
-      : `${who} may drop at most ${steps(n)}.`;
+      ? `${who} must not drop.${tail}`
+      : `${who} may drop at most ${steps(n)}.${tail}`;
   }
   if (overall)
     return type === "upgrade"
-      ? `Your net grade steps across every position must total +${n} or more.`
-      : `Your net grade steps must not fall below −${n}.`;
+      ? `Your overall steps must total +${n} or more.${tail}`
+      : `Your overall steps must not fall below ${n === 0 ? "0" : `−${n}`}.${tail}`;
   const at = ownGrade ? gradeScale.findIndex((g) => g === ownGrade) : -1;
   if (at < 0)
     return `Your ${rule.position} has no grade today, so this goal cannot be met.`;

@@ -25,7 +25,7 @@ import {
 import type { SearchRow, TradeSearchQuery } from "./trade-search";
 import { tradeSearchBounds } from "./trade-search";
 import { tradeImpactVersion } from "./starter-lineups";
-import { gradeImpactTypes } from "./chain-position-impact";
+import { gradeImpactTypes, validGoalSteps } from "./chain-position-impact";
 import { rosterScenarioSchema } from "./roster-scenarios";
 // Optional recipes fit the existing private saved-trade sync payload; older records remain valid.
 import { stressRecipeSchema, type StressRecipe } from "./trade-stress";
@@ -74,11 +74,12 @@ const querySchema = z
               .min(1)
               .max(16)
               .refine((value) => value.trim().length > 0),
-            steps: finite.int(),
+            steps: finite,
             // The goal controls always set a type; rules saved before types existed infer it from side and steps.
             type: z.enum(gradeImpactTypes).optional(),
           })
-          .strict(),
+          .strict()
+          .refine(validGoalSteps),
       )
       .max(100)
       .optional(),

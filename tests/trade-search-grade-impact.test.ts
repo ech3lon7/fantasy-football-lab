@@ -8,7 +8,10 @@ import {
   type TradeSearchQuery,
 } from "../src/domain/trade-search";
 import { discoveryFailures } from "../src/domain/trade-discovery";
-import type { PositionalGradeImpactRule } from "../src/domain/chain-position-impact";
+import {
+  overallGradeSteps,
+  type PositionalGradeImpactRule,
+} from "../src/domain/chain-position-impact";
 
 describe("Trade search positional grade impact integration", () => {
   async function setupModel() {
@@ -330,17 +333,11 @@ describe("Trade search positional grade impact integration", () => {
     const row = scoreTradeMatch(m, matchNetQuery, match);
     expect(row.positionImpact).toBeDefined();
 
-    const ownNet = row.positionImpact!.own.reduce(
-      (sum, p) => sum + (p.stepDelta ?? 0),
-      0,
-    );
-    const otherNet = row.positionImpact!.other.reduce(
-      (sum, p) => sum + (p.stepDelta ?? 0),
-      0,
-    );
+    const ownNet = overallGradeSteps(row.positionImpact!.own)!;
+    const otherNet = overallGradeSteps(row.positionImpact!.other)!;
 
     const failures = discoveryFailures(row, matchNetQuery);
-    if (ownNet === otherNet) {
+    if (Math.round(Math.abs(ownNet - otherNet) * 10) <= 5) {
       expect(failures).toEqual([]);
     } else {
       expect(failures.some((f) => f.includes("overall step delta"))).toBe(true);

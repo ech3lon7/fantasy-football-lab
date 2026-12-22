@@ -2,6 +2,7 @@ import { positions, type Draft } from "./contracts";
 import {
   teamsAssessment,
   teamsAssessmentWith,
+  type PositionGrade,
   type TeamsAssessmentCache,
 } from "./lineups";
 import { positionGradeScale } from "./trade-safeguards";
@@ -44,12 +45,26 @@ export interface PositionalGradeImpactRule {
   type?: GradeImpactType;
 }
 
+export const isOverallPosition = (position: string) =>
+  position.toUpperCase() === "OVERALL";
+
+// Goals count whole letters; only an overall upgrade may ask for half an RB/WR letter.
+export const validGoalSteps = (
+  rule: Pick<PositionalGradeImpactRule, "position" | "steps" | "type">,
+) =>
+  Number.isInteger(rule.steps) ||
+  (rule.steps === 0.5 &&
+    isOverallPosition(rule.position) &&
+    (rule.type ?? "upgrade") === "upgrade");
+
 export interface ChainPositionChange {
   position: string;
   before: string;
   after: string;
   drop: number | null;
   stepDelta: number | null; // Signed: positive = upgrade, negative = downgrade
+  // What one letter at this position counts for in the overall total (an RB/WR letter is about 1).
+  weight?: number | null;
 }
 
 export interface ChainPositionImpact {
@@ -70,6 +85,49 @@ export function gradeStepDelta(before: string, after: string): number | null {
   const first = map.get(before) ?? -1;
   const last = map.get(after) ?? -1;
   return first < 0 || last < 0 ? null : last - first;
+}
+
+type AssessedRow = Pick<PositionGrade, "position" | "grade" | "median">;
+const weightCache = new WeakMap<
+  ReadonlyMap<string, AssessedRow[]>,
+  Map<string, number>
+>();
+
+// What one letter is worth in lineup points: a position's league median times its starting spots, against the RB/WR average.
+// Every team shares one median per position, so any team's row gives it. Rounded to one decimal, never below 0.1.
+export function gradeStepWeights(
+  m: Model,
+  before: ReadonlyMap<string, AssessedRow[]> = teamsAssessment(m),
+): Map<string, number> {
+  const cached = weightCache.get(before);
+  if (cached) return cached;
+  const context = m.dataset.tables.ModelContext[0];
+  const points = new Map<string, number>();
+  for (const row of [...before.values()][0] ?? []) {
+    const slots = Number(
+      context[
+        row.position === "FLEX"
+          ? "FlexSlots"
+          : row.position === "D/ST"
+            ? "DSTSlots"
+            : `${row.position}Slots`
+      ],
+    );
+    if (row.median !== null && row.median > 0 && slots > 0)
+      points.set(row.position, row.median * slots);
+  }
+  const base = ["RB", "WR"].flatMap((p) => points.get(p) ?? []);
+  const weights = new Map<string, number>();
+  if (base.length) {
+    const reference = base.reduce((a, b) => a + b, 0) / base.length;
+    for (const [position, value] of points)
+      weights.set(
+        position,
+        Math.max(1, Math.round((value / reference) * 10)) / 10,
+      );
+  }
+  weightCache.set(before, weights);
+  return weights;
 }
 
 /**
@@ -95,7 +153,7 @@ export function chainPositionImpact(
   draft: Draft,
   result: MinimalTradeResult | TradeResult,
   targetPositions?: Iterable<string>,
-  cachedBefore?: Map<string, { position: string; grade: string }[]>,
+  cachedBefore?: Map<string, AssessedRow[]>,
   teamsCache?: TeamsAssessmentCache,
 ): ChainPositionImpact {
   if (!result.valid || result.legality === false) return { own: [], other: [] };
@@ -109,8 +167,9 @@ export function chainPositionImpact(
       teamsCache,
       true,
     );
+  const weights = gradeStepWeights(m, before);
   const hasOverall = Array.from(targetPositions ?? []).some(
-    (p: string) => p.toUpperCase() === "OVERALL",
+    isOverallPosition,
   );
   const dropsA = result.dropsA ?? [];
   const dropsB = result.dropsB ?? [];
@@ -157,6 +216,7 @@ export function chainPositionImpact(
           after: b,
           drop: first < 0 || last < 0 ? null : Math.max(0, first - last),
           stepDelta: first < 0 || last < 0 ? null : last - first,
+          weight: weights.get(position) ?? null,
         };
       });
   return { own: changes(draft.teamA), other: changes(draft.teamB) };
@@ -219,20 +279,23 @@ export function evaluateGradeImpacts(
       continue;
     }
 
-    // Support overall net step requirements across all positions
-    if (rule.position.toUpperCase() === "OVERALL") {
-      const netDelta = netGradeStepDelta(sideImpacts);
-      const sign = netDelta > 0 ? `+${netDelta}` : `${netDelta}`;
+    // Overall goals use the weighted total; without weights they cannot be met.
+    if (isOverallPosition(rule.position)) {
+      const netDelta = overallGradeSteps(sideImpacts);
+      const matchDelta =
+        effectiveType === "match_net" ? overallGradeSteps(impact.own ?? []) : 0;
+      if (netDelta === null || matchDelta === null) {
+        failures.push(`${sideLabel} overall grade steps are unavailable.`);
+        continue;
+      }
+      const sign = overallStepsText(netDelta);
 
       if (effectiveType === "match_net") {
-        const ownNet = netGradeStepDelta(impact.own ?? []);
-        const otherNet = netGradeStepDelta(impact.other ?? []);
-        if (otherNet !== ownNet) {
+        // Totals carry one decimal, so compare in tenths.
+        if (Math.abs(Math.round((netDelta - matchDelta) * 10)) > 5) {
           const teamLabel = otherTeamName ?? "Their team";
-          const otherSign = otherNet > 0 ? `+${otherNet}` : `${otherNet}`;
-          const ownSign = ownNet > 0 ? `+${ownNet}` : `${ownNet}`;
           failures.push(
-            `${teamLabel} overall step delta (${otherSign}) does not match your overall step delta (${ownSign}).`,
+            `${teamLabel} overall step delta (${sign}) is not within 0.5 of your overall step delta (${overallStepsText(matchDelta)}).`,
           );
         }
       } else if (effectiveType === "upgrade") {
@@ -314,12 +377,24 @@ export function gradeImpactFailures(
 }
 
 /**
- * Calculates the total net step delta across a list of position changes.
- * Positive = overall upgrade, negative = overall downgrade.
+ * The overall total: each position's letters times its weight, to one decimal.
+ * A position without a grade is left out; a change without a weight makes the total unavailable.
  */
-export function netGradeStepDelta(
+export function overallGradeSteps(
   changes: ChainPositionChange[] | null | undefined,
-): number {
-  if (!changes || changes.length === 0) return 0;
-  return changes.reduce((total, c) => total + (c.stepDelta ?? 0), 0);
+): number | null {
+  let tenths = 0;
+  for (const c of changes ?? []) {
+    if (!c.stepDelta) continue;
+    if (c.weight === null || c.weight === undefined) return null;
+    tenths += c.stepDelta * Math.round(c.weight * 10);
+  }
+  return tenths / 10;
+}
+
+// The total as every screen writes it: "+0.4", "−2.5", "0", or a dash when unavailable.
+export function overallStepsText(total: number | null): string {
+  if (total === null) return "—";
+  if (total === 0) return "0";
+  return `${total > 0 ? "+" : "−"}${Math.abs(total).toFixed(1)}`;
 }

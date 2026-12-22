@@ -249,6 +249,11 @@ test("manual analyzer displays player photo, metrics, and opens card with arrow 
   const tapeSteps = page.locator(".gd-tape-steps");
   await expect(tapeSteps).toBeVisible();
   await expect(tapeSteps).toContainText(/Net Grade Step Gain \/ Loss/i);
+  await tapeSteps.getByRole("button", { name: /Your overall grade steps/ }).click();
+  const stepsDialog = page.getByRole("dialog", { name: /Your overall grade steps/ });
+  await expect(stepsDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(stepsDialog).toBeHidden();
 
   // Click player photo to open card popover
   const photoBtn = sendGroup.locator(".tp button[aria-label*='card']").first();
