@@ -28,8 +28,7 @@ function RankKey({ pos, season }: { pos: string; season: boolean }) {
     <div className="gd-nb-key">
       <span>Worst {pos}</span>
       {season && <span className="gd-nb-key-legend">
-        <span><i className="gd-nb-key-season" />Season</span>
-        <span><i className="gd-nb-key-now" />Last 3</span>
+        Season<i className="gd-nb-key-season" aria-hidden="true" /><i className="gd-nb-key-link" aria-hidden="true" /><i className="gd-nb-key-now" aria-hidden="true" />Last 3
       </span>}
       <span>Best {pos}</span>
     </div>
