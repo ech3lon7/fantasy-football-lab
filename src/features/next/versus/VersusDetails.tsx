@@ -34,11 +34,10 @@ function GroupCard({ group, board, open, toggle }: {
     return label + (lane.toward === null ? " no fundamentals" : lane.toward === "even" ? " even" :
       (lane.toward === "other" ? " ahead by " : " behind by ") + lane.edge!.toFixed(1));
   });
-  const stats = group.stats.filter((s) => s.cells.some((c) => c && c.value !== ""));
   return <div className="gd-vs-group">
     <button type="button" className="gd-vs-group-head" aria-expanded={open}
       aria-label={group.name + ": " + descriptions.join(", ")} onClick={toggle}>
-      <span className="gd-vs-group-title"><b>{group.name}</b><span aria-hidden="true">{open ? "⌃" : "⌄"}</span></span>
+      <span className="gd-vs-group-title"><b>{group.name}</b><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d={open ? "M3 10.5l5-5 5 5" : "M3 5.5l5 5 5-5"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
       {group.lanes.map((lane) => {
         const p = players.get(lane.id)!;
         return <span className="gd-vs-lane" key={lane.id}>
@@ -52,12 +51,12 @@ function GroupCard({ group, board, open, toggle }: {
         </span>;
       })}
     </button>
-    {open && (stats.length ? <table className="gd-vs-table">
+    {open && (group.stats.length ? <table className="gd-vs-table">
       <thead><tr><th scope="col">This week</th>{board.players.map((p) => <th scope="col" key={p.id}>{p.label}</th>)}</tr></thead>
-      <tbody>{stats.map((s) => <tr key={s.key}>
+      <tbody>{group.stats.map((s) => <tr key={s.key}>
         <th scope="row">{s.label}</th>
-        {s.cells.map((c, i) => <td key={board.players[i].id}>{c && c.value !== "" ? <>
-          <b>{c.value}</b>{c.rank && <small>{c.rank}</small>}<strong>{signedPoints(c.points)}</strong>
+        {s.cells.map((c, i) => <td key={board.players[i].id}>{c ? <>
+          {c.value && <b>{c.value}</b>}{c.rank && <small>{c.rank}</small>}<strong>{signedPoints(c.points)}</strong>
         </> : "—"}</td>)}
       </tr>)}</tbody>
     </table> : <p className="gd-vs-muted">Nothing applies this week.</p>)}

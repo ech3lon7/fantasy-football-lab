@@ -93,6 +93,10 @@ test("Versus shows the fundamentals head-to-head below the odds", async ({ page 
   const duel = page.getByRole("region", { name: "Fundamentals" });
   await expect(duel.locator(".gd-vs-ring-face b")).toHaveText(["5.0", "5.0"]);
   await expect(duel.getByText("Plays: Active.", { exact: false })).toHaveCount(2);
+  // A stat with points but no value of its own still shows its points.
+  await duel.getByRole("button", { name: /^Depends on:/ }).click();
+  const rest = duel.getByRole("row", { name: /^Everything else, against the average player/ });
+  await expect(rest.getByRole("cell")).toHaveText(["−0.3", "−0.3"]);
 });
 
 test("Versus keeps each player's edge on his own side", async ({ page }) => {

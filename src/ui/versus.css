@@ -235,6 +235,7 @@
 :root[data-gameday] .gd-vs-numbers .gd-vs-table { width: 100%; margin: 14px 0 0; }
 :root[data-gameday] .gd-vs-numbers .gd-vs-table td[data-best="true"] { font-weight: 700; color: var(--gd-model); }
 :root[data-gameday] .gd-vs-close { padding: 16px 28px 0; }
+:root[data-gameday] .gd-vs .gd-vs-close .gd-card-done { margin: 0; }
 @media (max-width: 640px) {
   :root[data-gameday] .gd-vs-header { padding: 16px 64px 14px 14px; }
   :root[data-gameday] .gd-vs-panel,
@@ -267,8 +268,6 @@
 @keyframes gd-vs-up { from { transform: translateY(60px); opacity: 0; } }
 @keyframes gd-vs-run-in { from { transform: translateX(-100%); } }
 @keyframes gd-vs-grow { from { transform: scaleX(0); } }
-@keyframes gd-vs-spin { from { transform: rotateY(180deg) scale(.5); } }
-@keyframes gd-vs-flip { from { transform: rotateX(90deg); } 60% { transform: rotateX(-18deg); } }
 @keyframes gd-vs-arc { from { stroke-dashoffset: 1; } }
 @keyframes gd-vs-sheen { from { transform: translateX(0) skewX(-20deg); } to { transform: translateX(600%) skewX(-20deg); } }
 :root[data-gameday][data-animation="full"] .gd-vs-panel,
@@ -286,10 +285,10 @@
   animation: gd-vs-grow .7s ease-out calc(1500ms + var(--vs-i, 0) * 140ms) backwards;
 }
 :root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-badge {
-  animation: gd-vs-spin .8s cubic-bezier(.2,.8,.2,1) calc(1000ms + var(--vs-i) * 140ms) backwards;
+  animation: m-rise .8s cubic-bezier(.2,.8,.2,1) calc(1000ms + var(--vs-i) * 140ms) backwards;
 }
 :root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-scoreboard {
-  animation: gd-vs-flip .6s ease-out calc(1200ms + var(--vs-i) * 140ms) backwards;
+  animation: m-rise .6s ease-out calc(1200ms + var(--vs-i) * 140ms) backwards;
 }
 :root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-ring-fill {
   animation: gd-vs-arc 1.2s ease-out calc(1200ms + var(--vs-i) * 140ms) backwards;
