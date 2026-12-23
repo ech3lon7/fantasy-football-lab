@@ -8,7 +8,7 @@ import { gradeText, PAST_LEGEND, pastDots, pastList, pastNotFoundText, pastReaso
 import { signedPoints } from "../../domain/fundamentals";
 import { FUNDAMENTAL_GROUPS } from "../../storage/nflverse-data";
 import {
-  awayText, bigGameList, COOLING_HOW, edgeOf, edgeText, FADED_LEGEND, hasPlayed, isFaded, isShown, LIST_FIRST, LIST_MOST, listTitle, mapDots, mapLines, mapList, mapNotice, mapReason, mapSuggestions, mapTitle, mapViewIds, mayHaveToSit, notFoundText, playedText, PLAYED_LEGEND, sittingText, MAP_POSITIONS, MAP_VIEWS,
+  awayText, bigGameList, COOLING_HOW, edgeOf, edgeText, FADED_LEGEND, hasPlayed, isFaded, isShown, LIST_FIRST, LIST_MOST, listTitle, mapDots, mapLines, mapList, mapNotice, mapReason, mapSuggestions, mapTitle, mapViewIds, mayHaveToSit, notFoundText, playedText, PLAYED_LEGEND, sittingText, teamPointsTag, teamPointsText, MAP_POSITIONS, MAP_VIEWS,
   playerMap, readMapChoice, type MapPlayer, type MapView, type PlayerMap,
 } from "../../domain/view/player-map";
 import {
@@ -119,6 +119,7 @@ function Details({ m, data, map, player: p, by, onClose, closeRef, style }: {
     <span className="gd-map-owner" data-free={p.free}>{owner}</span>
     {(by === "week" || by === "bigGame") && hasPlayed(p) && <p className="gd-map-played">{playedText(p)}</p>}
     {reason && <p>{by === "bigGame" ? <b>{reason}</b> : reason}</p>}
+    {by === "bigGame" && p.week?.bigGame != null && teamPointsText(p) && <p>{teamPointsText(p)}</p>}
     {by === "bigGame" && p.week?.bigGame?.signs.map((s) => <p key={s.key}><b>{s.title}: </b>{s.detail}</p>)}
     <dl>{rows.map(([label, value, rank]) => <div key={label}>
       <dt>{label}</dt><dd>{value === null ? "—" : value.toFixed(1)}</dd><dd className="gd-map-rank">{rank === null ? "—" : `${p.pos} ${rank}`}</dd>
@@ -160,7 +161,7 @@ function MapList({ map, by, position, show, cooling, selected, more, onMore, onP
     <h3>{listTitle(by, cooling)}</h3>
     {!count ? <p>{startedBig.length || started.length ? "Every game here has started." : "Nobody here matches. Choose another position or team."}</p> : <ol>
       {big.slice(0, more ? LIST_MOST : LIST_FIRST).map(({ player: p, chance, usual, why, below }, i) => button(p, i, <>
-        <strong>{chance}</strong><small>{p.pos} v {p.week!.opponent} · MPPG {p.week!.mppg.toFixed(1)}</small>
+        <strong>{chance}</strong><small>{p.pos} v {p.week!.opponent} · MPPG {p.week!.mppg.toFixed(1)}{teamPointsTag(p)}</small>
         {usual && <small>usually {usual}</small>}{why && <small className="gd-map-list-why" data-below={below}>{why}</small>}
       </>))}
       {rows.slice(0, more ? LIST_MOST : LIST_FIRST).map(({ player: p, value, detail }, i) => button(p, i, <><strong>{value}</strong><small>{detail}</small></>))}

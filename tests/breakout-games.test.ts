@@ -1,9 +1,10 @@
 import { beforeAll, expect, it } from "vitest";
 import { swapFinderFixture } from "./fixtures";
-import { BELOW_MAX, belowChance, bigGameChance, bigGameText, chanceText, shownChance, usualChance, weekRatings } from "../src/domain/breakout-games";
+import type { LinesSnapshot } from "../src/domain/betting-lines";
+import { absenceWeight, BELOW_MAX, belowChance, bigGameChance, bigGameText, chanceText, shownChance, usualChance, weekRatings } from "../src/domain/breakout-games";
 import type { CheckData } from "../src/domain/start-check";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
-import { bigGameList, mapDots, mapList, mapNotice, mapReason, mapTitle, mayHaveToSit, playedText, playerMap, sittingText } from "../src/domain/view/player-map";
+import { bigGameList, mapDots, mapList, mapNotice, mapReason, mapTitle, mayHaveToSit, playedText, playerMap, sittingText, teamPointsTag, teamPointsText } from "../src/domain/view/player-map";
 import { mapDomain, mapScale, NO_ZOOM, placeDots } from "../src/domain/view/map-layout";
 import { fundamentalsSchema } from "../src/storage/nflverse-data";
 
@@ -48,10 +49,38 @@ const rate = (rows: Row[], sitting: string[] = [], kickoff?: string) => { const 
 const signs = (rows: Row[], sitting: string[] = []) => rate(rows, sitting).players.get("1")!.bigGame!.signs.map((s) => s.key);
 
 it("reproduces the tested chances", () => {
-  expect(bigGameChance("TE", { forecast: 0, fundamentals: 0, teammateOut: false, snapsJumped: false })).toBeCloseTo(0.02679, 4);
-  expect(bigGameChance("WR", { forecast: 10, fundamentals: 12, teammateOut: true, snapsJumped: true })).toBeCloseTo(1 / (1 + Math.exp(3.27367 - 0.251863 + 0.26564 - 1.66308 - 0.261572 - 0.0824743)), 6);
+  expect(bigGameChance("TE", { forecast: 0, fundamentals: 0, teammateOut: false, teamPoints: null, snapsJumped: false })).toBeCloseTo(1 / (1 + Math.exp(3.59674)), 6);
+  expect(bigGameChance("WR", { forecast: 10, fundamentals: 12, teammateOut: true, teamPoints: 18, snapsJumped: true })).toBeCloseTo(1 / (1 + Math.exp(3.2597 - 0.250181 + 0.269537 - 1.661124 - 0.227815 / 2 - 0.0945006)), 6);
   expect(usualChance("RB", 10)).toBeCloseTo(1 / (1 + Math.exp(3.03449 - 1.28683 + 0.20079)), 6);
   expect([0.1249, 0.2449, 0.25, 0.4].map(chanceText)).toEqual(["12%", "24%", "25%+", "25%+"]);
+});
+
+// One game with DEN expected to score this much, and the average team 22.
+const withLine = (rows: Row[], team: number) => {
+  const { m, data } = league(rows), game = (home: string, away: string, homePoints: number, awayPoints: number) => ({ week: WEEK, home, away, spread: homePoints - awayPoints, total: homePoints + awayPoints });
+  return { m: { ...m, lines: { season: 2026, fetchedUTC: "2026-11-12T09:00:00Z", games: [game("DEN", "LV", team, 22), game("LA", "KC", 44 - team, 22)] } as unknown as LinesSnapshot }, data };
+};
+it("counts a teammate's absence by how much his team is expected to score", () => {
+  expect([10, 14, 18, 22, 26, 30, 32, 40, null].map(absenceWeight)).toEqual([0, 0, 0.5, 1, 1.5, 2, 2.25, 2.25, 1]);
+  const me: Row = { id: 1, forecast: 8 }, out: Row = { id: 2, total: null, facts: { share: 0.2 } };
+  const chance = (rows: Row[], team: number) => { const { m, data } = withLine(rows, team); return weekRatings(m, data, NOW).players.get("1")!.bigGame!; };
+  expect(chance([me, out], 14).chance).toBe(chance([me], 14).chance);
+  expect([18, 22, 30].map((team) => chance([me, out], team).chance > chance([me, out], team - 2).chance)).toEqual([true, true, true]);
+  // Without a teammate out, the line changes nothing; without a line, the absence counts fully.
+  expect(chance([me], 14).chance).toBe(chance([me], 30).chance);
+  expect(chance([me, out], 22).chance).toBe(rate([me, out]).players.get("1")!.bigGame!.chance);
+  expect([17.75, 18].map((team) => chance([me, out], team).signs.map((s) => s.key))).toEqual([[], ["next_man_up"]]);
+  // Only Next man up depends on the line.
+  expect(chance([{ ...me, facts: { targets: 9 } }, out], 14).signs.map((s) => s.key)).toEqual(["heavy_workload"]);
+});
+
+it("shows what his team is expected to score", () => {
+  const { m, data } = withLine([{ id: 1, forecast: 8 }, { id: 2, forecast: 8, team: "LAR" }, { id: 3, forecast: 8, team: "SEA" }], 18.5), map = playerMap(m, data, "1", NOW);
+  const get = (id: string) => map.players.find((p) => p.id === id)!;
+  expect(["1", "2", "3"].map((id) => teamPointsTag(get(id)))).toEqual([" · team 18.5", " · team 25.5", ""]);
+  expect(["1", "2", "3"].map((id) => teamPointsText(get(id)))).toEqual([
+    "Denver is expected to score 18.5. The average team this week: 22.0.", "The Rams are expected to score 25.5. The average team this week: 22.0.", "",
+  ]);
 });
 
 it("needs a regular out and half the snaps for Next man up, but counts the absence either way", () => {

@@ -1,3 +1,4 @@
+import { lineMatchup } from "./betting-lines";
 import { cmpId } from "./contracts";
 import { fundamentalsFor, type FundamentalsRow } from "./fundamentals";
 import { hasStarted, isOut, mppgOf, weekScore, type CheckData } from "./start-check";
@@ -17,13 +18,21 @@ const REGULAR_GAMES = 3;
 const REGULAR_SHARE: Record<WeeklyPosition, number> = { QB: Infinity, RB: 0.25, WR: 0.1, TE: 0.1 };
 const HALF_SNAPS = 0.5, SNAP_JUMP = 0.15, HEAVY_TARGETS = 9, HEAVY_SHARE = 0.28;
 
+// A teammate's absence counts by how much his team is expected to score (approved breakout-implied-score proposal): nothing at 14
+// or less, fully at 22, about an average team, and no more past 32, the most tested. Without a betting line it counts fully.
+const NO_BOOST = 14, FULL_BOOST = 22, MOST_TESTED = 32;
+// Below this, players with Next man up had no more big games than similar players without it (11.3% and 11.4%).
+export const NEXT_MAN_UP_MIN = 18;
+export const absenceWeight = (teamPoints: number | null) =>
+  teamPoints === null ? 1 : Math.max(0, (Math.min(MOST_TESTED, teamPoints) - NO_BOOST) / (FULL_BOOST - NO_BOOST));
+
 // Logistic weights fitted on 2022-2026 (through Week 14), players with a forecast inside the pool. A big game is a startable
-// week at least 8 points over the forecast. "usual" knows the forecast only.
+// week at least 8 points over the forecast. "teammate" is multiplied by absenceWeight. "usual" knows the forecast only.
 interface Weights { base: number; forecast: number; squared: number; fundamentals: number; teammate: number; snaps: number }
 const CHANCE: Record<"RB" | "WR" | "TE", Weights> = {
-  RB: { base: -3.37488, forecast: 0.0063514, squared: -0.0020076, fundamentals: 0.142328, teammate: 0.49503, snaps: 0.436268 },
-  WR: { base: -3.27367, forecast: 0.0251863, squared: -0.0026564, fundamentals: 0.13859, teammate: 0.261572, snaps: 0.0824743 },
-  TE: { base: -3.59312, forecast: 0.0641176, squared: -0.003844, fundamentals: 0.144093, teammate: 0.712715, snaps: 0.187926 },
+  RB: { base: -3.37614, forecast: 0.00804634, squared: -0.00199852, fundamentals: 0.139944, teammate: 0.580374, snaps: 0.437661 },
+  WR: { base: -3.2597, forecast: 0.0250181, squared: -0.00269537, fundamentals: 0.138427, teammate: 0.227815, snaps: 0.0945006 },
+  TE: { base: -3.59674, forecast: 0.06512, squared: -0.00380455, fundamentals: 0.143322, teammate: 0.654197, snaps: 0.19279 },
 };
 const USUAL: Record<"RB" | "WR" | "TE", Pick<Weights, "base" | "forecast" | "squared">> = {
   RB: { base: -3.03449, forecast: 0.128683, squared: -0.0020079 },
@@ -46,9 +55,9 @@ export function belowChance(pos: "RB" | "WR" | "TE", x: { forecast: number; fund
   const w = BELOW[pos];
   return logistic(w.base + w.forecast * x.forecast + w.fundamentals * x.fundamentals);
 }
-export function bigGameChance(pos: "RB" | "WR" | "TE", x: { forecast: number; fundamentals: number; teammateOut: boolean; snapsJumped: boolean }): number {
+export function bigGameChance(pos: "RB" | "WR" | "TE", x: { forecast: number; fundamentals: number; teammateOut: boolean; teamPoints: number | null; snapsJumped: boolean }): number {
   const w = CHANCE[pos];
-  return logistic(w.base + w.forecast * x.forecast + w.squared * x.forecast ** 2 + w.fundamentals * x.fundamentals + (x.teammateOut ? w.teammate : 0) + (x.snapsJumped ? w.snaps : 0));
+  return logistic(w.base + w.forecast * x.forecast + w.squared * x.forecast ** 2 + w.fundamentals * x.fundamentals + (x.teammateOut ? w.teammate * absenceWeight(x.teamPoints) : 0) + (x.snapsJumped ? w.snaps : 0));
 }
 export function usualChance(pos: "RB" | "WR" | "TE", forecast: number): number {
   const w = USUAL[pos];
@@ -74,6 +83,8 @@ export interface WeekRating {
   mppg: number; fundamentals: number; opponent: string; groups: FundamentalsRow["groups"];
   ranks: { mppg: number; fundamentals: number };
   startable: { mppg: boolean; fundamentals: boolean };
+  // Points the betting lines expect from his team, and from the average team this week. Null without a line.
+  teamPoints: { expected: number; average: number } | null;
   // Null for quarterbacks, for players without a forecast and for anyone you marked as sitting.
   bigGame: BigGame | null;
   // Null before kickoff. After it, his real points once the workbook has them; ready false means the workbook is too old.
@@ -127,6 +138,7 @@ export function weekRatings(m: Model, data: CheckData, now: number, sitting: Rea
     for (const { id, p, row, mppg, total, forecast } of list) {
       // After kickoff he stays, with the ratings he had. A guess about who sits no longer applies to his game.
       const started = hasStarted(m, data.weather, p, now), sits = (other: string) => !started && sitting.has(other);
+      const line = lineMatchup(m.lines, m.current, p.nfl, pos), teamPoints = line && { expected: line.implied, average: line.average };
       let bigGame: BigGame | null = null;
       const mates = pos !== "QB" && pool.has(id) && row.breakout ? (regulars.get(`${row.team}/${pos}`) ?? []).filter((x) => x.id !== id) : [];
       if (!started) for (const x of mates) if (x.questionable) questionable.set(x.id, { id: x.id, name: x.name, pos });
@@ -134,17 +146,17 @@ export function weekRatings(m: Model, data: CheckData, now: number, sitting: Rea
         const facts = row.breakout;
         const gone = mates.filter((x) => x.out || sits(x.id)), signs: BreakoutSign[] = [];
         const jumped = facts.snaps !== null && facts.seasonSnaps !== null && facts.snaps - facts.seasonSnaps >= SNAP_JUMP - 1e-9;
-        if (gone.length && (facts.snaps ?? 0) >= HALF_SNAPS) signs.push({ key: "next_man_up", title: "Next man up", detail: `${listed(gone.map((x) => x.name))} out. He played ${percent(facts.snaps!)} of snaps last game.` });
+        if (gone.length && (facts.snaps ?? 0) >= HALF_SNAPS && (!teamPoints || teamPoints.expected >= NEXT_MAN_UP_MIN)) signs.push({ key: "next_man_up", title: "Next man up", detail: `${listed(gone.map((x) => x.name))} out. He played ${percent(facts.snaps!)} of snaps last game.` });
         if (pos !== "RB" && ((facts.targets ?? 0) >= HEAVY_TARGETS || (facts.targetShare ?? 0) >= HEAVY_SHARE)) signs.push({ key: "heavy_workload", title: "Heavy workload", detail: `${(facts.targets ?? 0).toFixed(1)} targets a game, ${percent(facts.targetShare ?? 0)} of the team's, over his last 3.` });
         if (jumped) signs.push({ key: "snaps_jumped", title: "Snaps jumped", detail: `${percent(facts.snaps!)} last game, ${percent(facts.seasonSnaps!)} for the season.` });
         bigGame = {
-          chance: bigGameChance(pos, { forecast: forecast!, fundamentals: total, teammateOut: gone.length > 0, snapsJumped: jumped }), usual: usualChance(pos, forecast!), signs, below: false,
+          chance: bigGameChance(pos, { forecast: forecast!, fundamentals: total, teammateOut: gone.length > 0, teamPoints: teamPoints?.expected ?? null, snapsJumped: jumped }), usual: usualChance(pos, forecast!), signs, below: false,
         };
       } else if (pos !== "QB" && forecast !== null && !pool.has(id) && !sits(id)) {
         bigGame = { chance: belowChance(pos, { forecast, fundamentals: total }), usual: 0, signs: [], below: true };
       }
       const ranks = { mppg: mppgRank.get(id)!, fundamentals: scoreRank.get(id)! };
-      players.set(id, { mppg, fundamentals: total, opponent: row.opp, groups: row.groups, ranks, startable: { mppg: ranks.mppg <= last, fundamentals: ranks.fundamentals <= last }, bigGame, played: started ? weekScore(m, data.weather, p) : null });
+      players.set(id, { mppg, fundamentals: total, opponent: row.opp, groups: row.groups, ranks, startable: { mppg: ranks.mppg <= last, fundamentals: ranks.fundamentals <= last }, teamPoints, bigGame, played: started ? weekScore(m, data.weather, p) : null });
     }
   }
   return { players, cutoffs, questionable: [...questionable.values()].sort((a, b) => a.name.localeCompare(b.name) || cmpId(a.id, b.id)), hasForecast: !!forecasts, hasFacts: rows.some((r) => r.breakout) };

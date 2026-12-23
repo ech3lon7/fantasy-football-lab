@@ -1,9 +1,11 @@
+import { teamCode } from "../availability";
 import { cmpId, num, str } from "../contracts";
 import { bigGameText, chanceText, MAX_CHANCE, poolSize, shownChance, STARTABLE, weekRatings, type Teammate, type WeekRating, type WeekRatings } from "../breakout-games";
 import { fundamentalsFor, shortName, signedPoints } from "../fundamentals";
 import { hasNoTeam } from "../mppg";
 import { formFor, isOut, signsFor, type CheckData } from "../start-check";
 import type { Model, Player } from "../valuation";
+import { TEAMS } from "./things-to-know";
 
 // The Scouting map (approved scouting-map proposal). It places and marks players; no rating, forecast or verdict changes.
 export const MAP_POSITIONS = ["QB", "RB", "WR", "TE"] as const;
@@ -314,6 +316,13 @@ export function mapReason(p: MapPlayer, by: MapView): string {
   if (by === "ranks" && p.arrows.ranks) return `Should ${p.arrows.ranks > 0 ? "climb" : "slip"} from ${ordinal(p.ranks.average)} to ${ordinal(p.ranks.expected)}.`;
   if (by === "points" && p.marks.points && p.ranks.total - p.ranks.average >= PLACES) return `Only ${p.games} games: ${ordinal(p.ranks.average)} in points a game, ${ordinal(p.ranks.total)} in total.`;
   return "";
+}
+// Breakout games: what the betting lines expect from his team, for his list row and his card. Empty without a line.
+export const teamPointsTag = (p: MapPlayer) => p.week?.teamPoints ? ` · team ${p.week.teamPoints.expected.toFixed(1)}` : "";
+export function teamPointsText(p: MapPlayer): string {
+  const points = p.week?.teamPoints, name = (TEAMS[teamCode(p.nfl)] ?? "His team").replace(/'s?$/, "");
+  if (!points) return "";
+  return `${name[0].toUpperCase()}${name.slice(1)} ${name.startsWith("the ") ? "are" : "is"} expected to score ${points.expected.toFixed(1)}. The average team this week: ${points.average.toFixed(1)}.`;
 }
 // The first two form lines and warnings from his player card.
 export function mapLines(m: Model, data: CheckData, id: string): { title: string; good: boolean }[] {
