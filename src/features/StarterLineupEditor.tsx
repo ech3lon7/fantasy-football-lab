@@ -1,3 +1,4 @@
+import { RolePos } from "../ui/RolePos";
 import { useState } from "react";
 import type { Model } from "../domain/valuation";
 import { cmpId } from "../domain/contracts";
@@ -158,7 +159,7 @@ export function StarterLineupEditor({
                       <PlayerName p={p} />
                     </span>
                     <small className="gd-muted">
-                      {p.pos} · {p.nfl || "FA"}
+                      <RolePos p={p} /> · {p.nfl || "FA"}
                     </small>
                   </div>
                 </div>

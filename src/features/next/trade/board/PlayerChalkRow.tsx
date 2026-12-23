@@ -1,3 +1,4 @@
+import { RolePos } from "../../../../ui/RolePos";
 import { useLayoutEffect, useRef } from "react";
 import type { Player } from "../../../../domain/valuation";
 import { PlayerPhoto } from "../../../../ui/PlayerPhoto";
@@ -70,7 +71,7 @@ export function PlayerChalkRow({
           <span className="gd-prow-underline" data-motion="M11" aria-hidden="true" />
         </span>
         <span className="gd-prow-meta">
-          {player.pos} · {player.nfl || "—"}{metaSuffix ? ` · ${metaSuffix}` : ""}
+          <RolePos p={player} /> · {player.nfl || "—"}{metaSuffix ? ` · ${metaSuffix}` : ""}
         </span>
       </span>
       <span className="gd-prow-nums">

@@ -1,3 +1,4 @@
+import { RolePos } from "../../../ui/RolePos";
 import type { CSSProperties } from "react";
 import type { SwapPlayer } from "../../../domain/view/versus";
 import { PlayerPhoto } from "../../../ui/PlayerPhoto";
@@ -20,7 +21,7 @@ export function VersusPanel({ player: p, index, beat, canBeat, dim, asking, arri
       <span className="gd-versus-photo"><PlayerPhoto player={{ id: p.id, name: p.name, pos: p.pos, nfl: p.nfl }} size="fill" /></span>
       <span className="gd-vs-bottom-shade" aria-hidden="true" />
       <span className="gd-vs-panel-text">
-        <span>{p.first}</span><strong>{p.last}</strong><span>{p.pos} · {p.nfl}</span>
+        <span>{p.first}</span><strong>{p.last}</strong><span><RolePos p={p} /> · {p.nfl}</span>
       </span>
       {asking && <span className="gd-vs-replace" aria-hidden="true">Replace</span>}
       {beat && <><span className="gd-vs-frame" aria-hidden="true" /><span className="gd-vs-beat-tag">To beat</span></>}

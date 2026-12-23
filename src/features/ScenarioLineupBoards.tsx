@@ -1,3 +1,4 @@
+import { RolePos } from "../ui/RolePos";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, X } from "lucide-react";
 import type { Model, Player } from "../domain/valuation";
@@ -46,7 +47,7 @@ function PlayerCard({
         <Portrait key={p.id} player={p} />
         <div>
           <small>
-            {p.pos} · {p.nfl || "NFL team unavailable"}
+            <RolePos p={p} /> · {p.nfl || "NFL team unavailable"}
           </small>
           {inspect ? <PlayerName p={p} /> : <strong>{p.name}</strong>}
           {(added || leaving) && (

@@ -5,6 +5,7 @@ import { fundamentalsFor, shortName, type FundamentalsData, type FundamentalsRow
 import { formationTemplate, slotLabels, type FormationSlot, type SlotKind } from "./lineup-optimizer";
 import { irAssignments, roster, weeklyLineup } from "./lineups";
 import { calculateMppg, hasNoTeam, NO_TEAM, type MppgResult } from "./mppg";
+import { flexOnly, roleShort, roleStrength, roleText, smallRole, weakFor, type PlayerRoles } from "./player-roles";
 import type { Model, Player } from "./valuation";
 import { formationLineup } from "./view/formation";
 import { combineSpreads, outscoreProbability } from "./view/odds";
@@ -12,13 +13,16 @@ import { combineSpreads, outscoreProbability } from "./view/odds";
 // The start check (approved start-check proposal): warns about the lineup you set and about a player you may add.
 // It explains and warns only; MPPG, Optimize and every other number stay as they are.
 export type WeatherData = NonNullable<NflverseData["weather"]>;
-export interface CheckData { fundamentals: FundamentalsData | null; weather: WeatherData | null }
+// roles: each player's job on his NFL team; without it there is no role advice.
+export interface CheckData { fundamentals: FundamentalsData | null; weather: WeatherData | null; roles?: PlayerRoles | null }
 export type Sign = NonNullable<FundamentalsRow["signs"]>[number];
 export type FormLine = NonNullable<FundamentalsRow["form"]>[number];
 
 export const SWAP_GAP = 2;
 export const DEPTH_GAP = 1;
 export const MAX_REASONS = 3;
+// A bench player with a stronger role is named even when his MPPG is this much lower.
+export const ROLE_GAP = 1;
 // A swap with a win chance under this reads "close call".
 export const CLOSE_CALL = 60;
 
@@ -192,12 +196,26 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
     added.set(next.seat.index, next.b);
     taken.add(next.b.p.id);
   }
+  // A starter whose role is too small for his spot, and the bench player with a better one. Nobody is named twice.
+  const named = new Set<string>();
+  const roleReason = (s: FormationSlot, player: Player): string | null => {
+    const role = data.roles?.get(player.id);
+    if (!role || !weakFor(role, s.slot)) return null;
+    const better = bench.find((b) => {
+      const his = data.roles!.get(b.p.id);
+      return accepts(s.slot, b.p.pos) && !taken.has(b.p.id) && !named.has(b.p.id) && !!his && !weakFor(his, s.slot) && round1(valueOf(m, player) - b.value) <= ROLE_GAP;
+    });
+    if (!better) return null;
+    named.add(better.p.id);
+    return `${roleShort(role)}${flexOnly(role) ? ", better as a flex" : ""}. ${better.p.name} ${roleStrength(data.roles!.get(better.p.id)!)} and is at ${f1(better.value)}.`;
+  };
   const slots = lineup.map((s, at): SlotCheck => {
     const player = playerIn(s);
     const result = player ? mppgOf(m, player) : null;
     const base = { index: s.index, label: labels[at], playerId: player?.id ?? null, name: player?.name ?? null, mppg: result?.value ?? null, against: [] };
     if (started(player)) return { ...base, verdict: "played", swap: null, reasons: [] };
     const signs = player ? signsFor(m, data, player).filter((x) => x.level !== "good") : [];
+    const role = player && base.mppg !== null ? data.roles?.get(player.id) : undefined;
     const missing = player && base.mppg === null ? `${result!.reason || "No MPPG this week"}.` : null;
     const found = swaps.get(s.index) ?? added.get(s.index);
     if (found) {
@@ -209,6 +227,7 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
       const reasons: Reason[] = [
         ...own.map((x, i) => ({ who: nameOf(p), text: `${sentence(x)}${i === doubt ? plan : ""}` })),
         ...(missing ? [{ who: nameOf(player!), text: missing }] : []),
+        ...(role && weakFor(role, s.slot) ? [{ who: nameOf(player!), text: `${roleShort(role)}.` }] : []),
         ...signs.map((x) => ({ who: nameOf(player!), text: `${x.title}.` })),
       ];
       const chance = winChance(m, p, player);
@@ -221,9 +240,10 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
     }
     if (!player) return { ...base, verdict: "check", swap: null, reasons: [{ who: null, text: "This spot is empty." }] };
     if (missing) return { ...base, verdict: ["Out", "Bye week", NO_TEAM].includes(result!.reason) ? "risky" : "check", swap: null, reasons: [{ who: null, text: missing }] };
+    const weak = roleReason(s, player);
     return {
-      ...base, swap: null, verdict: signs.some((x) => x.level === "strong") ? "risky" : signs.length ? "check" : "ok",
-      reasons: signs.slice(0, MAX_REASONS).map((x) => ({ who: null, text: sentence(x) })),
+      ...base, swap: null, verdict: signs.some((x) => x.level === "strong") ? "risky" : signs.length || weak ? "check" : "ok",
+      reasons: [...(weak ? [weak] : []), ...signs.map(sentence)].slice(0, MAX_REASONS).map((text) => ({ who: null, text })),
     };
   });
   const rankOf = { swap: 0, risky: 1, check: 2, ok: 3, played: 4 };
@@ -299,7 +319,14 @@ export function playerVerdicts(m: Model, data: CheckData, team: string, lineupsR
   const mine = ids.flatMap((x) => { const q = m.byId.get(x); return q && !ir.has(x) ? [q] : []; });
   const current = new Set(formationLineup(m, team, m.simulation ? m.simulation.lineupsRaw : lineupsRaw).lineup.map((s) => s.playerId));
   const signs = signsFor(m, data, p);
-  return { start: startVerdict(), roster: rosterVerdict() };
+  const role = data.roles?.get(id);
+  return { start: startVerdict(), roster: withRole(rosterVerdict()) };
+
+  // Every reason to add, keep or trade for him starts with his role.
+  function withRole(v: RosterVerdict): RosterVerdict {
+    if (!role) return v;
+    return { ...v, text: `${roleText(role)}. ${v.text}`, short: v.short && `${roleText(role)}. ${v.short}` };
+  }
 
   function startVerdict(): Verdict {
     const result = mppgOf(m, p!), strong = signs.find((s) => s.level === "strong");
@@ -342,11 +369,13 @@ export function playerVerdicts(m: Model, data: CheckData, team: string, lineupsR
     if (isOut(m, p!)) return { question, tone: "none", word: "Out", text: `${expected}.${weeks}`, chip: "Out", short: `${f1(eppg)} a game expected when he plays.` };
     const all = lowestFirst(mine), bench = all.filter((q) => !current.has(q.id)), weakest = bench[0] ?? all[0];
     if (!weakest) return { question, tone: "good", word: "Yes, for depth", text: `${expected}. You have no ${pos}.${weeks}`, chip: `${question}, for depth`, short: `You have no ${pos}.` };
-    const role = `your ${bench.length ? "weakest bench" : all.length > 1 ? "weakest" : "only"} ${pos}`, theirs = f1(weakest.blendedExpected!);
+    const spot = `your ${bench.length ? "weakest bench" : all.length > 1 ? "weakest" : "only"} ${pos}`, theirs = f1(weakest.blendedExpected!);
     const edge = round1(round1(eppg) - round1(weakest.blendedExpected!));
-    if (edge >= DEPTH_GAP) return {
-      question, tone: "good", word: "Yes, for depth", text: `${expected}. ${weakest.name}, ${role}, is at ${theirs}.${weeks}`,
-      chip: `${question}, for depth`, short: `Better than ${weakest.name}, ${role}, at ${theirs}.`,
+    // A backup's points don't last, so he is no depth unless he would start for you now.
+    const small = !!role && smallRole(role) && startVerdict().tone !== "good", use = role && flexOnly(role) ? "as a flex" : "for depth";
+    if (edge >= DEPTH_GAP && !small) return {
+      question, tone: "good", word: `Yes, ${use}`, text: `${expected}. ${weakest.name}, ${spot}, is at ${theirs}.${weeks}`,
+      chip: `${question}, ${use}`, short: `Better than ${weakest.name}, ${spot}, at ${theirs}.`,
     };
     if (stash) return { question, tone: "good", word: "Yes, worth a stash", text: `${stash}.${weeks}`, chip: "Worth a stash", short: `${stash.split(":")[0]}.` };
     const gap = `${edge > 0 ? `only ${f1(edge)} better than` : "no better than"} ${weakest.name} at ${theirs}`;
@@ -354,6 +383,7 @@ export function playerVerdicts(m: Model, data: CheckData, team: string, lineupsR
       question, tone: "good", word: "Yes, for this week", text: `He makes your lineup this week. After that, ${f1(eppg)} a game expected, ${gap}.`,
       chip: `${question}, for this week`, short: `He makes your lineup this week at ${f1(valueOf(m, p!))}.`,
     };
+    if (edge >= DEPTH_GAP) return { question, tone: "bad", word: "No", text: `${expected}, but his role is too small to count on.${weeks}`, chip: "Small role", short: "Too small a role to count on." };
     // Only a warning about his form explains why he is not worth having; weather and a limited practice pass.
     const warning = signs.find((s) => FORM_KEYS.includes(s.key));
     return { question, tone: "bad", word: "No", text: `${expected}, ${gap}.`, chip: "Not an upgrade", short: warning ? `${warning.title}.` : `${capital(gap)}.` };

@@ -3,6 +3,7 @@ import type { NflverseData } from "../../storage/nflverse-data";
 import { fundamentalsNotice, usableFundamentals } from "../../domain/fundamentals";
 import { usableWeather, type CheckData } from "../../domain/start-check";
 import type { Model } from "../../domain/valuation";
+import { useRoles } from "../../ui/roleContext";
 import { useFundamentalsData } from "./fundamentalsContext";
 
 interface Shared { weather: NflverseData["weather"]; team: string; lineupsRaw: string | undefined; now: number }
@@ -23,12 +24,12 @@ export function StartCheckProvider({ weather, team, lineupsRaw, children }: Omit
 export interface StartCheckInputs { data: CheckData; team: string; lineupsRaw: string | undefined; now: number; notice: string | null }
 // The check's inputs, with each file used only for this workbook's week.
 export function useStartCheck(m: Model): StartCheckInputs {
-  const { weather, team, lineupsRaw, now } = useContext(StartCheckContext), fundamentals = useFundamentalsData();
+  const { weather, team, lineupsRaw, now } = useContext(StartCheckContext), fundamentals = useFundamentalsData(), roles = useRoles();
   return useMemo(() => {
     const usable = usableFundamentals(fundamentals, m);
     return {
-      data: { fundamentals: usable, weather: usableWeather(weather, m) }, team, lineupsRaw, now,
+      data: { fundamentals: usable, weather: usableWeather(weather, m), roles }, team, lineupsRaw, now,
       notice: usable ? null : fundamentalsNotice(fundamentals, m) ?? "Tonight's stats file isn't loaded, so there are no reasons to list.",
     };
-  }, [fundamentals, weather, team, lineupsRaw, now, m]);
+  }, [fundamentals, weather, roles, team, lineupsRaw, now, m]);
 }

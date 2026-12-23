@@ -1,3 +1,5 @@
+import { RolePos } from "../../ui/RolePos";
+import { useRoleLabel } from "../../ui/roleContext";
 import { useFeedback } from "../../ui/feel/feedback";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { staggerIndex } from "../../ui/motion";
@@ -133,6 +135,7 @@ export function Scouting({
   const savedKey = JSON.stringify(restored.draft);
   const versusApi = useVersus();
   const { data, team, lineupsRaw, now } = useStartCheck(m);
+  const roleOf = useRoleLabel();
   const view = views.find((v) => v === filters.scoutingView) ?? "cards";
   const [computed, setComputed] = useState<{ model: Model; team: string; groups: ReturnType<typeof worthGroups> } | null>(null);
   const groups = computed?.model === m && computed.team === team ? computed.groups : undefined;
@@ -729,11 +732,11 @@ export function Scouting({
                               <PlayerName
                                 p={p}
                                 className="player-link gd-pcard-name"
-                                ariaLabel={`${c.name} ${c.pos} · ${c.nfl}`}
+                                ariaLabel={`${c.name} ${roleOf(c)} · ${c.nfl}`}
                               >
                                 <b>{c.name}</b>
                                 <small>
-                                  {c.pos} · {c.nfl}
+                                  <RolePos p={c} /> · {c.nfl}
                                 </small>
                               </PlayerName>
                             </div>

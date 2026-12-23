@@ -1,3 +1,4 @@
+import { RolePos } from "../../../ui/RolePos";
 import { Fragment, useId, useMemo, useRef, useState } from "react";
 import { SWAP_POSITIONS, versusSuggestions, type SwapPlayer, type SwapPosition } from "../../../domain/view/versus";
 import type { Model } from "../../../domain/valuation";
@@ -56,7 +57,7 @@ function FindAnyone({ m, ids, pick }: { m: Model; ids: string[]; pick: (id: stri
     <ul id={listId} role="listbox" aria-label="Player suggestions" hidden={!found.length}>
       {found.map((p, i) => <li key={p.id} role="presentation">
         <button type="button" role="option" id={listId + "-" + i} aria-selected={active === i} tabIndex={-1} onClick={() => choose(p.id)}>
-          <b>{p.name}</b><small>{p.pos} · {p.nfl}</small></button>
+          <b>{p.name}</b><small><RolePos p={p} /> · {p.nfl}</small></button>
       </li>)}
     </ul>
     {text.trim().length >= 2 && !found.length && <p role="status">No one here matches "{text}".</p>}

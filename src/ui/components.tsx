@@ -1,3 +1,4 @@
+import { RolePos } from "./RolePos";
 import { useState, type ReactNode } from "react";
 import type { Player } from "../domain/valuation";
 import { playerSignals } from "../domain/valuation";
@@ -222,7 +223,7 @@ export const playerColumnName: Column<Player> = {
           )}
         </span>
         <small>
-          {p.pos} · {p.nfl}
+          <RolePos p={p} /> · {p.nfl}
         </small>
       </span>
     </PlayerName>

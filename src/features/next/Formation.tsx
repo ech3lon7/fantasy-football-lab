@@ -1,3 +1,4 @@
+import { RolePos } from "../../ui/RolePos";
 import { useMemo, useState, type CSSProperties } from "react";
 import {
   formationLineup,
@@ -143,7 +144,7 @@ function SlotCard({
           <span className="gd-fc-av gd-fc-av-empty">—</span>
         )}
         {/* The portrait and bold player identity mirror the larger player profile. */}
-        {player ? <PlayerName p={player} className="gd-fc-nm" ariaLabel={card.accessibleName}><span>{player.name.split(" ").slice(0, -1).join(" ")}</span><b>{player.name.split(" ").slice(-1)[0]}</b><small>{player.pos} · {player.nfl}</small></PlayerName> : <span className="gd-fc-nm" aria-label={card.accessibleName}>{card.shortName}</span>}
+        {player ? <PlayerName p={player} className="gd-fc-nm" ariaLabel={card.accessibleName}><span>{player.name.split(" ").slice(0, -1).join(" ")}</span><b>{player.name.split(" ").slice(-1)[0]}</b><small><RolePos p={player} /> · {player.nfl}</small></PlayerName> : <span className="gd-fc-nm" aria-label={card.accessibleName}>{card.shortName}</span>}
         {card.matchupLine && (
           <span className="gd-fc-mu">{card.matchupLine}</span>
         )}

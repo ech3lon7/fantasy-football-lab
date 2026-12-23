@@ -125,6 +125,8 @@ import { Skeleton } from "../ui/primitives";
 import { ModelView } from "../features/ModelView";
 import { loadNflverseData, type NflverseData } from "../storage/nflverse-data";
 import { buildAvailability } from "../domain/availability";
+import { playerRoles } from "../domain/player-roles";
+import { RoleContext } from "../ui/roleContext";
 import { Account } from "../features/Account";
 // Report this running bundle's release rather than the workbook or calculation-model version.
 const appRelease = {
@@ -274,6 +276,8 @@ export default function App() {
     const season = num(context.Season), week = num(context.CurrentWeek);
     return addForecast(buildAvailability(nflverseData, season, week), nflverseData, season, week, weeklyNumber);
   }, [nflverseData, w?.dataset?.hash, weeklyNumber]);
+  // Roles come from real NFL usage, so a what-if roster never changes them.
+  const roleInputs = useMemo(() => ({ roles: realModel ? playerRoles(nflverseData, realModel) : null, m: realModel }), [nflverseData, realModel]);
   const forecastNotice = useMemo(() => {
     const context = w?.dataset?.tables.ModelContext[0];
     return context && nflverseReady ? forecastUse(nflverseData, num(context.Season), num(context.CurrentWeek), weeklyNumber).notice : null;
@@ -1834,6 +1838,7 @@ export default function App() {
         <RouteFeedback route={route} />
         <PopoverProvider>
         <FundamentalsContext.Provider value={nflverseData?.fundamentals ?? null}>
+        <RoleContext.Provider value={roleInputs}>
         <StartCheckProvider weather={nflverseData?.weather ?? null} team={w?.state.preferredTeam ?? ""} lineupsRaw={w?.state.filters[starterLineupsKey]}>
         {/* The imported workbook, never a what-if roster, is what gets saved. */}
         <MapWeeksProvider m={realModel} owner={w?.owner ?? "local"}>
@@ -1872,6 +1877,7 @@ export default function App() {
         </PlayerCardProvider>
         </MapWeeksProvider>
         </StartCheckProvider>
+        </RoleContext.Provider>
         </FundamentalsContext.Provider>
       </PopoverProvider>
       </FeedbackProvider>

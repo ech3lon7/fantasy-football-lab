@@ -1,3 +1,4 @@
+import { RolePos } from "../../ui/RolePos";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchSessions } from "./trade/search-sessions-context";
 import {
@@ -109,7 +110,7 @@ function PlayerSearch({ model }: { model: Model | null }) {
             >
               <span>{hit.name}</span>
               <small>
-                {hit.pos} · {hit.nfl}
+                <RolePos p={hit} /> · {hit.nfl}
               </small>
               <b>{hit.eppg === null ? "—" : hit.eppg.toFixed(1)}</b>
             </li>

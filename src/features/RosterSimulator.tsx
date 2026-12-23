@@ -1,3 +1,4 @@
+import { RolePos } from "../ui/RolePos";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { replay, swipeDirection, swipeOutClone } from "../ui/motion";
 import { num, type AppState } from "../domain/contracts";
@@ -822,7 +823,7 @@ export function RosterSimulator({
                 <div className="sim-preview-info">
                   <strong>{selected.name}</strong>
                   <small className="gd-muted">
-                    {selected.pos} · {selected.nfl || "FA"} · Owner:{" "}
+                    <RolePos p={selected} /> · {selected.nfl || "FA"} · Owner:{" "}
                     {selected.owner === "0"
                       ? "Available"
                       : String(

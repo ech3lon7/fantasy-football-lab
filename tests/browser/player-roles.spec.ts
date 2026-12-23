@@ -1,0 +1,39 @@
+import { expect, test } from "@playwright/test";
+import { seedFormation } from "./formation-seed";
+
+for (const width of [1320, 375]) {
+  test(`NFL roles beside positions and in the start check at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const time = "2026-12-09T09:00:00Z", fresh = (rows: number) => ({ status: "fresh", rows, sourceUTC: time }), missing = { status: "missing", rows: 0, sourceUTC: null };
+    // Dunn, on the bench, has most of the work; a starter has a third of it. The other starter has no recent game.
+    const work = { "10": 12, "2": 7 };
+    const files: Record<string, unknown> = {
+      "manifest.json": { version: 1, season: 2026, runUTC: time, nflreadpy: "0.1.5", files: {
+        "players.json": fresh(2), "injuries.json": missing, "rosters.json": missing, "usage.json": fresh(8), "depth.json": missing,
+      } },
+      "players.json": Object.keys(work).map((id) => ({ espn: id, gsis: `g${id}`, pfr: null, name: id, pos: "RB", team: "MNE" })),
+      "usage.json": [6, 7, 8, 9].flatMap((week) => Object.entries(work).map(([id, carries]) => ({
+        gsis: `g${id}`, week, team: "MNE", opp: "RIV", targets: 0, carries, receptions: 0, snapPct: null,
+      }))),
+    };
+    await page.route("**/nflverse/*", (route) => {
+      const file = files[new URL(route.request().url()).pathname.split("/").at(-1)!];
+      return file ? route.fulfill({ contentType: "application/json", body: JSON.stringify(file) }) : route.fulfill({ status: 404, body: "" });
+    });
+    await seedFormation(page);
+    const starter = page.locator('.gd-fs[data-label="RB2"] .gd-fc-nm small');
+    await expect(starter).toHaveText("RB 2 · MNE");
+    await expect(page.locator('.gd-fs[data-label="RB1"] .gd-fc-nm small')).toHaveText("RB ? · RIV");
+    await expect(page.locator('.gd-fs[data-label="TE"] .gd-fc-nm small')).toHaveText("TE ? · MNE");
+    await expect(page.locator('.gd-fs[data-label="QB"] .gd-fc-nm small')).toHaveText("QB · MNE");
+    const row = page.getByRole("region", { name: "Start check" }).locator(".gd-sc-row", { hasText: "better as a flex" });
+    await expect(row).toContainText("RB 2 in MNE's split, better as a flex. Marquise Dunn is MNE's RB 1 and is at 11.2.");
+    await expect(row).toContainText("Check first");
+    const inside = await starter.evaluate((element) => {
+      const text = element.getBoundingClientRect(), card = element.closest(".gd-fc")!.getBoundingClientRect();
+      return text.left >= card.left && text.right <= card.right;
+    });
+    expect(inside).toBe(true);
+    await page.locator(".gd-fm").screenshot({ path: `test-results/player-roles-${width}.png`, animations: "disabled" });
+  });
+}

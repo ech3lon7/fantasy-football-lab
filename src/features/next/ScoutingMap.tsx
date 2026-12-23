@@ -1,3 +1,4 @@
+import { RolePos } from "../../ui/RolePos";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { str } from "../../domain/contracts";
 import type { CheckData } from "../../domain/start-check";
@@ -378,7 +379,7 @@ export function ScoutingMap({ m, data, team, now, filters, onFilters }: {
         <ul id={suggestionsId} role="listbox" aria-label="Player suggestions" hidden={!searchOpen || !suggestions.length}>
           {suggestions.map((p, i) => <li key={p.id} role="presentation"><button type="button" role="option" id={`${suggestionsId}-${i}`}
             tabIndex={-1} aria-selected={activeOption === i} onClick={() => pickSuggestion(i)}>
-            <b>{p.name}{awayText(p)}</b><small>{p.pos}{p.nfl !== null ? ` · ${p.nfl}` : ""}</small>
+            <b>{p.name}{awayText(p)}</b><small><RolePos p={p} />{p.nfl !== null ? ` · ${p.nfl}` : ""}</small>
             {(p.free || p.mine) && <span className="gd-map-list-tag" data-mine={p.mine}>{p.free ? "Free agent" : "Your team"}</span>}
           </button></li>)}
         </ul>

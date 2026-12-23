@@ -1,3 +1,4 @@
+import { RolePos } from "../../ui/RolePos";
 import {
   useCallback,
   useEffect,
@@ -119,7 +120,7 @@ export function PlayerHero({
             <span className="gd-hx-last">{name.last}</span>
           </h2>
           <div className="gd-hx-meta">
-            {h.pos} · {h.nfl} · {p.games} games · {h.owner || "Free agent"}
+            <RolePos p={p} /> · {h.nfl} · {p.games} games · {h.owner || "Free agent"}
           </div>
           <div
             className="gd-hx-form"
