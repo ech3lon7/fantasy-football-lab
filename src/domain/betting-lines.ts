@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const LINES_URL =
-  "https://github.com/nflverse/nfldata/raw/master/data/games.csv";
+  "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv";
 export const LINES_MAX_AGE_MS = 60 * 60 * 1000;
 export const LINES_WEIGHT = 0.5;
 export const LINES_CREDIT = "Betting lines and schedules: nflverse (CC-BY 4.0)";
