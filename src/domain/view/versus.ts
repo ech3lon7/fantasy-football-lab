@@ -88,6 +88,8 @@ export interface VersusGroup {
 export interface VersusBoard {
   players: VersusPlayer[];
   beat: string;
+  // With two players, the player to beat's own chance to outscore the other; the two always add up to 100%.
+  beatChance: number | null;
   banner: { kind: "start" | "close" | "none"; title: string; why: string };
   field: { max: number; ticks: number[] };
   groups: VersusGroup[];
@@ -284,6 +286,8 @@ export function versusBoard(m: Model, data: FundamentalsData | null, ids: string
     };
   });
 
+  const only = players.length === 2 ? players.find((p) => !p.beat)!.chance : null;
+
   // One bar per other player, all groups on one scale.
   const shown = data && [...rowOf.values()].some(Boolean) ? [...FUNDAMENTAL_GROUPS, ...([...duels.values()].some((h) => h.groups.some((g) => g.name === POSITION_ROW)) ? [POSITION_ROW] : [])] : [];
   const edge = (id: string, name: VersusGroup["name"]) => {
@@ -337,7 +341,7 @@ export function versusBoard(m: Model, data: FundamentalsData | null, ids: string
   // Shown after "Start …" when he isn't simply active.
   const status = new Map(players.map((p) => [p.id, p.plays && p.plays !== "Active" ? p.plays : null]));
   return {
-    players, beat: beat.id, banner: bannerFor(players, status, !!data), groups, numbers,
+    players, beat: beat.id, beatChance: only === null ? null : 1 - Math.round(only * 100) / 100, banner: bannerFor(players, status, !!data), groups, numbers,
     field: { max, ticks: Array.from({ length: max / FIELD_STEP - 1 }, (_, i) => (i + 1) * FIELD_STEP) },
   };
 }

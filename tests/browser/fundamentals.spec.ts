@@ -121,8 +121,17 @@ test("Versus keeps each player's edge on his own side", async ({ page }) => {
     expect(bars.length).toBe(1);
     return bars[0] < track.x + track.width / 2;
   };
-  const before = await side();
+  // The key names both players, and the number names whoever has the edge, never the player who trails.
+  const named = async () => {
+    const [left, right] = (await duel.locator(".gd-vs-key span").allTextContents()).map((x) => x.replace(/[◀▶]/g, "").trim());
+    expect(right).not.toContain("other player");
+    const leader = await head.locator(".gd-vs-lane-number small").textContent();
+    expect((await side()) ? left : right).toBe(`${leader}'s edge`);
+    return leader;
+  };
+  const before = await side(), leader = await named();
   await head.click();
   await dialog.locator('.gd-vs-panel[aria-pressed="false"]').first().click();
   expect(await side()).toBe(!before);
+  expect(await named()).toBe(leader);
 });

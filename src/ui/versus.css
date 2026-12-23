@@ -200,6 +200,7 @@
 :root[data-gameday] .gd-vs-ring strong[data-toward="other"] { color: var(--gd-h2h-b); }
 :root[data-gameday] .gd-vs-key span:last-child { text-align: right; }
 :root[data-gameday] .gd-vs-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+:root[data-gameday] .gd-vs-groups[data-pair="true"] { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 :root[data-gameday] .gd-vs-group { min-width: 0; border-radius: 10px; background: var(--gd-surface); }
 :root[data-gameday] .gd-vs-group-head {
   display: block; width: 100%; padding: 12px 14px; border: 0; border-radius: 10px;
@@ -207,9 +208,12 @@
 }
 :root[data-gameday] .gd-vs-group-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 17px; }
 :root[data-gameday] .gd-vs-lane {
-  display: grid; grid-template-columns: 28px 74px minmax(0, 1fr) 34px;
+  display: grid; grid-template-columns: 28px 74px minmax(0, 1fr) 104px;
   gap: 0 8px; align-items: center; height: 34px;
 }
+:root[data-gameday] .gd-vs-lane[data-pair="true"] { grid-template-columns: 138px minmax(0, 1fr) 124px 16px; gap: 0 12px; }
+:root[data-gameday] .gd-vs-lane[data-pair="true"] > b { font-size: 17px; }
+:root[data-gameday] .gd-vs-groups[data-pair="true"] .gd-vs-group-head { padding: 5px 14px; }
 :root[data-gameday] .gd-vs-lane-photo { width: 28px; height: 28px; overflow: hidden; border-radius: 50%; }
 :root[data-gameday] .gd-vs-lane-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; }
 :root[data-gameday] .gd-vs-track { position: relative; height: 16px; border-radius: 4px; background: var(--gd-surface-2); }
@@ -219,7 +223,8 @@
 :root[data-gameday] .gd-vs-track i { position: absolute; top: 0; bottom: 0; width: 50%; }
 :root[data-gameday] .gd-vs-track i[data-toward="beat"] { right: 50%; transform-origin: right center; background: var(--gd-h2h-a); border-radius: 4px 0 0 4px; }
 :root[data-gameday] .gd-vs-track i[data-toward="other"] { left: 50%; transform-origin: left center; background: var(--gd-h2h-b); border-radius: 0 4px 4px 0; }
-:root[data-gameday] .gd-vs-lane-number { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+:root[data-gameday] .gd-vs-lane-number { display: flex; justify-content: flex-end; align-items: baseline; gap: 6px; min-width: 0; font-variant-numeric: tabular-nums; }
+:root[data-gameday] .gd-vs-lane-number small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; }
 :root[data-gameday] .gd-vs-table {
   width: calc(100% - 28px); margin: 0 14px 12px; table-layout: fixed; border-collapse: collapse;
   font-size: 13px; line-height: 1.3; font-variant-numeric: tabular-nums;
@@ -272,6 +277,8 @@
   :root[data-gameday] .gd-vs-scoreboard { padding: 6px 8px; font-size: 27px; }
   :root[data-gameday] .gd-vs-ring-face { width: 72px; height: 72px; font-size: 26px; }
   :root[data-gameday] .gd-vs-groups { grid-template-columns: minmax(0, 1fr); }
+  :root[data-gameday] .gd-vs-lane[data-pair="true"] { grid-template-columns: 84px minmax(0, 1fr) 92px 16px; gap: 0 8px; }
+  :root[data-gameday] .gd-vs-lane[data-pair="true"] > b { font-size: 14px; line-height: 1.15; }
   :root[data-gameday] .gd-vs-close { padding: 16px 14px 0; }
 }
 

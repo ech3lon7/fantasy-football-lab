@@ -122,6 +122,10 @@ it("gives each player's chance to outscore the player to beat", async () => {
   expect(other.chance).not.toBeNull();
   expect(other.chance).toBeCloseTo(outscoreProbability(of(other.id), of(board.beat))!, 9);
   expect(versusBoard(m, null, [a.id, b.id], other.id)!.players.find((p) => !p.beat)!.chance).toBeCloseTo(1 - other.chance!, 9);
+  // With two players both chances show, and as shown they add up to 100%; with three there is no single opponent.
+  expect(Math.round(board.beatChance! * 100) + Math.round(other.chance! * 100)).toBe(100);
+  const third = m.players.find((p) => p.id !== a.id && p.id !== b.id)!;
+  expect(versusBoard(m, null, [a.id, b.id, third.id])!.beatChance).toBeNull();
 });
 
 it("says Start only when MPPG and the fundamentals share a leader", async () => {

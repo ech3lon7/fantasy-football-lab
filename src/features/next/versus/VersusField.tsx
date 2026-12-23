@@ -5,6 +5,7 @@ import { orderStyle } from "./VersusPanels";
 
 export function VersusField({ board, full, run }: { board: VersusBoard; full: boolean; run: number }) {
   const beat = board.players.find((p) => p.beat)!;
+  const other = board.players.find((p) => !p.beat)!;
   const hasField = board.players.some((p) => p.mppg !== null);
   return <section className="gd-vs-section gd-vs-points" aria-label="This week's points">
     <h3>This week's points</h3>
@@ -31,13 +32,16 @@ export function VersusField({ board, full, run }: { board: VersusBoard; full: bo
           </div>
         </div>
         <div className="gd-vs-field-chances">{board.players.map((p) => <div key={p.id}>
-          {p.noMppg !== null ? <><strong>—</strong><small>{p.noMppg}</small></> : p.beat ? <b>To beat</b> : <>
+          {p.noMppg !== null ? <><strong>—</strong><small>{p.noMppg}</small></> : p.beat ? board.beatChance === null ? <b>To beat</b> : <>
+            <strong><span className="visually-hidden">chance to outscore {other.label} </span><VersusChance chance={board.beatChance} beat={beat.id} run={run} full={full} /></strong>
+            <small>To beat</small>
+          </> : <>
             <strong>{p.chance === null ? "—" : <><span className="visually-hidden">chance to outscore {beat.label} </span><VersusChance chance={p.chance} beat={beat.id} run={run} full={full} /></>}</strong>
             {p.mppgGap !== null && <small>{p.mppgGap}</small>}
           </>}
         </div>)}</div>
       </div>
-      <p className="gd-vs-field-note">The percentage is each player's chance to outscore {beat.label}. It is an estimate from past scores, not a prediction. Tap another photo to change who they have to beat.</p>
+      <p className="gd-vs-field-note">{board.beatChance === null ? `The percentage is each player's chance to outscore ${beat.label}. It is an estimate` : "The percentages are each player's chance to outscore the other. They are estimates"} from past scores, not a prediction. Tap another photo to change who they have to beat.</p>
     </> : <p>No one here has an MPPG this week.</p>}
   </section>;
 }

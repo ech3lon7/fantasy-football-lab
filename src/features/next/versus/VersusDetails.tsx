@@ -28,26 +28,33 @@ export function VersusRoleTeam({ board }: { board: VersusBoard }) {
 function GroupCard({ group, board, open, toggle }: {
   group: VersusGroup; board: VersusBoard; open: boolean; toggle: () => void;
 }) {
-  const players = new Map(board.players.map((p) => [p.id, p]));
+  const players = new Map(board.players.map((p) => [p.id, p])), beat = players.get(board.beat)!;
+  // With two players the key above names both sides, so a row carries no player of its own.
+  const pair = group.lanes.length === 1;
   const descriptions = group.lanes.map((lane) => {
     const label = players.get(lane.id)!.label;
     return label + (lane.toward === null ? " no fundamentals" : lane.toward === "even" ? " even" :
       (lane.toward === "other" ? " ahead by " : " behind by ") + lane.edge!.toFixed(1));
   });
+  const chevron = <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d={open ? "M3 10.5l5-5 5 5" : "M3 5.5l5 5 5-5"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   return <div className="gd-vs-group">
     <button type="button" className="gd-vs-group-head" aria-expanded={open}
       aria-label={group.name + ": " + descriptions.join(", ")} onClick={toggle}>
-      <span className="gd-vs-group-title"><b>{group.name}</b><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d={open ? "M3 10.5l5-5 5 5" : "M3 5.5l5 5 5-5"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+      {!pair && <span className="gd-vs-group-title"><b>{group.name}</b>{chevron}</span>}
       {group.lanes.map((lane) => {
         const p = players.get(lane.id)!;
-        return <span className="gd-vs-lane" key={lane.id}>
-          <span className="gd-vs-lane-photo"><PlayerPhoto player={{ id: p.id, name: p.name, pos: p.pos, nfl: p.nfl }} size={28} /></span>
-          <span className="gd-vs-lane-label">{p.label}</span>
+        const leader = lane.toward === "beat" ? beat.label : lane.toward === "other" ? p.label : null;
+        return <span className="gd-vs-lane" data-pair={pair} key={lane.id}>
+          {pair ? <b>{group.name}</b> : <>
+            <span className="gd-vs-lane-photo"><PlayerPhoto player={{ id: p.id, name: p.name, pos: p.pos, nfl: p.nfl }} size={28} /></span>
+            <span className="gd-vs-lane-label">{p.label}</span>
+          </>}
           <span className="gd-vs-track" aria-hidden="true">
             <i data-toward="beat" style={{ transform: "scaleX(" + (lane.toward === "beat" ? lane.share : 0) + ")" }} />
             <i data-toward="other" style={{ transform: "scaleX(" + (lane.toward === "other" ? lane.share : 0) + ")" }} />
           </span>
-          <span className="gd-vs-lane-number" data-toward={lane.toward ?? undefined}>{lane.edge === null ? "—" : lane.edge.toFixed(1)}</span>
+          <span className="gd-vs-lane-number" data-toward={lane.toward ?? undefined}>{leader && <small>{leader}</small>}<b>{lane.edge === null ? "—" : lane.edge.toFixed(1)}</b></span>
+          {pair && chevron}
         </span>;
       })}
     </button>
@@ -66,7 +73,7 @@ function GroupCard({ group, board, open, toggle }: {
 export function VersusFundamentals({ board, notice, usable, open, toggle }: {
   board: VersusBoard; notice: string | null; usable: boolean; open: Set<string>; toggle: (name: string) => void;
 }) {
-  const beat = board.players.find((p) => p.beat)!;
+  const beat = board.players.find((p) => p.beat)!, others = board.players.filter((p) => !p.beat);
   return <section className="gd-vs-section gd-vs-fundamentals" aria-label="Fundamentals">
     <h3>Fundamentals</h3>
     {notice && <p className="gd-vs-muted">{notice}</p>}
@@ -86,8 +93,8 @@ export function VersusFundamentals({ board, notice, usable, open, toggle }: {
         </div>)}
       </div>
       {board.groups.length > 0 && <>
-        <div className="gd-vs-key"><span>◀ {beat.label}'s edge</span><span>The other player's edge ▶</span></div>
-        <div className="gd-vs-groups">{board.groups.map((g) =>
+        <div className="gd-vs-key"><span>◀ {beat.label}'s edge</span><span>{others.length === 1 ? others[0].label : "The other player"}'s edge ▶</span></div>
+        <div className="gd-vs-groups" data-pair={others.length === 1}>{board.groups.map((g) =>
           <GroupCard key={g.name} group={g} board={board} open={open.has(g.name)} toggle={() => toggle(g.name)} />)}</div>
       </>}
       <p className="gd-vs-muted">Numbers are points. Tap a group to see every stat behind it, with each player's rank and the points it adds.</p>
