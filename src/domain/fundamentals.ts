@@ -113,6 +113,8 @@ export function situationChips(row: FundamentalsRow | null): Chip[] {
 // One group's edge in points (a − b, positive = a's edge) and its bar length as a share of the largest edge in this
 // head-to-head. Each player's own group points are not shown (owner, 2026-12-17).
 export const POSITION_ROW = "Position average" as const;
+export const positionAverage = (data: FundamentalsData, row: FundamentalsRow): FundamentalStat[] =>
+  [{ key: "base", label: `${row.pos} average`, value: (data.base[row.pos] ?? 0).toFixed(1), rank: null, points: data.base[row.pos] ?? 0 }];
 export interface GroupComparison { name: FundamentalGroup | typeof POSITION_ROW; edge: number; toward: Side; share: number; aStats: FundamentalStat[]; bStats: FundamentalStat[] }
 export interface PickLine { a: number | null; b: number | null; better: Side | null; text: string | null }
 export interface HeadToHead {
@@ -153,11 +155,9 @@ export function headToHead(
   const fundamentals = pick(ra?.total ?? null, rb?.total ?? null, pa.name, pb.name);
   // Players at different positions (FLEX) also differ by their positions' averages, shown as a seventh row so the
   // bars add up to the margin.
-  const average = (row: FundamentalsRow): FundamentalStat[] =>
-    [{ key: "base", label: `${row.pos} average`, value: (data?.base[row.pos] ?? 0).toFixed(1), rank: null, points: data?.base[row.pos] ?? 0 }];
   const rows: Omit<GroupComparison, "toward" | "share">[] = data && ra && rb ? [
     ...FUNDAMENTAL_GROUPS.map((name) => ({ name, edge: ra.groups[name] - rb.groups[name], aStats: groupStats(data, ra, name), bStats: groupStats(data, rb, name) })),
-    ...(ra.pos === rb.pos ? [] : [{ name: POSITION_ROW, edge: (data.base[ra.pos] ?? 0) - (data.base[rb.pos] ?? 0), aStats: average(ra), bStats: average(rb) }]),
+    ...(ra.pos === rb.pos ? [] : [{ name: POSITION_ROW, edge: (data.base[ra.pos] ?? 0) - (data.base[rb.pos] ?? 0), aStats: positionAverage(data, ra), bStats: positionAverage(data, rb) }]),
   ] : [];
   const largest = Math.max(0, ...rows.map((g) => Math.abs(g.edge)));
   const groups = rows.map((g) => ({ ...g, toward: better(g.edge, 0), share: largest > 0 ? Math.abs(g.edge) / largest : 0 }));

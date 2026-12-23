@@ -158,6 +158,8 @@ export function PopoverProvider({ children }: { children: ReactNode }) {
     if (stack.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // Let a focused control close its own search first.
+      if (e.target instanceof Element && e.target.closest("[data-own-escape]")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       close();

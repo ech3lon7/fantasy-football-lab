@@ -19,15 +19,12 @@ test("versus shows start or sit odds or says why not", async ({ page }) => {
   await page.getByRole("button", { name: `Add ${names[1]} to versus` }).click();
   const dialog = page.getByRole("dialog", { name: "Versus" });
   await expect(dialog).toBeVisible();
-  const odds = dialog.getByRole("region", { name: "Start or sit odds" });
-  if (await odds.count()) {
-    await expect(odds).toContainText(/%/);
-    await expect(odds).toContainText(/coin flip|modest edge|clear edge/);
-    await expect(odds).toContainText("not a prediction");
+  const points = dialog.getByRole("region", { name: "This week's points" });
+  if (await points.getByText(/%/).count()) {
+    await expect(points).toContainText(/%/);
+    await expect(points).toContainText("not a prediction");
   } else {
-    await expect(dialog).toContainText(
-      "Start or sit odds need an Expected PPG and a spread",
-    );
+    await expect(points).toContainText("—");
   }
 });
 

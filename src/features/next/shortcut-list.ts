@@ -4,5 +4,5 @@ export const shortcuts: [string, string][] = [
   ["Tab", "Stay inside an open popover."],
   ["↑ ↓", "Move between players in lists; Enter opens the card."],
   ["← →", "Step to the previous or next player in a card, keeping the tab."],
-  ["← → in versus", "Swap the two sides."],
+  ["← → in versus", "Change the player to beat."],
 ];

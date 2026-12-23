@@ -24,7 +24,7 @@ import { Chip } from "../../ui/primitives";
 import { Radar } from "./Radar";
 import { PlayerEvidence } from "./PlayerEvidence";
 import { VersusView } from "./Versus";
-import { addToVersus } from "../../domain/view/versus";
+import { addToVersus, versusIds, VERSUS_MIN } from "../../domain/view/versus";
 import { mppgMethodNote } from "../../domain/mppg";
 import { forecastReasons } from "../../domain/weekly-forecast";
 import { useFeedback } from "../../ui/feel/feedback";
@@ -557,18 +557,19 @@ export function PlayerCardProvider({
     keyRef = useRef<number | null>(null),
     latest = useRef({ m, lastTab, saveTab, versusRaw, saveVersus, returnRoute, adding });
   latest.current = { m, lastTab, saveTab, versusRaw, saveVersus, returnRoute, adding };
-  // Open the comparison for the two saved players; it stacks above any open card.
+  // Open the saved comparison above any open card.
   const openVersus = useCallback(
-    (ids?: string[]) => {
+    (ids?: string[], note?: string) => {
       const model = latest.current.m;
-      const pair = ids ?? latest.current.versusRaw.split(",").filter(Boolean);
-      if (!model || pair.length < 2) return;
+      const selected = ids ?? versusIds(latest.current.versusRaw);
+      if (!model || selected.length < VERSUS_MIN) return;
       popovers.open({
         title: "Versus",
-        width: 760,
+        width: 1040,
         flush: true,
         render: (close) => (
-          <VersusView m={model} start={[pair[0], pair[1]]} close={close} />
+          <VersusView m={latest.current.m ?? model} start={selected} note={note}
+            save={(next) => latest.current.saveVersus(next.join(","))} close={close} />
         ),
       });
     },
@@ -576,9 +577,10 @@ export function PlayerCardProvider({
   );
   const addVersus = useCallback(
     (id: string) => {
-      const next = addToVersus(latest.current.versusRaw, id);
-      latest.current.saveVersus(next.join(","));
-      if (next.length === 2) openVersus(next);
+      const { ids, dropped } = addToVersus(latest.current.versusRaw, id);
+      latest.current.saveVersus(ids.join(","));
+      const name = dropped ? latest.current.m?.byId.get(dropped)?.name ?? "the first player" : null;
+      if (ids.length >= VERSUS_MIN) openVersus(ids, name ? `Versus holds four players, so ${name} left.` : undefined);
     },
     [openVersus],
   );

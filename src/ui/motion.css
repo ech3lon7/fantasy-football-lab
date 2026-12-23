@@ -106,7 +106,6 @@
   animation: m-draw calc(var(--m-draw) * var(--m-speed) * var(--m-slow)) cubic-bezier(.3,.7,.2,1) backwards;
   animation-delay: calc(120ms * var(--m-speed) * var(--m-slow));
 }
-:root[data-gameday][data-animation="full"] .gd-versus-bar.a.m-draw { transform-origin: right center; }
 :root[data-gameday][data-animation="full"] .stock-volume-bar.m-draw-y {
   transform-box: fill-box;
   transform-origin: 50% 100%;

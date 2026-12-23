@@ -1,208 +1,85 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { versus } from "../../domain/view/versus";
-import type { Model, Player } from "../../domain/valuation";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { versusBoard, versusIds, VERSUS_MAX, VERSUS_MIN } from "../../domain/view/versus";
+import type { Model } from "../../domain/valuation";
+import { fundamentalsNotice, usableFundamentals } from "../../domain/fundamentals";
 import { isEditableTarget } from "../../ui/popover/keys";
 import { useFeedback } from "../../ui/feel/feedback";
-import { PlayerPhoto } from "../../ui/PlayerPhoto";
-import { replay } from "../../ui/motion";
-import { fundamentalsNotice, headToHead, usableFundamentals } from "../../domain/fundamentals";
 import { useFundamentalsData } from "./fundamentalsContext";
-import { HeadToHeadView } from "./HeadToHead";
+import { AddVersusPlayer, columnsStyle, VersusPanel } from "./versus/VersusPanels";
+import { VersusField } from "./versus/VersusField";
+import { VersusFundamentals, VersusNumbers, VersusRoleTeam } from "./versus/VersusDetails";
+import { useVersusFullMotion, useVersusOpening } from "./versus/VersusMotion";
 
-const label = (p: Player) => `${p.name} · ${p.pos} · ${p.nfl}`;
-
-// Pick one side by typing a name; only an exact suggestion changes the player, so half-typed text never does.
-function Picker({
-  m,
-  side,
-  current,
-  change,
-}: {
-  m: Model;
-  side: string;
-  current: Player | undefined;
-  change: (id: string) => void;
+export function VersusView({ m, start, note, save, close }: {
+  m: Model; start: string[]; note?: string; save: (ids: string[]) => void; close: () => void;
 }) {
-  const notify = useFeedback();
-  const list = useId(),
-    [text, setText] = useState("");
-  return (
-    <label className="gd-versus-pick">
-      <span>Change {side} player</span>
-      <input
-        list={list}
-        aria-label={`Change ${side} player`}
-        placeholder={current ? label(current) : "Search players"}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          const hit = m.players.find((p) => label(p) === e.target.value);
-          if (hit) {
-            notify("select");
-            change(hit.id);
-            setText("");
-          }
-        }}
-      />
-      <datalist id={list}>
-        {m.players.map((p) => (
-          <option key={p.id} value={label(p)} />
-        ))}
-      </datalist>
-    </label>
-  );
-}
-
-// Two players side by side with mirrored bars; the left and right keys swap the sides.
-export function VersusView({
-  m,
-  start,
-  close,
-}: {
-  m: Model;
-  start: [string, string];
-  close: () => void;
-}) {
-  const notify = useFeedback();
-  const [ids, setIds] = useState<[string, string]>(start);
-  const result = useMemo(() => versus(m, ids[0], ids[1]), [m, ids]);
-  const fundamentalsRaw = useFundamentalsData();
-  const fundamentals = useMemo(() => usableFundamentals(fundamentalsRaw, m), [fundamentalsRaw, m]);
-  const notice = fundamentalsNotice(fundamentalsRaw, m);
-  const duel = useMemo(() => (fundamentals ? headToHead(m, fundamentals, ids[0], ids[1]) : null), [m, fundamentals, ids]);
-  const root = useRef<HTMLDivElement>(null);
+  const notify = useFeedback(), full = useVersusFullMotion();
+  const [ids, setIds] = useState(() => versusIds(start.join(",")));
+  const [beatId, setBeatId] = useState<string | null>(null);
+  const [groups, setGroups] = useState<Set<string>>(() => new Set());
+  const [numbers, setNumbers] = useState(false), [run, setRun] = useState(0);
+  const raw = useFundamentalsData();
+  const fundamentals = useMemo(() => usableFundamentals(raw, m), [raw, m]);
+  const notice = fundamentalsNotice(raw, m);
+  const board = useMemo(() => versusBoard(m, fundamentals, ids, beatId), [m, fundamentals, ids, beatId]);
+  const root = useVersusOpening(full, run);
+  const focus = useRef<string | null>(null);
   useLayoutEffect(() => {
-    root.current
-      ?.querySelectorAll<HTMLElement>(".gd-versus-bar")
-      .forEach((el) => replay(el, "m-draw"));
-  }, [ids]);
-  const swap = () => {
+    if (!focus.current || !root.current) return;
+    const panel = focus.current === "first"
+      ? root.current.querySelector<HTMLButtonElement>("[data-vs-panel]")
+      : root.current.querySelector<HTMLButtonElement>('[data-vs-panel="' + CSS.escape(focus.current) + '"]');
+    panel?.focus({ preventScroll: true });
+    focus.current = null;
+  }, [board, root]);
+  function changeIds(next: string[]) { setIds(next); save(next); }
+  function pick(id: string) { notify("select"); setBeatId(id); }
+  function remove(id: string) {
     notify("select");
-    setIds([ids[1], ids[0]]);
-  };
-  if (!result)
-    return (
-      <div className="gd-popover-body">
-        <h2>Versus</h2>
-        <p>One of these players is not in the current snapshot.</p>
-        <button type="button" className="gd-card-done" onClick={close}>
-          Close
-        </button>
+    if (board?.beat === id) setBeatId(null);
+    focus.current = "first"; changeIds(ids.filter((x) => x !== id));
+  }
+  function add(id: string) {
+    notify("select"); focus.current = id; changeIds([...ids, id]);
+  }
+  function clear() { notify("select"); save([]); close(); }
+  function toggleGroup(name: string) {
+    setGroups((old) => { const next = new Set(old); if (next.has(name)) next.delete(name); else next.add(name); return next; });
+  }
+  return <div className="gd-vs" ref={root} onKeyDown={(e) => {
+    if (!board || (e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey ||
+      isEditableTarget(e.target as HTMLElement)) return;
+    e.preventDefault();
+    const candidates = board.players.filter((p) => p.canBeat);
+    const at = candidates.findIndex((p) => p.id === board.beat);
+    const next = candidates[at + (e.key === "ArrowRight" ? 1 : -1)];
+    if (!next) return;
+    if ((e.target as HTMLElement).closest("[data-vs-panel]")) focus.current = next.id;
+    pick(next.id);
+  }}>
+    <header className="gd-vs-header">
+      <div><h2>Versus</h2><span>Week {m.current}</span></div>
+      <div className="gd-vs-actions">
+        <button type="button" onClick={clear}>Clear</button>
+        {full && <button type="button" onClick={() => setRun((n) => n + 1)}>Replay</button>}
       </div>
-    );
-  const { a, b, rows } = result;
-  return (
-    <div
-      ref={root}
-      className="gd-versus"
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        if (e.altKey || e.ctrlKey || e.metaKey) return;
-        if (isEditableTarget(e.target as HTMLElement)) return;
-        e.preventDefault();
-        swap();
-      }}
-    >
-      <header className="gd-versus-head">
-        {[a, b].map((s, i) => (
-          <div
-            key={`${s.id}-${i}`}
-            className="gd-versus-side"
-            style={{ background: s.colors.background, color: s.colors.ink }}
-          >
-            {/* Each comparison side uses the same translucent full-size portrait. */}
-            <span className="gd-versus-photo"><PlayerPhoto player={{ id: s.id, name: s.name, pos: s.pos, nfl: s.nfl }} size="fill" /></span>
-            <div className="gd-versus-side-text">
-              <small>
-                {s.pos} · {s.nfl}
-              </small>
-              <h2>{s.name}</h2>
-            </div>
-          </div>
-        ))}
-        <button
-          type="button"
-          className="gd-versus-swap"
-          aria-label="Swap sides"
-          onClick={swap}
-        >
-          ⇄
-        </button>
-      </header>
-      <div className="gd-versus-rows">
-        {rows.map((r) => (
-          <div key={r.label} className="gd-versus-row">
-            <span
-              className={`gd-versus-val${r.better === "a" ? " better" : ""}`}
-            >
-              {r.a ?? "—"}
-            </span>
-            <span className="gd-versus-bar a m-draw" aria-hidden="true">
-              {r.aShare !== null && (
-                <i style={{ width: `${r.aShare * 100}%` }} />
-              )}
-            </span>
-            <b>{r.label}</b>
-            <span className="gd-versus-bar b m-draw" aria-hidden="true">
-              {r.bShare !== null && (
-                <i style={{ width: `${r.bShare * 100}%` }} />
-              )}
-            </span>
-            <span
-              className={`gd-versus-val${r.better === "b" ? " better" : ""}`}
-            >
-              {r.b ?? "—"}
-            </span>
-          </div>
-        ))}
+    </header>
+    {note && <p className="gd-vs-status" role="status">{note}</p>}
+    {!board ? <div className="gd-vs-section">
+      <p>One of these players is not in the current snapshot.</p>
+      <button type="button" onClick={clear}>Clear</button> <button type="button" onClick={close}>Close</button>
+    </div> : <>
+      <div className="gd-vs-panels" style={columnsStyle(board.players.length + (board.players.length < VERSUS_MAX ? 1 : 0))}>
+        {board.players.map((p, i) => <VersusPanel key={p.id} player={p} index={i}
+          canRemove={board.players.length > VERSUS_MIN} pick={() => pick(p.id)} remove={() => remove(p.id)} />)}
+        {board.players.length < VERSUS_MAX && <AddVersusPlayer m={m} ids={ids} pick={add} />}
       </div>
-      {result.odds ? (
-        <section className="gd-odds" aria-label="Start or sit odds">
-          <h3>Start or sit</h3>
-          <p className="gd-odds-line">
-            <b>{a.name}</b> {result.odds.a} · <b>{b.name}</b> {result.odds.b}
-          </p>
-          <p>
-            That is {result.odds.reading} for the chance of outscoring each
-            other this week.
-          </p>
-          <small>{result.odds.ranges}</small>
-          <small>{result.odds.caveat}</small>
-        </section>
-      ) : (
-        <p className="gd-muted">
-          {result.unavailableReason ||
-            "Start or sit odds need an MPPG and a spread for both players."}
-        </p>
-      )}
-      {(duel || notice) && (
-        <section className="gd-versus-h2h" aria-label="Fundamentals head-to-head">
-          <h3>Fundamentals</h3>
-          {notice && <p className="gd-muted">{notice}</p>}
-          {duel && <HeadToHeadView h2h={duel} sides />}
-        </section>
-      )}
-      <div className="gd-versus-pickers">
-        <Picker
-          m={m}
-          side="left"
-          current={m.byId.get(ids[0])}
-          change={(id) => setIds([id, ids[1]])}
-        />
-        <Picker
-          m={m}
-          side="right"
-          current={m.byId.get(ids[1])}
-          change={(id) => setIds([ids[0], id])}
-        />
-      </div>
-      <p className="gd-versus-note">
-        Higher is better on every row. A dash means the value is unavailable,
-        not zero. Press left or right arrow to swap sides.
-      </p>
-      <button type="button" className="gd-card-done" onClick={close}>
-        Close
-      </button>
-    </div>
-  );
+      <div className="gd-vs-banner" role="status"><strong>{board.banner.title}</strong><span>{board.banner.why}</span></div>
+      <VersusField board={board} full={full} run={run} />
+      <VersusRoleTeam board={board} />
+      <VersusFundamentals board={board} notice={notice} usable={!!fundamentals} open={groups} toggle={toggleGroup} />
+      <VersusNumbers board={board} open={numbers} toggle={() => setNumbers(!numbers)} />
+      <div className="gd-vs-close"><button type="button" className="gd-card-done" onClick={close}>Close</button></div>
+    </>}
+  </div>;
 }

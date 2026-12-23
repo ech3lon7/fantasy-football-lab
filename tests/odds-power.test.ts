@@ -8,7 +8,6 @@ import {
   outscoreProbability,
 } from "../src/domain/view/odds";
 import { leaguePower } from "../src/domain/view/power";
-import { versus } from "../src/domain/view/versus";
 import { fixture } from "./fixtures";
 
 describe("normal CDF and combined spread", () => {
@@ -51,24 +50,6 @@ describe("outscore probability", () => {
 
 const d = await fixture([12, 18, 24]);
 const m = evaluate(d, d.settings);
-const ids = m.players.map((p) => p.id);
-
-describe("start or sit in versus", () => {
-  it("adds odds only when both sides have an EPPG and a spread", () => {
-    const v = versus(m, ids[0], ids[1])!;
-    if (v.odds) {
-      const a = Number(v.odds.a.replace("%", "")),
-        b = Number(v.odds.b.replace("%", ""));
-      expect(Math.abs(a + b - 100)).toBeLessThanOrEqual(1);
-      expect(v.odds.caveat).toMatch(/not a prediction/);
-      expect(v.odds.ranges).toContain("±");
-    } else expect(v.odds).toBeNull();
-  });
-  it("shows the same player against itself as an even call or no figure", () => {
-    const v = versus(m, ids[0], ids[0])!;
-    if (v.odds) expect(v.odds.reading).toBe("close to a coin flip");
-  });
-});
 
 describe("league power ranges", () => {
   const team = String(d.tables.ModelTeams[0].TeamID);

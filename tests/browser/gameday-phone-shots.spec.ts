@@ -82,6 +82,7 @@ test.describe("phone 17-screen audit (390x844)", () => {
         await vsButtons.nth(0).click();
         await vsButtons.nth(1).click();
         await page.waitForTimeout(300);
+        expect(await overflow(page)).toBeLessThanOrEqual(1);
         await page.screenshot({ path: path.join(dir, `11-versus-${theme}.png`) });
         await page.keyboard.press("Escape");
       }

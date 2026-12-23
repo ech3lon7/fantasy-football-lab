@@ -79,9 +79,6 @@
 :root[data-gameday] .gd-sf-fund { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12.5px; }
 :root[data-gameday] .gd-sf-fund button { min-height: 32px; padding: 0 8px; }
 :root[data-gameday] .gd-sf-h2h td { padding: 8px 4px 12px; }
-:root[data-gameday] .gd-versus-h2h { display: grid; gap: 8px; min-width: 0; margin: 12px 20px 20px; }
-:root[data-gameday] .gd-versus-h2h .gd-h2h { max-width: none; }
-:root[data-gameday] .gd-versus-h2h h3 { margin: 0; }
 @media (max-width: 599px) {
   :root[data-gameday] .gd-h2h-pair { grid-template-columns: 1fr; }
   :root[data-gameday] .gd-h2h-edge { grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr) 40px; }

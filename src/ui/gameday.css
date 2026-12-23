@@ -1500,101 +1500,6 @@
   font-size: 12px;
   padding: 3px 10px;
 }
-/* Versus: two coloured sides with mirrored bars between the values. */
-:root[data-gameday] .gd-versus-head {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-:root[data-gameday] .gd-versus-side {
-  position: relative;
-  overflow: hidden;
-  padding: 24px 56px 16px 20px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-:root[data-gameday] .gd-versus-side-text {
-  position: relative;
-  min-width: 0;
-}
-:root[data-gameday] .gd-versus-side h2 {
-  margin: 4px 0 0;
-  font-family: var(--gd-font-display);
-  font-size: 32px;
-  text-transform: uppercase;
-  color: inherit;
-}
-:root[data-gameday] .gd-versus-swap {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 40px;
-  height: 40px;
-  border-radius: 999px;
-  background: var(--gd-selected);
-  color: var(--gd-selected-ink);
-  font-size: 20px;
-}
-:root[data-gameday] .gd-versus-rows {
-  display: grid;
-  gap: 10px;
-  padding: 20px;
-}
-:root[data-gameday] .gd-versus-row {
-  display: grid;
-  grid-template-columns: 56px 1fr 150px 1fr 56px;
-  gap: 8px;
-  align-items: center;
-}
-:root[data-gameday] .gd-versus-row b {
-  text-align: center;
-  font-size: 13px;
-}
-:root[data-gameday] .gd-versus-val {
-  font-weight: 700;
-}
-:root[data-gameday] .gd-versus-val.better {
-  color: var(--gd-model);
-}
-:root[data-gameday] .gd-versus-bar {
-  display: flex;
-  height: 10px;
-  background: var(--gd-surface-2);
-  border-radius: 999px;
-  overflow: hidden;
-}
-:root[data-gameday] .gd-versus-bar.a {
-  justify-content: flex-end;
-}
-:root[data-gameday] .gd-versus-bar i {
-  background: var(--gd-model);
-}
-:root[data-gameday] .gd-versus-pickers {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding: 0 20px;
-}
-:root[data-gameday] .gd-versus-pick {
-  display: grid;
-  gap: 4px;
-}
-:root[data-gameday] .gd-versus-pick input {
-  padding: 7px 10px;
-  border: 2px solid var(--gd-line);
-  border-radius: var(--gd-radius-sm);
-  background: var(--gd-surface);
-  color: var(--gd-ink);
-}
-:root[data-gameday] .gd-versus-note {
-  padding: 0 20px;
-  color: var(--gd-muted);
-}
-:root[data-gameday] .gd-versus .gd-card-done {
-  margin: 0 20px 20px;
-}
 /* Roster and League: depth chart tiles, grade badges and the team-by-position grid. */
 :root[data-gameday] .gd-grade {
   display: inline-block;
@@ -5068,15 +4973,6 @@
     grid-template-columns: 44px 1fr 1fr 56px;
     gap: 8px;
   }
-  :root[data-gameday] .gd-versus-row {
-    grid-template-columns: 44px 1fr 90px 1fr 44px;
-  }
-  :root[data-gameday] .gd-versus-pickers {
-    grid-template-columns: 1fr;
-  }
-  :root[data-gameday] .gd-versus-side {
-    padding: 20px 12px 12px;
-  }
   /* Wide legacy tables scroll inside their own container, never the page. */
   :root[data-gameday] .legacy .table-wrap,
   :root[data-gameday] .gd-results .table-wrap {
@@ -5142,28 +5038,6 @@
   overflow-x: auto;
 }
 /* Added features: start or sit odds, power ranges, add and drop pairs, since last import and counter-offers. */
-:root[data-gameday] .gd-odds {
-  display: grid;
-  gap: 4px;
-  margin: 0 20px 16px;
-  padding: 12px 14px;
-  background: var(--gd-surface-2);
-  border-radius: var(--gd-radius);
-}
-:root[data-gameday] .gd-odds h3 {
-  margin: 0;
-  font-family: var(--gd-font-display);
-  text-transform: uppercase;
-}
-:root[data-gameday] .gd-odds p {
-  margin: 0;
-}
-:root[data-gameday] .gd-odds-line {
-  font-size: 22px;
-}
-:root[data-gameday] .gd-odds small {
-  color: var(--gd-muted);
-}
 :root[data-gameday] .gd-power th,
 :root[data-gameday] .gd-power td {
   padding: 6px 10px;

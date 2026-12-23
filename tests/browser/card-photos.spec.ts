@@ -49,7 +49,9 @@ for (const width of [1320, 390]) {
     await second.getByRole('button', {name:/Add .* to versus/}).click();
     await expect(page.getByRole('dialog',{name:'Versus'})).toBeVisible();
     await checkFrames(page.locator('.gd-versus-photo:visible'));
-    await page.getByLabel('Change left player').fill('Summit Hawks \u00b7 D/ST \u00b7 MNE');
+    await page.getByRole('dialog', {name:'Versus'}).getByRole('button', {name:'Add player'}).click();
+    await page.getByRole('combobox', {name:'Add player'}).fill('Summit Hawks');
+    await page.getByRole('option', {name:/Summit Hawks.*D\/ST/}).click();
     await expect(page.locator('.gd-versus-photo:visible .gd-photo-fallback')).toHaveCount(1);
     await checkFrames(page.locator('.gd-versus-photo:visible'));
     await page.keyboard.press('Escape');

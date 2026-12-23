@@ -181,41 +181,51 @@ test("old routes open Scouting and a result opens the player card", async ({
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
-// Two players can be compared: add each from its card, read mirrored rows, and swap sides with the arrow keys.
-test("versus compares two players and swaps sides with the arrow keys", async ({
-  page,
-}) => {
+// Compare players from their cards, choose the player to beat and remember the remaining players.
+test("versus compares up to four players", async ({ page }) => {
   await open(page);
-  // Wait for the cards to render before reading their names.
-  await expect(page.locator(".gd-pcard-name b").nth(1)).toBeVisible();
-  const names = await page
-    .locator(".gd-pcard-name b")
-    .evaluateAll((els) => els.map((el) => el.textContent ?? ""));
-  expect(names.length).toBeGreaterThan(1);
-  await expect(
-    page.getByRole("button", { name: "Versus", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: `Add ${names[0]} to versus` }).click();
-  await page.getByRole("button", { name: `Add ${names[1]} to versus` }).click();
+  await expect(page.locator(".gd-pcard-name b").nth(2)).toBeVisible();
+  const names = await page.locator(".gd-pcard-name b").evaluateAll((els) => els.map((el) => el.textContent ?? ""));
+  await expect(page.getByRole("button", { name: "Versus", exact: true })).toBeDisabled();
   const dialog = page.getByRole("dialog", { name: "Versus" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".gd-versus-side h2")).toHaveText([
-    names[0],
-    names[1],
-  ]);
-  await expect(dialog.locator(".gd-versus-row")).toHaveCount(7);
+  for (const [index, name] of names.slice(0, 3).entries()) {
+    await page.locator(".gd-pcard-name").filter({ hasText: name }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Add to versus", exact: true }).click();
+    if (index > 0) await expect(dialog).toBeVisible();
+    if (index < 2) {
+      if (index === 1) await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+  }
+  const panels = dialog.locator(".gd-vs-panel");
+  await expect(panels).toHaveCount(3);
+  await expect(dialog.getByRole("button", { name: "Add player" })).toBeVisible();
+  const order = await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")));
   await page.screenshot({ path: "test-results/versus.png" });
-  await dialog.getByRole("button", { name: "Swap sides" }).focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(dialog.locator(".gd-versus-side h2")).toHaveText([
-    names[1],
-    names[0],
-  ]);
+  await panels.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(panels.nth(1)).toHaveAttribute("aria-pressed", "true");
+  expect(await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")))).toEqual(order);
+  await dialog.getByRole("button", { name: /^Remove / }).first().click();
+  await expect(panels).toHaveCount(2);
+  await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  const remaining = await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")));
+  const add = dialog.getByRole("button", { name: "Add player" });
+  await add.click();
+  const search = dialog.getByRole("combobox", { name: "Add player" });
+  await search.fill("zz");
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(add).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  // The pair is remembered, so Versus reopens it.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Versus", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Versus" })).toBeVisible();
+  await expect(dialog).toBeVisible();
+  expect(await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")))).toEqual(remaining);
 });
 
 // Gem tracking has its home in Scouting, folded until opened.

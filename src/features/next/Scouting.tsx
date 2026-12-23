@@ -54,6 +54,7 @@ import {
 import { PlayerName } from "../../ui/PlayerName";
 import { GemTracking } from "../GemTracking";
 import { useVersus } from "./PlayerCard";
+import { versusIds, VERSUS_MIN } from "../../domain/view/versus";
 import { PickupVerdict } from "./StartCheck";
 import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import type { GemTrackingState } from "../../domain/gem-tracking";
@@ -240,7 +241,7 @@ export function Scouting({
     <div className="gd-scout">
       <header className="gd-scout-map-header">
         <Segmented label="View" options={views} value={view} onChange={(v) => onFilters({ scoutingView: v })} />
-        <button type="button" className="gd-pill" disabled={(filters.versusIds ?? "").split(",").filter(Boolean).length < 2} onClick={() => versusApi.openVersus()}>Versus</button>
+        <button type="button" className="gd-pill" disabled={versusIds(filters.versusIds).length < VERSUS_MIN} onClick={() => versusApi.openVersus()}>Versus</button>
       </header>
       <ScoutingMap m={m} data={data} team={team} now={now} filters={filters} onFilters={onFilters} />
     </div>
@@ -615,8 +616,7 @@ export function Scouting({
                     type="button"
                     className="gd-pill"
                     disabled={
-                      (filters.versusIds ?? "").split(",").filter(Boolean)
-                        .length < 2
+                      versusIds(filters.versusIds).length < VERSUS_MIN
                     }
                     onClick={() => versusApi.openVersus()}
                   >
