@@ -6,6 +6,7 @@ import { formationTemplate, slotLabels, type FormationSlot, type SlotKind } from
 import { irAssignments, roster, weeklyLineup } from "./lineups";
 import { calculateMppg, hasNoTeam, NO_TEAM, type MppgResult } from "./mppg";
 import { flexOnly, roleShort, roleStrength, roleText, smallRole, weakFor, type PlayerRoles } from "./player-roles";
+import { byStart, isTossUp, slumpOf, slumpReason, SLUMP_MARGIN } from "./slump";
 import type { Model, Player } from "./valuation";
 import { formationLineup } from "./view/formation";
 import { combineSpreads, outscoreProbability } from "./view/odds";
@@ -129,10 +130,14 @@ export interface SlotCheck {
   index: number; label: string; playerId: string | null; name: string | null; mppg: number | null;
   // swap: start someone else. risky: a strong sign. check: lighter signs or news to come. played: his game has started.
   verdict: "swap" | "risky" | "check" | "ok" | "played";
-  swap: { id: string; name: string; short: string; mppg: number; gain: number; source: "bench" | "free agent"; chance: number | null; close: boolean } | null;
+  swap: { id: string; name: string; short: string; mppg: number; gain: number; source: "bench" | "free agent"; chance: number | null; close: boolean;
+    // Suggested because the starter is in a slump, not for more MPPG: the gain can be negative.
+    slump: boolean } | null;
   reasons: Reason[];
   // What speaks against a swap: the suggested player's bad form and the starter's good form.
   against: Reason[];
+  // Bench players too close to this starter to call, best first. Information, never a warning.
+  tossUps: { id: string; short: string; mppg: number }[];
 }
 export interface StartCheck { slots: SlotCheck[]; flagged: SlotCheck[]; gain: number; headline: string; clear: string | null }
 
@@ -141,10 +146,16 @@ const DOUBTFUL_KEYS = ["no_practice", "limited", "no_status", "long_absence", "f
 const sentence = (s: { title: string; detail: string }) => `${s.title}. ${s.detail}${s.detail.endsWith(".") ? "" : "."}`;
 
 interface Option { p: Player; value: number }
-interface Seat { index: number; slot: string; value: number }
+interface Seat { index: number; slot: string; value: number; player: Player | null }
+// By MPPG a flagged player isn't suggested for a spot held by an unflagged one 2.0 or less behind him.
+const slumpBlocks = (m: Model, seat: Player | null, p: Player, gain: number) =>
+  !!slumpOf(m, p) && !!seat && !slumpOf(m, seat) && gain <= SLUMP_MARGIN;
 // The one-for-one bench swaps worth the most points in total, each worth at least SWAP_GAP. No player is used twice.
-function bestSwaps(seats: Seat[], bench: Option[]): Map<number, Option> {
-  const gain = (seat: Seat, b: Option) => (accepts(seat.slot, b.p.pos) ? round1(b.value - seat.value) : -Infinity);
+function bestSwaps(m: Model, seats: Seat[], bench: Option[]): Map<number, Option> {
+  const gain = (seat: Seat, b: Option) => {
+    const more = round1(b.value - seat.value);
+    return accepts(seat.slot, b.p.pos) && !slumpBlocks(m, seat.player, b.p, more) ? more : -Infinity;
+  };
   const options = bench.filter((b) => seats.some((seat) => gain(seat, b) >= SWAP_GAP));
   type Plan = { total: number; picks: [number, number][] };
   const memo = new Map<string, Plan>();
@@ -155,8 +166,10 @@ function bestSwaps(seats: Seat[], bench: Option[]): Map<number, Option> {
     if (known) return known;
     let best = solve(at + 1, used);
     options.forEach((b, i) => {
-      const worth = gain(seats[at], b);
-      if (used & (1 << i) || worth < SWAP_GAP) return;
+      const more = gain(seats[at], b);
+      if (used & (1 << i) || more < SWAP_GAP) return;
+      // Between two bench players, the one in a slump counts for 2.0 less, as in the best lineup.
+      const worth = slumpOf(m, b.p) ? round1(more - SLUMP_MARGIN) : more;
       const rest = solve(at + 1, used | (1 << i));
       if (rest.total + worth > best.total + 1e-9) best = { total: rest.total + worth, picks: [[at, i], ...rest.picks] };
     });
@@ -174,14 +187,15 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
   const out = new Set([...irAssignments(m, ids), ...ids.filter((id) => m.byId.get(id)?.slot === 21)]);
   const playerIn = (s: FormationSlot) => (s.playerId ? m.byId.get(s.playerId) ?? null : null);
   const started = (p: Player | null) => !!p && hasStarted(m, data.weather, p, now);
+  const order = byStart(m);
   const rank = (list: Player[]): Option[] => list.filter((p) => mppgOf(m, p).value !== null && !started(p))
-    .map((p) => ({ p, value: valueOf(m, p) })).sort((a, b) => b.value - a.value || cmpId(a.p.id, b.p.id));
+    .map((p) => ({ p, value: valueOf(m, p) })).sort((a, b) => order({ player: a.p, value: a.value }, { player: b.p, value: b.value }));
   const bench = rank(ids.flatMap((id) => { const p = m.byId.get(id); return p && !starters.has(id) && !out.has(id) ? [p] : []; }));
   const seats: Seat[] = lineup.flatMap((s) => {
     const player = playerIn(s);
-    return started(player) ? [] : [{ index: s.index, slot: s.slot, value: player ? valueOf(m, player) : 0 }];
+    return started(player) ? [] : [{ index: s.index, slot: s.slot, value: player ? valueOf(m, player) : 0, player }];
   });
-  const swaps = bestSwaps(seats, bench);
+  const swaps = bestSwaps(m, seats, bench);
   // Spots the bench can't improve: the best free agent, biggest gain first.
   const freeAgents = rank(m.players.filter((p) => p.owner === "0"));
   const taken = new Set([...swaps.values()].map((b) => b.p.id));
@@ -190,11 +204,23 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
     const next = seats.filter((s) => !swaps.has(s.index) && !added.has(s.index)).flatMap((seat) => {
       const b = freeAgents.find((x) => accepts(seat.slot, x.p.pos) && !taken.has(x.p.id));
       const gain = b ? round1(b.value - seat.value) : 0;
-      return b && gain >= SWAP_GAP ? [{ seat, b, gain }] : [];
+      return b && gain >= SWAP_GAP && !slumpBlocks(m, seat.player, b.p, gain) ? [{ seat, b, gain }] : [];
     }).sort((x, y) => y.gain - x.gain || x.seat.index - y.seat.index)[0];
     if (!next) break;
     added.set(next.seat.index, next.b);
     taken.add(next.b.p.id);
+  }
+  // A starter in a slump gives way to the best unflagged bench player 2.0 or less behind him. Position spots choose before FLEX.
+  // One who still makes the best lineup in another spot stays, as Optimize would keep him.
+  const relief = new Map<number, Option>();
+  const kept = new Set(bestSeats(m, [...seats.flatMap((s) => (s.player && mppgOf(m, s.player).value !== null ? [s.player] : [])), ...bench.map((b) => b.p)],
+    seats.map((s) => s.slot as SlotKind)).map((s) => s.player?.id));
+  for (const seat of [...seats].sort((a, b) => Number(a.slot === "FLEX") - Number(b.slot === "FLEX") || a.index - b.index)) {
+    if (!seat.player || mppgOf(m, seat.player).value === null || !slumpOf(m, seat.player) || kept.has(seat.player.id) || swaps.has(seat.index) || added.has(seat.index)) continue;
+    const b = bench.find((x) => accepts(seat.slot, x.p.pos) && !taken.has(x.p.id) && !slumpOf(m, x.p) && round1(seat.value - x.value) <= SLUMP_MARGIN);
+    if (!b) continue;
+    relief.set(seat.index, b);
+    taken.add(b.p.id);
   }
   // A starter whose role is too small for his spot, and the bench player with a better one. Nobody is named twice.
   const named = new Set<string>();
@@ -212,21 +238,26 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
   const slots = lineup.map((s, at): SlotCheck => {
     const player = playerIn(s);
     const result = player ? mppgOf(m, player) : null;
-    const base = { index: s.index, label: labels[at], playerId: player?.id ?? null, name: player?.name ?? null, mppg: result?.value ?? null, against: [] };
+    const base = { index: s.index, label: labels[at], playerId: player?.id ?? null, name: player?.name ?? null, mppg: result?.value ?? null, against: [], tossUps: [] };
     if (started(player)) return { ...base, verdict: "played", swap: null, reasons: [] };
     const signs = player ? signsFor(m, data, player).filter((x) => x.level !== "good") : [];
     const role = player && base.mppg !== null ? data.roles?.get(player.id) : undefined;
     const missing = player && base.mppg === null ? `${result!.reason || "No MPPG this week"}.` : null;
-    const found = swaps.get(s.index) ?? added.get(s.index);
+    const slump = player && base.mppg !== null ? slumpOf(m, player) : null;
+    const slumpLine = slump ? `In a slump: ${slumpReason(slump).toLowerCase()}.` : null;
+    const found = swaps.get(s.index) ?? added.get(s.index) ?? relief.get(s.index);
     if (found) {
       const { p, value } = found;
       const own = signsFor(m, data, p).filter((x) => x.level !== "good").slice(0, 2);
       const doubt = own.findIndex((x) => DOUBTFUL_KEYS.includes(x.key));
-      const next = doubt < 0 ? null : bench.find((b) => accepts(s.slot, b.p.pos) && !taken.has(b.p.id) && b.value > (base.mppg ?? 0));
+      const next = doubt < 0 ? null : bench.find((b) => accepts(s.slot, b.p.pos) && !taken.has(b.p.id)
+        && (relief.has(s.index) ? !slumpOf(m, b.p) && round1((base.mppg ?? 0) - b.value) <= SLUMP_MARGIN : b.value > (base.mppg ?? 0)));
       const plan = next ? ` If he sits, ${next.p.name} is next at ${f1(next.value)}.` : base.mppg !== null ? ` If he sits, keep ${player!.name}.` : "";
       const reasons: Reason[] = [
+        ...(slumpLine && relief.has(s.index) ? [{ who: nameOf(player!), text: slumpLine }] : []),
         ...own.map((x, i) => ({ who: nameOf(p), text: `${sentence(x)}${i === doubt ? plan : ""}` })),
         ...(missing ? [{ who: nameOf(player!), text: missing }] : []),
+        ...(slumpLine && !relief.has(s.index) ? [{ who: nameOf(player!), text: slumpLine }] : []),
         ...(role && weakFor(role, s.slot) ? [{ who: nameOf(player!), text: `${roleShort(role)}.` }] : []),
         ...signs.map((x) => ({ who: nameOf(player!), text: `${x.title}.` })),
       ];
@@ -235,26 +266,29 @@ export function startCheck(m: Model, data: CheckData, team: string, lineup: Form
       return {
         ...base, verdict: "swap", reasons: reasons.slice(0, MAX_REASONS),
         against: [...form(p, "bad"), ...(player && base.mppg !== null ? form(player, "good") : [])],
-        swap: { id: p.id, name: p.name, short: nameOf(p), mppg: value, gain: round1(value - (base.mppg ?? 0)), source: swaps.has(s.index) ? "bench" : "free agent", chance, close: chance !== null && chance < CLOSE_CALL },
+        swap: { id: p.id, name: p.name, short: nameOf(p), mppg: value, gain: round1(value - (base.mppg ?? 0)), source: added.has(s.index) ? "free agent" : "bench", chance, close: chance !== null && chance < CLOSE_CALL, slump: relief.has(s.index) },
       };
     }
     if (!player) return { ...base, verdict: "check", swap: null, reasons: [{ who: null, text: "This spot is empty." }] };
     if (missing) return { ...base, verdict: ["Out", "Bye week", NO_TEAM].includes(result!.reason) ? "risky" : "check", swap: null, reasons: [{ who: null, text: missing }] };
     const weak = roleReason(s, player);
+    const tossUps = bench.filter((b) => accepts(s.slot, b.p.pos) && !taken.has(b.p.id) && isTossUp(m, { player, value: base.mppg! }, { player: b.p, value: b.value }))
+      .map((b) => ({ id: b.p.id, short: nameOf(b.p), mppg: b.value }));
     return {
-      ...base, swap: null, verdict: signs.some((x) => x.level === "strong") ? "risky" : signs.length || weak ? "check" : "ok",
-      reasons: [...(weak ? [weak] : []), ...signs.map(sentence)].slice(0, MAX_REASONS).map((text) => ({ who: null, text })),
+      ...base, swap: null, tossUps, verdict: signs.some((x) => x.level === "strong") ? "risky" : signs.length || weak || slump ? "check" : "ok",
+      reasons: [...(slumpLine ? [slumpLine] : []), ...(weak ? [weak] : []), ...signs.map(sentence)].slice(0, MAX_REASONS).map((text) => ({ who: null, text })),
     };
   });
   const rankOf = { swap: 0, risky: 1, check: 2, ok: 3, played: 4 };
   const flagged = slots.filter((s) => rankOf[s.verdict] < 3)
     .sort((a, b) => rankOf[a.verdict] - rankOf[b.verdict] || (b.swap?.gain ?? 0) - (a.swap?.gain ?? 0) || a.index - b.index);
-  const better = flagged.filter((s) => s.swap), gain = round1(better.reduce((sum, s) => sum + s.swap!.gain, 0));
+  const better = flagged.filter((s) => s.swap && !s.swap.slump), gain = round1(better.reduce((sum, s) => sum + s.swap!.gain, 0));
   const sources = new Set(better.map((s) => s.swap!.source));
   const where = sources.size > 1 ? "on your bench or in free agency" : sources.has("bench") ? "on your bench" : "in free agency";
   const risky = flagged.filter((s) => s.verdict === "risky").length, check = flagged.filter((s) => s.verdict === "check").length;
   const headline = [
     better.length ? `${better.length} of your starters ${better.length === 1 ? "has" : "have"} a better option ${where}. Fixing ${better.length === 1 ? "it" : better.length === 2 ? "both" : `all ${count(better.length)}`} adds ${f1(gain)} points.` : "",
+    ...flagged.filter((s) => s.swap?.slump).map((s) => `${s.name} is in a slump. Start ${s.swap!.name} instead.`),
     risky ? `${capital(count(risky))} ${risky === 1 ? "starter is" : "starters are"} risky.` : "",
     check ? `${capital(count(check))} to check before kickoff.` : "",
   ].filter(Boolean).join(" ");
@@ -299,10 +333,11 @@ export interface RosterVerdict extends Verdict {
 }
 export interface PlayerVerdicts { start: Verdict; roster: RosterVerdict }
 
-// The best lineup by MPPG from these players: position spots first, then FLEX.
-function bestSeats(m: Model, players: Player[]): { slot: SlotKind; player: Player | null }[] {
-  const ranked = [...players].sort((a, b) => valueOf(m, b) - valueOf(m, a) || cmpId(a.id, b.id)), used = new Set<string>();
-  const seats = formationTemplate(m).map((slot) => ({ slot, player: null as Player | null }));
+// The best lineup from these players, by the same order as Optimize: position spots first, then FLEX.
+function bestSeats(m: Model, players: Player[], slots = formationTemplate(m)): { slot: SlotKind; player: Player | null }[] {
+  const order = byStart(m), option = (player: Player) => ({ player, value: valueOf(m, player) });
+  const ranked = [...players].sort((a, b) => order(option(a), option(b))), used = new Set<string>();
+  const seats = slots.map((slot) => ({ slot, player: null as Player | null }));
   for (const flex of [false, true]) for (const seat of seats) {
     if ((seat.slot === "FLEX") !== flex) continue;
     seat.player = ranked.find((p) => !used.has(p.id) && accepts(seat.slot, p.pos)) ?? null;
@@ -320,6 +355,7 @@ export function playerVerdicts(m: Model, data: CheckData, team: string, lineupsR
   const current = new Set(formationLineup(m, team, m.simulation ? m.simulation.lineupsRaw : lineupsRaw).lineup.map((s) => s.playerId));
   const signs = signsFor(m, data, p);
   const role = data.roles?.get(id);
+  const option = (player: Player) => ({ player, value: valueOf(m, player) });
   return { start: startVerdict(), roster: withRole(rosterVerdict()) };
 
   // Every reason to add, keep or trade for him starts with his role.
@@ -337,11 +373,22 @@ export function playerVerdicts(m: Model, data: CheckData, team: string, lineupsR
     const options = mine.filter((q) => q.id !== id && mppgOf(m, q).value !== null && (current.has(q.id) || !hasStarted(m, data.weather, q, now)));
     const rivals = bestSeats(m, options).filter((s) => accepts(s.slot, p!.pos));
     if (!rivals.length) return { tone: "bad", word: "No", text: `Your league has no ${p!.pos} spot.` };
-    const lowest = rivals.some((s) => !s.player) ? null : rivals.map((s) => s.player!).sort((a, b) => valueOf(m, a) - valueOf(m, b))[0];
-    if (lowest && !bestSeats(m, [...options, p!]).some((s) => s.player?.id === id))
+    const lowest = rivals.some((s) => !s.player) ? null : rivals.map((s) => s.player!).sort((a, b) => byStart(m)(option(b), option(a)))[0];
+    const slump = slumpOf(m, p!), seated = !lowest || bestSeats(m, [...options, p!]).some((s) => s.player?.id === id);
+    const warn = strong ? ` ${strong.title}.` : "";
+    if (lowest && isTossUp(m, option(p!), option(lowest))) {
+      // Name whoever only missed this pair because he is in a slump.
+      const cold = options.filter((q) => slumpOf(m, q) && !rivals.some((s) => s.player?.id === q.id) && rivals.some((s) => accepts(s.slot, q.pos))
+        && valueOf(m, q) > valueOf(m, lowest)).map((q) => ` ${q.name} is in a slump.`).join("");
+      return { tone: "none", word: "Toss-up", text: `${f1(result.value)}, against ${lowest.name} at ${f1(valueOf(m, lowest))}. Too close to call.${cold}${warn}` };
+    }
+    if (lowest && !seated && slump && !slumpOf(m, lowest) && valueOf(m, lowest) <= result.value)
+      return { tone: "bad", word: "No", text: `In a slump, and ${lowest.name} is close at ${f1(valueOf(m, lowest))}.` };
+    if (lowest && !seated)
       return { tone: "bad", word: "No", text: `${lowest.name} gives you ${f1(valueOf(m, lowest))}, against ${f1(result.value)}.` };
-    const ahead = lowest ? `${f1(result.value)}, ahead of ${lowest.name} at ${f1(valueOf(m, lowest))}.` : "No one else on your team can fill the spot.";
-    return { tone: "good", word: strong ? "Yes, but risky" : "Yes", text: strong ? `${ahead} ${strong.title}.` : ahead };
+    const ahead = lowest && slumpOf(m, lowest) && !slump && valueOf(m, lowest) >= result.value
+      ? `${f1(result.value)}. ${lowest.name}, at ${f1(valueOf(m, lowest))}, is in a slump.` : lowest ? `${f1(result.value)}, ahead of ${lowest.name} at ${f1(valueOf(m, lowest))}.` : "No one else on your team can fill the spot.";
+    return { tone: "good", word: strong || slump ? "Yes, but risky" : "Yes", text: `${ahead}${slump ? " In a slump." : ""}${warn}` };
   }
 
   function rosterVerdict(): RosterVerdict {

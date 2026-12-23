@@ -4,7 +4,8 @@ import { initialState, type Dataset, type Workspace } from "../../src/domain/con
 
 // The synthetic team with one better bench player (Marquise Dunn at 14.0 for the FLEX at 9.3), one risky starter
 // (Avery Whitfield) and a freezing game for everyone's only NFL game. The roster is full.
-function build(): { dataset: Dataset; files: Record<string, unknown> } {
+// slump: the starting QB has one big game and eight poor ones, and the backup is 1.0 behind him.
+function build(slump = false): { dataset: Dataset; files: Record<string, unknown> } {
   return JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     import { swapFinderFixture } from './tests/fixtures.ts';
     import { evaluate } from './src/domain/valuation.ts';
@@ -13,6 +14,11 @@ function build(): { dataset: Dataset; files: Record<string, unknown> } {
     dataset.tables.ModelContext[0].BenchSlots = 7;
     Object.assign(dataset.tables.ModelPlayers.find((p) => p.PlayerID === 10), { Current_Week_Projection: 14, ESPN_Projected_PPG: 14, ActualPoints: 126, Actual_PPG: 14, Last3_PPG: 14 });
     dataset.tables.ModelHistory.filter((h) => h.PlayerID === 10).forEach((h) => { h.Points += 2.8; });
+    if (${slump}) {
+      Object.assign(dataset.tables.ModelPlayers.find((p) => p.PlayerID === 15), { Current_Week_Projection: 20.6, ESPN_Projected_PPG: 20.6, ActualPoints: 185.4, Actual_PPG: 20.6, Last3_PPG: 20.6 });
+      dataset.tables.ModelHistory.filter((h) => h.PlayerID === 15).forEach((h) => { h.Points += 8.6; });
+      dataset.tables.ModelHistory.filter((h) => h.PlayerID === 1).forEach((h) => { h.Points = h.Week === 1 ? 40 : 5; });
+    }
     const m = evaluate(dataset, dataset.settings), season = Number(dataset.tables.ModelContext[0].Season), time = new Date().toISOString();
     const rows = m.players.filter((p) => ['QB', 'RB', 'WR', 'TE'].includes(p.pos) && p.owner !== '2').map((p) => ({
       gsis: 'g' + p.id, espn: p.id, name: p.name, pos: p.pos, team: 'DEN', opp: 'LV', total: 10,
@@ -34,8 +40,8 @@ function build(): { dataset: Dataset; files: Record<string, unknown> } {
   `], { encoding: "utf8" }));
 }
 
-async function seed(page: Page) {
-  const { dataset, files } = build();
+async function seed(page: Page, slump = false) {
+  const { dataset, files } = build(slump);
   const state = initialState(dataset);
   const workspace: Workspace = { owner: "local", dataset, state: { ...state, filters: { ...state.filters, feelAnimation: "off" } }, datasetRevision: 0, stateRevision: 0, pendingDataset: false, pendingState: false, requestId: "synthetic-start-check", stateRequestId: "synthetic-start-check" };
   await page.route("https://a.espncdn.com/**", (route) => route.abort());
@@ -158,4 +164,21 @@ test("Numbers explains the fundamentals and switches between tiles", async ({ pa
     await expect(tab.getByText("Recorded facts")).toBeVisible();
     expect(await fits(page)).toBe(true);
   }
+});
+
+test("A starter in a slump is marked and gives way to a close backup", async ({ page }) => {
+  await seed(page, true);
+  const panel = page.getByRole("region", { name: "Start check", exact: true });
+  await expect(panel.locator(".gd-sc-headline")).toContainText("Jalen Mercer is in a slump. Start Nico Reyes instead.");
+  const row = panel.locator(".gd-sc-row", { hasText: "Jalen Mercer" });
+  await expect(row).toContainText("In a slump: below his average in 8 of his last 8 games.");
+  await expect(row.locator(".gd-sc-gain")).toHaveText("−1.0");
+  await expect(row.locator(".gd-sc-gain")).not.toHaveClass(/gd-sc-good/);
+  await page.goto("./#/overview");
+  const week = page.getByRole("region", { name: /lineup by MPPG/ }).locator(".wl", { hasText: "Jalen Mercer" });
+  await expect(week.locator(".gd-chip-tag", { hasText: "Slump" })).toBeVisible();
+  await expect(week.getByRole("button", { name: /Start Reyes: Mercer is in a slump/ })).toBeVisible();
+  await page.goto("./#/roster");
+  await page.getByRole("button", { name: "⚡ Optimize lineup", exact: true }).click();
+  await expect(page.locator(".gd-fm-ch", { hasText: "Start Nico Reyes at QB over Jalen Mercer" })).toBeVisible();
 });

@@ -396,7 +396,7 @@ export function ModelView({
               <div className="gd-settings-group-header">
                 <h3 className="gd-settings-group-title">Weekly number</h3>
                 <p className="gd-muted">
-                  New MPPG is half the nightly forecast and half ESPN&apos;s weekly projection. Old uses the previous formula. Applies everywhere and syncs with your account.
+                  New MPPG is 30% the nightly forecast and 70% ESPN&apos;s weekly projection for RB, WR and TE, and half of each for QB. Old uses the previous formula. Applies everywhere and syncs with your account.
                 </p>
               </div>
               <Segmented label="Weekly number" options={["new", "old"] as const} value={weeklyNumber} onChange={onWeeklyNumber} />

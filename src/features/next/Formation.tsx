@@ -27,8 +27,10 @@ import { PlayerPhoto } from "../../ui/PlayerPhoto";
 import { Chip } from "../../ui/primitives";
 import { staggerIndex, useValueFlash } from "../../ui/motion";
 import { startCheck, type SlotCheck } from "../../domain/start-check";
+import type { Slump } from "../../domain/slump";
 import { StartCheckPanel } from "./StartCheck";
 import { useStartCheck } from "./startCheckContext";
+import { shownSlump, SlumpChip } from "./SlumpChip";
 
 // The photo is a translucent full-card layer; missing images retain the initials fallback.
 function FieldPhoto({ player }: { player: Player }) {
@@ -62,12 +64,14 @@ function PinButton({ player, pinned, onToggle, backup = false }: {
 function BackupRow({
   backup,
   player,
+  slump,
   pinned,
   onPin,
   onMove,
 }: {
   backup: BackupView;
   player: Player | null;
+  slump: Slump | null;
   pinned: boolean;
   onPin: (id: string) => void;
   onMove: (id: string) => void;
@@ -95,7 +99,10 @@ function BackupRow({
             <span className="gd-fc-bkn-last">{backup.lastName}</span>
           </PlayerName>
           <b>{backup.mppgText}</b>
-          {backup.availabilityTag && <Chip tone="warning" title={backup.availabilityTag.title}>{backup.availabilityTag.text}</Chip>}
+          {/* The slump chip gets its own line, or it would squeeze the name out. */}
+          {slump
+            ? <span className="gd-fc-chips">{backup.availabilityTag && <Chip tone="warning" title={backup.availabilityTag.title}>{backup.availabilityTag.text}</Chip>}<SlumpChip slump={slump} /></span>
+            : backup.availabilityTag && <Chip tone="warning" title={backup.availabilityTag.title}>{backup.availabilityTag.text}</Chip>}
           <button type="button" className="gd-fc-move" aria-label={`Start ${player.name} in this slot`} onClick={() => onMove(player.id)}>Start</button>
         </>
       )}
@@ -125,6 +132,7 @@ function SlotCard({
   onSelect: (id: string | null) => void;
 }) {
   const player = card.playerId ? (m.byId.get(card.playerId) ?? null) : null;
+  const slump = player ? shownSlump(m, player) : null;
   return (
     <article className={`gd-fc m-pop gd-fc-${card.tone}${isNew ? " gd-fc-new" : ""}`} draggable={!!player} onDragStart={(event) => { if (player) event.dataTransfer.setData("text/plain", player.id); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); onMove(event.dataTransfer.getData("text/plain")); }}>
       <div className="gd-fc-ph">
@@ -136,7 +144,7 @@ function SlotCard({
           <small>MPPG</small>
         </span>
         {flag && <span className="gd-fc-flag" title={flag} role="img" aria-label={flag}>▼</span>}
-        {card.availabilityTag && <span className="gd-fc-status"><Chip tone="warning" title={card.availabilityTag.title}>{card.availabilityTag.text}</Chip></span>}
+        {!(card.availabilityTag && slump) && (card.availabilityTag || slump) && <span className="gd-fc-status">{card.availabilityTag && <Chip tone="warning" title={card.availabilityTag.title}>{card.availabilityTag.text}</Chip>}<SlumpChip slump={slump} /></span>}
         {card.flexPos && <span className="gd-fc-flex">{card.flexPos}</span>}
         {player ? (
           <span className="gd-fc-portrait" draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", player.id)}><FieldPhoto player={player} /></span>
@@ -150,6 +158,8 @@ function SlotCard({
         )}
         {isNew && <span className="gd-fc-newtag">▲ In</span>}
       </div>
+      {/* Two chips don't fit over the photo without covering the face, so they sit under it. */}
+      {card.availabilityTag && slump && <span className="gd-fc-chips"><Chip tone="warning" title={card.availabilityTag.title}>{card.availabilityTag.text}</Chip><SlumpChip slump={slump} /></span>}
       {player && <button type="button" className="gd-fc-move" onClick={() => onSelect(selected === player.id ? null : player.id)}>{selected === player.id ? "Cancel move" : "Move"}</button>}
       {selected && selected !== player?.id && <button type="button" className="gd-fc-move" onClick={() => onMove(selected)}>Place here</button>}
       {card.backups.map((backup, index) => (
@@ -162,6 +172,7 @@ function SlotCard({
           player={
             backup.playerId ? (m.byId.get(backup.playerId) ?? null) : null
           }
+          slump={backup.playerId && m.byId.has(backup.playerId) ? shownSlump(m, m.byId.get(backup.playerId)!) : null}
         />
       ))}
     </article>
@@ -340,8 +351,10 @@ function FormationBar({
             {preview.conflicts.length
               ? `Conflicting pins: ${conflictNames.join(", ")}.`
               : canOptimize
-              ? `Optimizing gains ${signed(preview.gain)} MPPG with ${preview.changes.length} ${preview.changes.length === 1 ? "change" : "changes"}.`
-              : "Already your highest-MPPG lineup."}
+              ? preview.gain > 0
+                ? `Optimizing gains ${signed(preview.gain)} MPPG with ${preview.changes.length} ${preview.changes.length === 1 ? "change" : "changes"}.`
+                : `Optimizing takes out a player in a slump (${signed(preview.gain)} MPPG).`
+              : "Already your best lineup."}
           </span>
           <button
             type="button"
@@ -367,7 +380,7 @@ function FormationBar({
   );
 }
 
-const flagText = (s: SlotCheck) => (s.swap ? `Start check: ${s.swap.name} is ${s.swap.gain.toFixed(1)} better` : `Start check: ${s.reasons[0]?.text ?? "warning"}`);
+const flagText = (s: SlotCheck) => (s.swap?.slump ? `Start check: ${s.name} is in a slump, start ${s.swap.name}` : s.swap ? `Start check: ${s.swap.name} is ${s.swap.gain.toFixed(1)} better` : `Start check: ${s.reasons[0]?.text ?? "warning"}`);
 
 // The Roster formation: Optimize bar, then the two field rows, the line of scrimmage, the key and special teams.
 export function Formation({

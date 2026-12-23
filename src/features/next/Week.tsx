@@ -18,6 +18,7 @@ import { SimulationNote } from "./SimulationIssuePopover";
 import { optimizeLineup } from "../../domain/lineup-optimizer";
 import { setLineup, startCheck } from "../../domain/start-check";
 import { StarterFlag } from "./StartCheck";
+import { shownSlump, SlumpChip } from "./SlumpChip";
 import { useStartCheck } from "./startCheckContext";
 import { playerMatchups } from "../../domain/matchups";
 import { useOpenPlayer, useVersus } from "./PlayerCard";
@@ -310,7 +311,8 @@ export function Week({
               </div>
             </div>
             <div className="gd-muted" style={{ fontSize: "14px", fontWeight: 600 }}>
-              {best.gain > 0 ? <>Your best lineup would add {best.gain.toFixed(1)}. <a href="#/roster">Fix it on Roster</a></> : "This is your best lineup."}
+              {best.gain > 0 ? <>Your best lineup would add {best.gain.toFixed(1)}. <a href="#/roster">Fix it on Roster</a></>
+                : best.changes.length ? <>Your best lineup leaves out a player in a slump. <a href="#/roster">Fix it on Roster</a></> : "This is your best lineup."}
             </div>
           </div>
 
@@ -368,10 +370,11 @@ export function Week({
                     ) : (
                       <span className="gd-muted">Unfilled</span>
                     )}
+                    {p && <> <SlumpChip slump={shownSlump(m, p)} /></>}
                     <StarterFlag slot={flags.get(row.index)} marked={comparison?.closeCall ?? false} />
-                    {comparison && (comparison.closeCall || comparison.chips.length > 0) && (
+                    {comparison && ((comparison.closeCall && !flags.get(row.index)?.tossUps.length) || comparison.chips.length > 0) && (
                       <span className="gd-h2h-chips">
-                        {comparison.closeCall && <Chip tone="warning" title="MPPG and the fundamentals pick different players in at least one head-to-head.">Close call</Chip>}
+                        {comparison.closeCall && !flags.get(row.index)?.tossUps.length && <Chip tone="warning" title="MPPG and the fundamentals pick different players in at least one head-to-head.">Close call</Chip>}
                         {comparison.chips.map((c) => <Chip key={c.label} title={c.title}>{c.label}</Chip>)}
                       </span>
                     )}

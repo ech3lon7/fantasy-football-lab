@@ -9,6 +9,7 @@ import {
 } from "./contracts";
 import { calculateMppg, type MppgResult } from "./mppg";
 import { MPPG_SWAP_WIDEN } from "./mppg-range";
+import { byStart } from "./slump";
 import { playerMatchups } from "./matchups";
 import { combineSpreads, normalCdf } from "./view/odds";
 const fields = {
@@ -871,10 +872,9 @@ export function weeklyLineup(m: Model, team: string): WeeklyLineup {
     }
   }
 
-  // Rank eligible players descending by MPPG value, then stable id tiebreak
-  eligiblePlayersWithMppg.sort(
-    (a, b) => b.mppg.value! - a.mppg.value! || cmpId(a.player.id, b.player.id),
-  );
+  // Rank eligible players by MPPG, with a player in a slump behind anyone close to him, then stable id tiebreak
+  const order = byStart(m);
+  eligiblePlayersWithMppg.sort((a, b) => order({ player: a.player, value: a.mppg.value! }, { player: b.player, value: b.mppg.value! }));
 
   const used = new Set<string>();
   const weeklySlots: WeeklyLineupSlot[] = [];

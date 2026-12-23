@@ -109,6 +109,6 @@ test("formation already optimal", async ({ page }) => {
   const bar = page.locator(".gd-fm-bar");
   await expect(bar.getByRole("button", { name: /Lineup is optimal/ })).toBeDisabled();
   await expect(bar.locator(".gd-fm-hint")).toHaveText(
-    "Already your highest-MPPG lineup.",
+    "Already your best lineup.",
   );
 });

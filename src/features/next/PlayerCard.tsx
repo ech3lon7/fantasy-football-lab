@@ -37,6 +37,7 @@ import type { ScenarioMove } from "../../domain/roster-scenarios";
 import { swapClickMoves, type SwapContext, type SwapRow } from "../../domain/swap-finder";
 import { AddPlayerPanel } from "./AddPlayerPanel";
 import { ThingsToKnow } from "./StartCheck";
+import { shownSlump, SlumpChip } from "./SlumpChip";
 import { NumbersBreakdown } from "./NumbersBreakdown";
 import { useStartCheck } from "./startCheckContext";
 import { addSummary } from "../../domain/start-check";
@@ -221,6 +222,7 @@ function CardView({
               {h.injury && h.injury.toUpperCase() !== "ACTIVE" && (
                 <Chip tone="warning">{h.injury}</Chip>
               )}
+              <SlumpChip slump={shownSlump(m, p)} />
               {h.labels.map((label) => (
                 <Chip key={label} tone={labelTone(label)}>
                   {label}

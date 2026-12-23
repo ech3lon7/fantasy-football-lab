@@ -61,7 +61,8 @@
 :root[data-gameday] .gd-vs-panel-text strong {
   font: 800 30px/1 var(--gd-font-display); text-transform: uppercase;
 }
-:root[data-gameday] .gd-vs-panel-text span:last-child { margin-top: 4px; }
+:root[data-gameday] .gd-vs-panel-text > span:nth-child(3) { margin-top: 4px; }
+:root[data-gameday] .gd-vs-panel-text > .gd-chip-tag { justify-self: start; margin-top: 4px; }
 :root[data-gameday] .gd-vs-frame { box-shadow: inset 0 0 0 4px var(--gd-selected); }
 :root[data-gameday] .gd-vs-beat-tag {
   position: absolute; left: 0; top: 0; padding: 5px 10px; background: var(--gd-selected);

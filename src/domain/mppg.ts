@@ -12,7 +12,7 @@ export const MPPG_EARLY_RELIABILITY = 0.5;
 export const MPPG_CAP = 0.5;
 export const MPPG_METHOD_NOTE = "MPPG is this week's starter forecast. It starts from a mix of your Expected PPG and ESPN's weekly projection (the mix depends on position) and trims part of any hot streak more than 2 points above the season average. It then adjusts for the betting lines: how many points the sportsbooks expect the player's team to score compared with the week's average (for defences, how many their opponent is expected to score, reversed), counted at half strength and limited to 50% either way. If ESPN projects 0, MPPG is 0. Normal: half of weeks. Bad / great: 1 in 10 below / above. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Injury reports and rosters update nightly. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).";
 
-export const MPPG_FORECAST_NOTE = "MPPG is this week's starter forecast. For QB, RB, WR and TE it is half the nightly forecast and half ESPN's weekly projection. The nightly forecast already counts scoring history, usage, depth-chart moves and betting lines. A player without both numbers uses the old formula and is marked Old formula. Kickers and defences always use the old formula: ESPN's projection, mixed with Expected PPG for defences, adjusted for the betting lines. If ESPN projects 0, MPPG is 0. Normal: half of weeks. Bad / great: 1 in 10 below / above. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Forecasts, injury reports and rosters update nightly. Lab → Settings can switch back to the old formula. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).";
+export const MPPG_FORECAST_NOTE = "MPPG is this week's starter forecast. For RB, WR and TE it is 30% the nightly forecast and 70% ESPN's weekly projection; for QB, half of each. The nightly forecast already counts scoring history, usage, depth-chart moves and betting lines. A player without both numbers uses the old formula and is marked Old formula. Kickers and defences always use the old formula: ESPN's projection, mixed with Expected PPG for defences, adjusted for the betting lines. If ESPN projects 0, MPPG is 0. Normal: half of weeks. Bad / great: 1 in 10 below / above. It exists only for the imported week and only picks weekly starters; trades and grades use Expected PPG. Players listed Out or Doubtful on the NFL injury report, or on a reserve list, have no MPPG; Questionable players who did not practise count at 25%. Forecasts, injury reports and rosters update nightly. Lab → Settings can switch back to the old formula. Betting lines, schedules, injury reports and rosters: nflverse (CC-BY 4.0).";
 // The explanation that matches the formula in use.
 export const mppgMethodNote = (m: Model) => (m.availability?.forecast ? MPPG_FORECAST_NOTE : MPPG_METHOD_NOTE);
 
@@ -101,11 +101,12 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
   const effect = weighted === null ? null : espnZero ? 0 : Math.max(-MPPG_EFFECT_CAP, Math.min(MPPG_EFFECT_CAP, weighted));
   let value = espnZero ? 0 : Math.max(0, round1(base * (1 + (effect ?? 0))));
   if (factor === AVAILABILITY_QUESTIONABLE_DNP) value = Math.max(0, round1(value * AVAILABILITY_QUESTIONABLE_DNP));
-  // The new weekly number: half the nightly forecast, half ESPN. A projection of 0 stays 0; a missing source keeps the old formula.
+  // The new weekly number: the nightly forecast and ESPN, weighted by position. A projection of 0 stays 0; a missing source keeps the old formula.
   const nightly = m.availability?.week === targetWeek ? m.availability.forecast : undefined;
   const entry = espn === null ? undefined : nightly?.entries[p.id];
   const forecast = !nightly || espnZero || !FORECAST_POSITIONS.includes(p.pos) ? undefined : entry ? { entry, oldValue: value } : null;
-  if (forecast) value = Math.max(0, round1(factor * (FORECAST_SHARE * forecast.entry.model + (1 - FORECAST_SHARE) * espn!)));
+  const ours = FORECAST_SHARE[p.pos] ?? 0;
+  if (forecast) value = Math.max(0, round1(factor * (ours * forecast.entry.model + (1 - ours) * espn!)));
 
   const refresh = nextRefreshDefaults(m, p);
   const spread = refresh.spread === null ? null : round1(refresh.spread);
@@ -115,7 +116,7 @@ export function calculateMppg(m: Model, p: Player, targetWeek = m.current, defen
   // The explanation, in parts joined with " · ".
   let buildLine: string;
   if (espnZero) buildLine = "ESPN projects 0 this week";
-  else if (forecast) buildLine = `50% forecast ${forecast.entry.model.toFixed(1)} + 50% ESPN ${espn!.toFixed(1)}`;
+  else if (forecast) buildLine = `${Math.round(ours * 100)}% forecast ${forecast.entry.model.toFixed(1)} + ${Math.round((1 - ours) * 100)}% ESPN ${espn!.toFixed(1)}`;
   else {
     const sharePct = Math.round(share * 100);
     let basePart = `Base ${base.toFixed(1)} = `;

@@ -9,6 +9,7 @@ import {
 import { computeDefenseStats } from "../matchups";
 import { calculateMppg, NO_TEAM, type MppgResult } from "../mppg";
 import { nextRefreshDefaults } from "../next-refresh";
+import { byStart, isTossUp, slumpOf, type Slump } from "../slump";
 import type { Model, Player } from "../valuation";
 import { teamColors } from "./nfl-colors";
 import { oddsReading, outscoreProbability } from "./odds";
@@ -62,6 +63,8 @@ export interface VersusPlayer {
   strip: { left: number; width: number } | null;
   // Why he has no MPPG; null when he has one.
   noMppg: string | null;
+  // Set while he is in a slump: he is listed and named behind anyone close to him.
+  slump: Slump | null;
   // Chance to outscore the player to beat, and his MPPG against him. Null for the player to beat, or when unknown.
   chance: number | null;
   mppgGap: string | null;
@@ -189,33 +192,53 @@ function teamPoints(m: Model, data: FundamentalsData | null): { points: Map<stri
   return { points, opponent };
 }
 
-function bannerFor(players: VersusPlayer[], availability: Map<string, string | null>, hasFile: boolean): VersusBoard["banner"] {
+function bannerFor(m: Model, players: VersusPlayer[], availability: Map<string, string | null>, hasFile: boolean): VersusBoard["banner"] {
   const playing = players.filter((p) => p.mppg !== null);
   if (playing.length < VERSUS_MIN)
     return { kind: "none", title: "No pick", why: `${players.filter((p) => p.noMppg).map((p) => `${p.label}: ${p.noMppg}`).join(". ")}.` };
-  const [first, second] = playing;
-  const tied = playing.filter((p) => level(p.mppg!, first.mppg!));
-  const lead = (first.mppg! - second.mppg!).toFixed(1);
   const status = (p: VersusPlayer) => (availability.get(p.id) ? ` ${p.label}: ${availability.get(p.id)}.` : "");
-  const without = playing.filter((p) => !p.fundamentals);
-  const ranked = [...playing].filter((p) => p.fundamentals).sort((a, b) => b.fundamentals!.total - a.fundamentals!.total);
+  const [first] = playing, option = (p: VersusPlayer) => ({ player: m.byId.get(p.id)!, value: p.mppg! });
+  // Players in a slump take no part in the pick unless one of them is still first.
+  const pool = first.slump ? playing : playing.filter((p) => !p.slump);
+  const cold = first.slump ? [first] : playing.filter((p) => p.slump && p.mppg! > first.mppg! - 1);
+  const slump = cold.length ? ` ${together(cold.map((p) => p.label))} ${cold.length > 1 ? "are" : "is"} in a slump.` : "";
+  const who = first.pos === "D/ST" ? "them" : "him";
+  if (pool.length < VERSUS_MIN) {
+    const top = playing.slice(1).reduce((a, b) => (b.mppg! > a.mppg! ? b : a)), behind = top.mppg! - first.mppg!;
+    return {
+      kind: "start", title: `Start ${first.label}`,
+      why: tenth(behind) > 0 ? `MPPG has ${top.label} ahead by ${behind.toFixed(1)}, but he's in a slump.${status(first)}`
+        : `MPPG has ${level(behind, 0) ? "them level" : `${who} ahead by ${(-behind).toFixed(1)}`}. ${top.label} is in a slump.${status(first)}`,
+    };
+  }
+  const tied = pool.filter((p) => level(p.mppg!, first.mppg!));
+  const lead = (first.mppg! - Math.max(...pool.filter((p) => p !== first).map((p) => p.mppg!))).toFixed(1);
+  const without = pool.filter((p) => !p.fundamentals);
+  const ranked = [...pool].filter((p) => p.fundamentals).sort((a, b) => b.fundamentals!.total - a.fundamentals!.total);
   const top = without.length ? [] : ranked.filter((p) => level(p.fundamentals!.total, ranked[0].fundamentals!.total));
   const margin = top.length === 1 ? (ranked[0].fundamentals!.total - ranked[1].fundamentals!.total).toFixed(1) : null;
   const none = !hasFile ? "No fundamentals this week." : without.length ? `No fundamentals for ${together(without.map((p) => p.label))}.` : null;
   const basis = none ?? (margin ? `Fundamentals pick ${top[0].label} by ${margin}.` : "Fundamentals are even.");
+  const close = pool.filter((p) => p === first || isTossUp(m, option(first), option(p)));
+  if (close.length > 1) {
+    const gap = (first.mppg! - Math.min(...close.map((p) => p.mppg!))).toFixed(1), names = together(close.map((p) => p.label));
+    return {
+      kind: "close", title: "Toss-up",
+      why: `MPPG has ${names} ${gap === "0.0" ? "level" : `within ${gap}`}. Leads this small are right about 52 times in 100.${slump} ${basis}${close.map(status).join("")}`,
+    };
+  }
   if (tied.length > 1) return { kind: "close", title: "Close call", why: `MPPG has ${together(tied.map((p) => p.label))} level. ${basis}` };
   if (!none && !top.includes(first))
     return {
       kind: "close", title: "Close call",
-      why: `MPPG picks ${first.label} by ${lead}. Fundamentals ${margin ? `pick ${top[0].label} by ${margin}` : `have ${together(top.map((p) => p.label))} level on top`}. Lineups keep using MPPG.`,
+      why: `MPPG picks ${first.label} by ${lead}. Fundamentals ${margin ? `pick ${top[0].label} by ${margin}` : `have ${together(top.map((p) => p.label))} level on top`}. Lineups keep using MPPG.${slump}`,
     };
-  const who = first.pos === "D/ST" ? "them" : "him";
   const why = margin && !none ? `MPPG has ${who} ahead by ${lead} and fundamentals by ${margin}.` : `MPPG has ${who} ahead by ${lead}. ${basis}`;
-  return { kind: "start", title: `Start ${first.label}`, why: why + status(first) };
+  return { kind: "start", title: `Start ${first.label}`, why: why + slump + status(first) };
 }
 
-// Everything the Versus screen shows, in MPPG order. beatId is the player to beat; without one that can be used, the
-// highest MPPG. Null when fewer than two of the players are in the snapshot.
+// Everything the Versus screen shows, in the order to start them. beatId is the player to beat; without one that can be
+// used, the first. Null when fewer than two of the players are in the snapshot.
 export function versusBoard(m: Model, data: FundamentalsData | null, ids: string[], beatId?: string | null): VersusBoard | null {
   const cache = new Map<string, MppgResult>();
   const mppgOf = (p: Player) => {
@@ -228,7 +251,13 @@ export function versusBoard(m: Model, data: FundamentalsData | null, ids: string
   if (found.length < VERSUS_MIN) return null;
   for (const p of found) rowOf.set(p.id, data ? fundamentalsFor(data, p.id) : null);
   const total = (p: Player) => rowOf.get(p.id)?.total ?? null;
-  found.sort((a, b) => (mppgOf(b).value ?? -Infinity) - (mppgOf(a).value ?? -Infinity) || (total(b) ?? -Infinity) - (total(a) ?? -Infinity) || cmpId(a.id, b.id));
+  const order = byStart(m), start = (a: Player, b: Player) => {
+    const x = mppgOf(a).value, y = mppgOf(b).value;
+    if (x === null || y === null) return Number(x === null) - Number(y === null);
+    // Level players without a slump between them are still ordered by fundamentals.
+    return x === y && !slumpOf(m, a) === !slumpOf(m, b) ? 0 : order({ player: a, value: x }, { player: b, value: y });
+  };
+  found.sort((a, b) => start(a, b) || (total(b) ?? -Infinity) - (total(a) ?? -Infinity) || cmpId(a.id, b.id));
   // Someone without an MPPG can be the player to beat only when nobody has one.
   const canBeat = (p: Player) => mppgOf(p).value !== null;
   const beat = found.find((p) => p.id === beatId && canBeat(p)) ?? found[0];
@@ -269,6 +298,7 @@ export function versusBoard(m: Model, data: FundamentalsData | null, ids: string
       mppg: q.value, at: q.value === null ? null : q.value / max,
       strip: q.floor === null || q.ceiling === null ? null : { left: q.floor / max, width: (q.ceiling - q.floor) / max },
       noMppg: q.value === null ? q.reason : null,
+      slump: q.value === null ? null : slumpOf(m, p),
       chance, mppgGap: duel && q.value !== null && beatMppg.value !== null ? gapText(q.value - beatMppg.value) : null,
       role: rank === undefined ? null : { rank, tier: tier(rank), best: rank === bestRole },
       team: team ? {
@@ -341,7 +371,7 @@ export function versusBoard(m: Model, data: FundamentalsData | null, ids: string
   // Shown after "Start …" when he isn't simply active.
   const status = new Map(players.map((p) => [p.id, p.plays && p.plays !== "Active" ? p.plays : null]));
   return {
-    players, beat: beat.id, beatChance: only === null ? null : 1 - Math.round(only * 100) / 100, banner: bannerFor(players, status, !!data), groups, numbers,
+    players, beat: beat.id, beatChance: only === null ? null : 1 - Math.round(only * 100) / 100, banner: bannerFor(m, players, status, !!data), groups, numbers,
     field: { max, ticks: Array.from({ length: max / FIELD_STEP - 1 }, (_, i) => (i + 1) * FIELD_STEP) },
   };
 }

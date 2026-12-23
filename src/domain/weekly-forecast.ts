@@ -7,7 +7,8 @@ export const weeklyNumberKey = "weeklyNumber";
 export type WeeklyNumber = "new" | "old";
 export const readWeeklyNumber = (raw?: string): WeeklyNumber => (raw === "old" ? "old" : "new");
 
-export const FORECAST_SHARE = 0.5;
+// The nightly forecast's share of MPPG by position; ESPN's weekly projection is the rest. Tested on 2019-2026.
+export const FORECAST_SHARE: Record<string, number> = { QB: 0.5, RB: 0.3, WR: 0.3, TE: 0.3 };
 export const FORECAST_STALE_MS = 36 * 3_600_000;
 export const FORECAST_POSITIONS = ["QB", "RB", "WR", "TE"];
 

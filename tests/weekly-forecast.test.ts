@@ -9,14 +9,14 @@ import { forecastData, matchupFixture } from "./matchup-fixture";
 const HOUR = 3_600_000;
 
 describe("new weekly number", () => {
-  it("is half forecast and half ESPN, keeps the old value, and changes nothing else", async () => {
+  it("is 30% forecast and 70% ESPN for an RB, WR or TE, keeps the old value, and changes nothing else", async () => {
     const d = await matchupFixture(), before = evaluate(d, d.settings);
     const m = evaluate(d, d.settings, { availability: addForecast("", forecastData(["1", "2"], 10), 2026, 10, "new") });
     const r = calculateMppg(m, m.byId.get("2")!), old = calculateMppg(before, before.byId.get("2")!);
     // Rashad Vance: ESPN 11.4, forecast 10.
-    expect(r).toMatchObject({ value: 10.7, forecast: { oldValue: old.value } });
-    expect(m.byId.get("2")!.mppg).toBe(10.7);
-    expect(r.buildLine).toContain("50% forecast 10.0 + 50% ESPN 11.4");
+    expect(r).toMatchObject({ value: 11, forecast: { oldValue: old.value } });
+    expect(m.byId.get("2")!.mppg).toBe(11);
+    expect(r.buildLine).toContain("30% forecast 10.0 + 70% ESPN 11.4");
     expect(mppgMethodNote(m)).toBe(MPPG_FORECAST_NOTE);
     // A kicker keeps today's formula; a player without a forecast keeps it too and is marked.
     expect(calculateMppg(m, m.byId.get("8")!)).toEqual(calculateMppg(before, before.byId.get("8")!));

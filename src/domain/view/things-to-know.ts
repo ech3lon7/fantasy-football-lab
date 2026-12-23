@@ -1,6 +1,7 @@
 import { cmpId } from "../contracts";
 import { formatStat, fundamentalsFor, type FundamentalsRow } from "../fundamentals";
-import { formFor, signsFor, type CheckData } from "../start-check";
+import { slumpOf, slumpText } from "../slump";
+import { formFor, mppgOf, signsFor, type CheckData } from "../start-check";
 import type { Model } from "../valuation";
 
 // The player card's "Things to know" list (approved start-check proposal, section 3.1).
@@ -99,8 +100,11 @@ export function thingsToKnow(m: Model, data: CheckData, id: string): KnowLine[] 
   if (!p) return [];
   const signs = signsFor(m, data, p);
   const lines: KnowLine[] = signs.map((s) => ({ key: s.key, tone: s.level === "good" ? "good" : "bad", title: s.title, detail: s.detail, points: s.points ?? null }));
+  // The slump line says more than the nightly "Scoring is down" lines, so it takes their place.
+  const slump = mppgOf(m, p).value === null ? null : slumpOf(m, p);
+  if (slump) lines.push({ key: "slump", tone: "bad", title: "In a slump", detail: slumpText(slump), points: null });
   // "His hot streak may cool off" already says that his scoring is up.
-  const form = formFor(data, p).filter((x) => x.key !== "scoring_up" || !signs.some((s) => s.key === "breakout"));
+  const form = formFor(data, p).filter((x) => !(slump && ["scoring_down", "long_slump"].includes(x.key))).filter((x) => x.key !== "scoring_up" || !signs.some((s) => s.key === "breakout"));
   lines.push(...form.map((x): KnowLine => ({ key: `form_${x.key}`, tone: x.tone, title: x.title, detail: x.detail, points: null })));
   const row = data.fundamentals ? fundamentalsFor(data.fundamentals, id) : null;
   if (!row || !data.fundamentals) return lines.slice(0, MAX_LINES);

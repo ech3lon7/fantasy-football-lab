@@ -1999,6 +1999,15 @@
   top: 55px;
   z-index: 2;
 }
+:root[data-gameday] .gd-fc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px;
+}
+:root[data-gameday] .gd-fc-bk:has(> .gd-fc-chips) { flex-wrap: wrap; }
+:root[data-gameday] .gd-fc-bk > .gd-fc-chips { order: 1; flex-basis: 100%; padding: 0; }
 :root[data-gameday] .gd-fc-mu {
   color: #fff;
   position: absolute;

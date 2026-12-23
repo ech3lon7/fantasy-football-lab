@@ -95,7 +95,7 @@ export function VersusView({ m, team, start, joining, save, close }: {
       {(board?.players ?? waiting!).map((p, i) => {
         const inBoard = board?.players[i], beat = !next && !!inBoard?.beat;
         return <VersusPanel key={p.id} player={p} index={i} beat={beat} canBeat={!!inBoard?.canBeat} dim={!next && !!inBoard && !beat}
-          asking={!!next} arrived={p.id === arrived} pick={() => (next ? replace(p.id) : pick(p.id))} remove={() => { focus.current = "first"; remove(p.id); }} />;
+          asking={!!next} arrived={p.id === arrived} slump={inBoard?.slump} pick={() => (next ? replace(p.id) : pick(p.id))} remove={() => { focus.current = "first"; remove(p.id); }} />;
       })}
       {Array.from({ length: columns - ids.length }, (_, i) => <div key={"empty" + i} className="gd-vs-empty">Tap a player below</div>)}
     </div>

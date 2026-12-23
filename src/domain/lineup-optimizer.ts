@@ -1,6 +1,7 @@
 import { cmpId } from "./contracts";
 import { irAssignments, roster } from "./lineups";
 import { calculateMppg, type MppgResult } from "./mppg";
+import { byStart } from "./slump";
 import { starterSlotCounts } from "./starter-lineups";
 import type { Model, Player } from "./valuation";
 import { combineSpreads } from "./view/odds";
@@ -98,7 +99,7 @@ interface Candidate {
   mppg: MppgResult;
 }
 
-// Highest-MPPG legal lineup, honouring pins. Greedy is optimal because FLEX accepts any RB, WR or TE.
+// Best legal lineup by MPPG, honouring pins; a player in a slump goes behind anyone close to him. Greedy is optimal because FLEX accepts any RB, WR or TE.
 export function optimizeLineup(
   m: Model,
   team: string,
@@ -141,9 +142,10 @@ export function optimizeLineup(
     if (player && mppg && mppg.value !== null && !ir.has(id))
       eligible.push({ player, mppg });
   }
-  const ranked = eligible.sort(
-    (a, b) => b.mppg.value! - a.mppg.value! || cmpId(a.player.id, b.player.id),
-  );
+  const order = byStart(m);
+  const compare = (a: Candidate, b: Candidate) =>
+    order({ player: a.player, value: a.mppg.value! }, { player: b.player, value: b.mppg.value! });
+  const ranked = eligible.sort(compare);
   const byId = new Map(ranked.map((c) => [c.player.id, c]));
 
   const unpinnable: { id: string; reason: string }[] = [];
@@ -154,9 +156,7 @@ export function optimizeLineup(
     if (reason === null && candidate) pinned.push(candidate);
     else if (reason !== null) unpinnable.push({ id, reason });
   }
-  pinned.sort(
-    (a, b) => b.mppg.value! - a.mppg.value! || cmpId(a.player.id, b.player.id),
-  );
+  pinned.sort(compare);
   const pinnedIds = new Set(pinned.map((c) => c.player.id));
 
   const assignments: (string | null)[] = template.map(() => null);
