@@ -2,6 +2,7 @@ import { RolePos } from "./RolePos";
 import { useState, type ReactNode } from "react";
 import type { Player } from "../domain/valuation";
 import { playerSignals } from "../domain/valuation";
+import { rosterSlotNames } from "../domain/view/player-compare";
 // Use the same badge classification as positive-only screening without changing existing colors.
 import { signalAppearance } from "../domain/signal-appearance";
 import { PlayerName } from "./PlayerName";
@@ -389,20 +390,7 @@ export const extendedColumns: Column<Player>[] = [
     label: "ESPN roster slot",
     kind: "fact",
     value: (p) => p.slot,
-    render: (p) =>
-      (
-        ({
-          0: "QB starter",
-          2: "RB starter",
-          4: "WR starter",
-          6: "TE starter",
-          16: "D/ST starter",
-          17: "K starter",
-          20: "Bench",
-          21: "IR",
-          23: "FLEX starter",
-        }) as Record<number, string>
-      )[p.slot] ?? "Unknown",
+    render: (p) => rosterSlotNames[p.slot] ?? "Unknown",
   },
   {
     key: "points",

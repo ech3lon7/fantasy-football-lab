@@ -839,44 +839,6 @@
   color: var(--gd-muted);
   font-size: 13px;
 }
-:root[data-gameday] .gd-numbers h3 {
-  margin: 0 0 8px;
-  font-family: var(--gd-font-display);
-  text-transform: uppercase;
-}
-:root[data-gameday] .gd-fact h3 {
-  color: var(--gd-fact);
-}
-:root[data-gameday] .gd-espn h3 {
-  color: var(--gd-espn);
-}
-:root[data-gameday] .gd-model h3 {
-  color: var(--gd-model);
-}
-:root[data-gameday] .gd-numbers dl,
-:root[data-gameday] .gd-unavailable dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 8px 24px;
-  margin: 0;
-}
-:root[data-gameday] .gd-numbers dl div,
-:root[data-gameday] .gd-unavailable dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--gd-line);
-  padding-bottom: 4px;
-}
-:root[data-gameday] .gd-numbers dd,
-:root[data-gameday] .gd-unavailable dd {
-  margin: 0;
-  font-weight: 700;
-}
-:root[data-gameday] .gd-unavailable dd {
-  color: var(--gd-muted);
-  font-weight: 400;
-}
 :root[data-gameday] .gd-calc {
   margin: 0;
   padding: 0;
@@ -5128,35 +5090,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-:root[data-gameday] .gd-evidence {
-  display: grid;
-  gap: 8px;
-}
-:root[data-gameday] .gd-evidence details {
-  background: var(--gd-surface);
-  border: 2px solid var(--gd-line);
-  border-radius: var(--gd-radius);
-  padding: 10px 14px;
-}
-:root[data-gameday] .gd-evidence summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-:root[data-gameday] .gd-evidence .definition-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 6px 20px;
-}
-:root[data-gameday] .gd-evidence .definition-grid div {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  border-bottom: 1px solid var(--gd-line);
-}
-:root[data-gameday] .gd-evidence dd {
-  margin: 0;
-  font-weight: 700;
 }
 :root[data-gameday] .gd-advbar {
   position: relative;

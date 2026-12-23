@@ -15,15 +15,6 @@ const f = (x: number | null, digits = 1): string | null =>
 
 export type Provenance = "fact" | "espn" | "model";
 
-export interface NumberItem {
-  label: string;
-  provenance: Provenance;
-  value: number | null;
-  display: string | null;
-  // Why the value is missing; empty when it is available.
-  reason: string;
-}
-
 export interface RadarAxis {
   key: string;
   label: string;
@@ -67,38 +58,10 @@ export interface PlayerCard {
   };
   matchups: PlayerWeeklyMatchup[];
   story: string[];
-  numbers: {
-    groups: { provenance: Provenance; title: string; items: NumberItem[] }[];
-    unavailable: NumberItem[];
-  };
   radar: RadarAxis[];
   chart: { trend: PlayerTrendSummary; leagueAvgVolume: number };
   calculation: CalcStep[];
   status: string;
-}
-
-const groupTitles: Record<Provenance, string> = {
-  fact: "Recorded facts",
-  espn: "ESPN projections",
-  model: "Model outputs",
-};
-
-// Build one number row; a missing value carries its reason instead of showing zero.
-function item(
-  label: string,
-  provenance: Provenance,
-  value: number | null,
-  reason: string,
-  digits = 1,
-): NumberItem {
-  const display = f(value, digits);
-  return {
-    label,
-    provenance,
-    value,
-    display,
-    reason: display === null ? reason : "",
-  };
 }
 
 // Axes compare the player with the mean of every player at the same position that has the value.
@@ -147,69 +110,6 @@ export function playerCard(m: Model, id: string): PlayerCard | null {
   const labels = playerSignals(p).filter(
     (x) => x && !/^(none|no |—|n\.a\.)/i.test(x),
   );
-  const noGames = "No completed games in this snapshot.";
-  const noProjection = "ESPN has not published this projection.";
-  const roleSource = p.opportunity.supplementalStatus || "Source not imported.";
-  const items = {
-    fact: [
-      item("Actual season PPG", "fact", p.actual, noGames, 2),
-      item("Recent PPG (last 3)", "fact", p.recent, noGames, 2),
-      item("Games played", "fact", p.games, noGames, 0),
-      item(
-        "Scoring variability (sample SD)",
-        "fact",
-        p.scoringSD,
-        "At least two played games are needed.",
-        2,
-      ),
-      item(
-        "Recent opportunities / game",
-        "fact",
-        p.opportunity.recentRate,
-        roleSource,
-        1,
-      ),
-      item(
-        "Earlier opportunities / game",
-        "fact",
-        p.opportunity.priorRate,
-        roleSource,
-        1,
-      ),
-      item(
-        "Recent snap share",
-        "fact",
-        p.opportunity.snapShare === null ? null : p.opportunity.snapShare * 100,
-        roleSource,
-        0,
-      ),
-      item(
-        "Red-zone targets / game",
-        "fact",
-        p.opportunity.redZoneTargets,
-        roleSource,
-        1,
-      ),
-    ],
-    espn: [
-      item("ESPN season PPG", "espn", p.projected, noProjection, 2),
-      item(`ESPN Week ${m.current}`, "espn", p.weekly, noProjection, 2),
-    ],
-    model: [
-      item("Expected PPG", "model", p.blendedExpected, p.status, 2),
-      item("Value PPG", "model", p.value, p.status, 2),
-      item("Surplus index", "model", p.index, p.baselineStatus, 1),
-      item("VORP through final week", "model", p.vorp, p.baselineStatus, 1),
-      item("Replacement Value PPG", "model", p.baseline, p.baselineStatus, 2),
-    ],
-  } as const;
-  const all = [...items.fact, ...items.espn, ...items.model];
-  const groups = (["fact", "espn", "model"] as const).map((provenance) => ({
-    provenance,
-    title: groupTitles[provenance],
-    // Available values only; missing ones are listed once, with reasons, under "unavailable".
-    items: items[provenance].filter((x) => x.display !== null),
-  }));
   const story: string[] = [];
   if (p.blendedExpected !== null) {
     const parts = [
@@ -263,7 +163,6 @@ export function playerCard(m: Model, id: string): PlayerCard | null {
     },
     matchups: playerMatchups(m, p),
     story,
-    numbers: { groups, unavailable: all.filter((x) => x.display === null) },
     radar: radarAxes(m, p),
     chart: {
       trend,

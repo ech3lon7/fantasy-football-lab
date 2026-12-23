@@ -1,0 +1,119 @@
+/* The Numbers tab's "How he compares" panel and "All numbers" drawer (approved numbers-compare board). */
+:root[data-gameday] .gd-cmp { container: gd-cmp / inline-size; margin-top: 24px; color: var(--gd-ink); }
+:root[data-gameday] .gd-cmp * { box-sizing: border-box; }
+:root[data-gameday] .gd-cmp h3 {
+  margin: 0 0 12px;
+  font-family: var(--gd-font-display);
+  font-size: 22px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+:root[data-gameday] .gd-cmp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 12px;
+}
+:root[data-gameday] .gd-cmp-headline { font-family: var(--gd-font-display); font-size: 28px; line-height: 30px; font-weight: 700; }
+:root[data-gameday] .gd-cmp-detail { color: var(--gd-muted); font-size: 14px; }
+:root[data-gameday] .gd-cmp-weeks { width: 300px; }
+:root[data-gameday] .gd-cmp-bars { position: relative; display: flex; align-items: flex-end; gap: 4px; height: 64px; }
+:root[data-gameday] .gd-cmp-bars > i,
+:root[data-gameday] .gd-cmp-none { flex: 1 1 0; min-width: 0; }
+:root[data-gameday] .gd-cmp-bars > i { border-radius: 2px 2px 0 0; background: var(--gd-muted); }
+:root[data-gameday] .gd-cmp-bars > i[data-above="true"] { background: var(--gd-grade-6); }
+:root[data-gameday] .gd-cmp-none { color: var(--gd-muted); font-size: 12px; text-align: center; }
+:root[data-gameday] .gd-cmp-average { position: absolute; left: 0; right: 0; height: 2px; background: var(--gd-selected); }
+:root[data-gameday] .gd-cmp-axis { display: flex; justify-content: space-between; color: var(--gd-muted); font-size: 12px; }
+:root[data-gameday] .gd-cmp-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--gd-line);
+}
+:root[data-gameday] .gd-cmp-row > div:first-child { grid-column: 1; grid-row: 1; }
+:root[data-gameday] .gd-cmp-row b,
+:root[data-gameday] .gd-cmp-row small { display: block; }
+:root[data-gameday] .gd-cmp-row small { color: var(--gd-muted); font-size: 14px; }
+:root[data-gameday] .gd-cmp-value { grid-column: 3; grid-row: 1; text-align: right; }
+:root[data-gameday] .gd-cmp-value[data-wide="true"] { grid-column: 2 / -1; }
+:root[data-gameday] .gd-cmp-value strong { display: block; font-family: var(--gd-font-display); font-size: 24px; line-height: 24px; font-weight: 700; }
+:root[data-gameday] .gd-cmp-bar { position: relative; grid-column: 2; grid-row: 1; height: 28px; }
+:root[data-gameday] .gd-cmp-bar[data-tone="good"] { --tone: var(--gd-grade-6); }
+:root[data-gameday] .gd-cmp-bar[data-tone="middle"] { --tone: var(--gd-grade-3); }
+:root[data-gameday] .gd-cmp-bar[data-tone="low"] { --tone: var(--gd-grade-1); }
+:root[data-gameday] .gd-cmp-bar > span { position: absolute; }
+:root[data-gameday] .gd-cmp-track { left: 8px; right: 8px; top: 13px; height: 2px; background: var(--gd-line); }
+:root[data-gameday] .gd-cmp-mark { top: 8px; width: 2px; height: 12px; margin-left: -1px; background: var(--gd-muted); opacity: 0.7; }
+:root[data-gameday] .gd-cmp-line { top: 1px; width: 3px; height: 26px; margin-left: -1.5px; background: var(--gd-model); }
+:root[data-gameday] .gd-cmp-link { top: 12px; height: 4px; background: var(--tone); }
+:root[data-gameday] .gd-cmp-before {
+  top: 8px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 2px solid var(--gd-ink);
+  border-radius: 50%;
+  background: var(--gd-surface-2);
+}
+:root[data-gameday] .gd-cmp-dot {
+  top: 6px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 2px var(--gd-surface);
+}
+:root[data-gameday] .gd-cmp-key {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--gd-line);
+  color: var(--gd-muted);
+  font-size: 12px;
+  text-align: center;
+}
+@container gd-cmp (max-width: 599px) {
+  :root[data-gameday] .gd-cmp-top > div { width: 100%; }
+  :root[data-gameday] .gd-cmp-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  :root[data-gameday] .gd-cmp-value { grid-column: 2; }
+  :root[data-gameday] .gd-cmp-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+
+:root[data-gameday] .gd-an,
+:root[data-gameday] .gd-an details {
+  border: 2px solid var(--gd-line);
+  border-radius: var(--gd-radius);
+  background: var(--gd-surface);
+  padding: 10px 14px;
+}
+:root[data-gameday] .gd-an { margin-top: 14px; }
+:root[data-gameday] .gd-an details { margin-top: 8px; }
+:root[data-gameday] .gd-an summary { cursor: pointer; font-weight: 700; }
+:root[data-gameday] .gd-an-key { color: var(--gd-muted); font-size: 13px; }
+:root[data-gameday] .gd-an-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 20px;
+  margin: 8px 0;
+}
+:root[data-gameday] .gd-an-grid > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  border-bottom: 1px solid var(--gd-line);
+}
+:root[data-gameday] .gd-an-grid dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: break-word; }
+:root[data-gameday] .gd-an-grid dd.gd-an-missing { color: var(--gd-muted); font-weight: 400; }
+:root[data-gameday] .gd-an-fact { color: var(--gd-fact); }
+:root[data-gameday] .gd-an-espn { color: var(--gd-espn); }
+:root[data-gameday] .gd-an-model { color: var(--gd-model); }

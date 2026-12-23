@@ -47,7 +47,7 @@ test("card remembers the last tab and mounts the Why panel", async ({
   await expect(card.getByText("WHY GEM?", { exact: true })).toBeVisible();
   await page.screenshot({ path: "test-results/card-why-light.png" });
   await card.getByRole("tab", { name: "Numbers" }).click();
-  await expect(card.getByText(/Recorded facts/)).toBeVisible();
+  await expect(card.getByRole("region", { name: "How he compares" })).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("dialog").getByRole("tab", { name: "Numbers" }),

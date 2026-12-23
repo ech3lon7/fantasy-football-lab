@@ -36,21 +36,12 @@ test("player card keeps the detailed evidence disclosures", async ({
   await open(page, "#/player/2");
   const card = page.getByRole("dialog");
   await card.getByRole("tab", { name: "Numbers" }).click();
-  for (const name of [
-    "All evaluation stats",
-    "Workload and advanced evidence",
-    "Completed-game scores",
-    "All imported player fields",
-  ])
+  await card.getByText("All numbers", { exact: true }).click();
+  for (const name of ["Game by game", "Notes", "Raw workbook fields"])
     await expect(card.getByText(name, { exact: true })).toBeVisible();
-  await card.getByText("Completed-game scores", { exact: true }).click();
+  await card.getByText("Game by game", { exact: true }).click();
   await expect(card.locator("table").first()).toBeVisible();
-  await card
-    .getByText("Workload and advanced evidence", { exact: true })
-    .click();
-  await expect(
-    card.getByText(/Recent opportunities \/ game/).first(),
-  ).toBeVisible();
+  await expect(card.getByText("Targets a game, last 3").first()).toBeVisible();
 });
 
 // Parity rows 35 to 37: the deal-grade bar, the weekly gain table and the optimized future lineups disclosure.

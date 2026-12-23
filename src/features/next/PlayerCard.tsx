@@ -17,12 +17,13 @@ import { NextRefreshScenarios } from "../../ui/NextRefreshScenarios";
 import { LabelWhy } from "../../ui/LabelWhy";
 import { usePopovers } from "../../ui/popover/PopoverStack";
 import { isEditableTarget } from "../../ui/popover/keys";
-import { playerCard, type Provenance } from "../../domain/view/player-card";
+import { playerCard } from "../../domain/view/player-card";
 import { labelTone } from "../../domain/view/labels";
 import type { Model } from "../../domain/valuation";
 import { Chip } from "../../ui/primitives";
 import { Radar } from "./Radar";
-import { PlayerEvidence } from "./PlayerEvidence";
+import { PlayerCompare } from "./PlayerCompare";
+import { AllNumbers } from "./AllNumbers";
 import { VersusView } from "./Versus";
 import { addToVersus, versusPresent } from "../../domain/view/versus";
 import { mppgMethodNote } from "../../domain/mppg";
@@ -63,7 +64,6 @@ export const readCardTab = (raw?: string): CardTab =>
   tabs.find((t) => t === raw) ?? "story";
 
 // Glyph pairs with colour so provenance never relies on colour alone.
-const glyph: Record<Provenance, string> = { fact: "●", espn: "◆", model: "▲" };
 
 interface Opener {
   openPlayer: (id: string, list?: string[]) => void;
@@ -452,41 +452,8 @@ function CardView({
         {tab === "numbers" && (
           <>
             <NumbersBreakdown m={m} id={id} />
-            {card.numbers.groups.map((g) => (
-              <section
-                key={g.provenance}
-                className={`gd-numbers gd-${g.provenance}`}
-              >
-                <h3>
-                  <span aria-hidden="true">{glyph[g.provenance]}</span>{" "}
-                  {g.title}
-                </h3>
-                <dl>
-                  {g.items.map((x) => (
-                    <div key={x.label}>
-                      <dt>{x.label}</dt>
-                      <dd>{x.display}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
-            <PlayerEvidence p={p} m={m} />
-            {card.numbers.unavailable.length > 0 && (
-              <details className="gd-unavailable">
-                <summary>
-                  Unavailable ({card.numbers.unavailable.length})
-                </summary>
-                <dl>
-                  {card.numbers.unavailable.map((x) => (
-                    <div key={x.label}>
-                      <dt>{x.label}</dt>
-                      <dd>— {x.reason}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </details>
-            )}
+            <PlayerCompare m={m} id={id} />
+            <AllNumbers key={id} m={m} p={p} />
           </>
         )}
         {tab === "why" && <LabelWhy p={p} m={m} />}

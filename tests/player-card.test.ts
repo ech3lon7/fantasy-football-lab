@@ -36,37 +36,6 @@ describe("player card header", () => {
   });
 });
 
-describe("numbers and null handling", () => {
-  it("never lists a missing value as zero and gives every missing value a reason", async () => {
-    const m = await model([]);
-    const card = playerCard(m, "1")!;
-    const shown = card.numbers.groups.flatMap((g) => g.items);
-    for (const x of shown) expect(x.display).not.toBeNull();
-    for (const x of card.numbers.unavailable) {
-      expect(x.value).toBeNull();
-      expect(x.display).toBeNull();
-      expect(x.reason).not.toBe("");
-    }
-    // Games played is a real zero here and must stay a number, not move to the unavailable list.
-    expect(shown.find((x) => x.label === "Games played")?.display).toBe("0");
-    expect(
-      card.numbers.unavailable.find((x) => x.label === "Actual season PPG"),
-    ).toBeDefined();
-  });
-  it("groups available values by provenance", async () => {
-    const card = playerCard(await model(), "1")!;
-    expect(card.numbers.groups.map((g) => g.provenance)).toEqual([
-      "fact",
-      "espn",
-      "model",
-    ]);
-    const actual = card.numbers.groups[0].items.find(
-      (x) => x.label === "Actual season PPG",
-    );
-    expect(actual?.display).toBe("18.00");
-  });
-});
-
 describe("radar and calculation", () => {
   it("places the position average at 0.5 and leaves gaps for missing inputs", async () => {
     const card = playerCard(await model(), "1")!;

@@ -161,7 +161,8 @@ test("Numbers explains the fundamentals and switches between tiles", async ({ pa
     await scoring.click();
     await expect(section.locator('[aria-expanded="true"]')).toHaveCount(0);
     await expect(panel).toHaveCount(0);
-    await expect(tab.getByText("Recorded facts")).toBeVisible();
+    await expect(tab.getByRole("region", { name: "How he compares" })).toBeVisible();
+    await expect(tab.locator("details", { hasText: "All numbers" }).first()).toHaveJSProperty("open", false);
     expect(await fits(page)).toBe(true);
   }
 });
