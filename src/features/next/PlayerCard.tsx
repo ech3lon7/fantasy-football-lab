@@ -24,7 +24,7 @@ import { Chip } from "../../ui/primitives";
 import { Radar } from "./Radar";
 import { PlayerEvidence } from "./PlayerEvidence";
 import { VersusView } from "./Versus";
-import { addToVersus, versusIds, VERSUS_MIN } from "../../domain/view/versus";
+import { addToVersus, versusPresent } from "../../domain/view/versus";
 import { mppgMethodNote } from "../../domain/mppg";
 import { forecastReasons } from "../../domain/weekly-forecast";
 import { useFeedback } from "../../ui/feel/feedback";
@@ -555,32 +555,38 @@ export function PlayerCardProvider({
   const popovers = usePopovers(),
     [active, setActive] = useState<string | null>(null),
     keyRef = useRef<number | null>(null),
+    versusKey = useRef<number | null>(null),
     latest = useRef({ m, lastTab, saveTab, versusRaw, saveVersus, returnRoute, adding });
   latest.current = { m, lastTab, saveTab, versusRaw, saveVersus, returnRoute, adding };
   // Open the saved comparison above any open card.
   const openVersus = useCallback(
-    (ids?: string[], note?: string) => {
+    (ids?: string[], joining?: string) => {
       const model = latest.current.m;
-      const selected = ids ?? versusIds(latest.current.versusRaw);
-      if (!model || selected.length < VERSUS_MIN) return;
-      popovers.open({
+      if (!model) return;
+      const selected = ids ?? versusPresent(model, latest.current.versusRaw);
+      // Only one Versus is open at a time.
+      if (versusKey.current !== null) popovers.close(versusKey.current);
+      const mine = popovers.open({
         title: "Versus",
         width: 1040,
         flush: true,
         render: (close) => (
-          <VersusView m={latest.current.m ?? model} start={selected} note={note}
+          <VersusView m={latest.current.m ?? model} team={latest.current.adding.team} start={selected} joining={joining}
             save={(next) => latest.current.saveVersus(next.join(","))} close={close} />
         ),
+        onClose: () => { if (versusKey.current === mine) versusKey.current = null; },
       });
+      versusKey.current = mine;
     },
     [popovers],
   );
   const addVersus = useCallback(
     (id: string) => {
-      const { ids, dropped } = addToVersus(latest.current.versusRaw, id);
-      latest.current.saveVersus(ids.join(","));
-      const name = dropped ? latest.current.m?.byId.get(dropped)?.name ?? "the first player" : null;
-      if (ids.length >= VERSUS_MIN) openVersus(ids, name ? `Versus holds four players, so ${name} left.` : undefined);
+      const model = latest.current.m;
+      if (!model) return;
+      const { ids, full } = addToVersus(versusPresent(model, latest.current.versusRaw), id);
+      if (!full) latest.current.saveVersus(ids.join(","));
+      openVersus(ids, full ? id : undefined);
     },
     [openVersus],
   );

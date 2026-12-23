@@ -46,11 +46,13 @@ for (const width of [1320, 390]) {
     const first = page.locator('.gd-pcard:visible').first();
     const second = page.locator('.gd-pcard:visible').nth(1);
     await first.getByRole('button', {name:/Add .* to versus/}).click();
+    await expect(page.getByRole('dialog',{name:'Versus'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog',{name:'Versus'})).toHaveCount(0);
     await second.getByRole('button', {name:/Add .* to versus/}).click();
     await expect(page.getByRole('dialog',{name:'Versus'})).toBeVisible();
     await checkFrames(page.locator('.gd-versus-photo:visible'));
-    await page.getByRole('dialog', {name:'Versus'}).getByRole('button', {name:'Add player'}).click();
-    await page.getByRole('combobox', {name:'Add player'}).fill('Summit Hawks');
+    await page.getByRole('combobox', {name:'Find anyone'}).fill('Summit Hawks');
     await page.getByRole('option', {name:/Summit Hawks.*D\/ST/}).click();
     await expect(page.locator('.gd-versus-photo:visible .gd-photo-fallback')).toHaveCount(1);
     await checkFrames(page.locator('.gd-versus-photo:visible'));

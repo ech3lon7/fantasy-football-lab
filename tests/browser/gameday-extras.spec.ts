@@ -16,8 +16,11 @@ test("versus shows start or sit odds or says why not", async ({ page }) => {
     .locator(".gd-pcard-name b")
     .evaluateAll((els) => els.map((el) => el.textContent ?? ""));
   await page.getByRole("button", { name: `Add ${names[0]} to versus` }).click();
-  await page.getByRole("button", { name: `Add ${names[1]} to versus` }).click();
   const dialog = page.getByRole("dialog", { name: "Versus" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("button", { name: `Add ${names[1]} to versus` }).click();
   await expect(dialog).toBeVisible();
   const points = dialog.getByRole("region", { name: "This week's points" });
   if (await points.getByText(/%/).count()) {

@@ -6,7 +6,8 @@ import {
   fundamentalsFor, groupStats, headToHead, POSITION_ROW, positionAverage,
   type FundamentalGroup, type FundamentalsData, type FundamentalsRow, type HeadToHead,
 } from "../fundamentals";
-import { calculateMppg, type MppgResult } from "../mppg";
+import { computeDefenseStats } from "../matchups";
+import { calculateMppg, NO_TEAM, type MppgResult } from "../mppg";
 import { nextRefreshDefaults } from "../next-refresh";
 import type { Model, Player } from "../valuation";
 import { teamColors } from "./nfl-colors";
@@ -22,14 +23,17 @@ const FIELD_MIN = 30, FIELD_STEP = 5, RING_FULL = 25;
 
 export const versusIds = (raw: string | undefined): string[] => [...new Set((raw ?? "").split(",").filter(Boolean))].slice(-VERSUS_MAX);
 
-// Up to four players in the order added. A fifth replaces the one added first (dropped names who left); the same
-// player is never added twice.
-export function addToVersus(raw: string | undefined, id: string): { ids: string[]; dropped: string | null } {
-  const before = versusIds(raw);
-  if (before.includes(id)) return { ids: before, dropped: null };
-  const ids = [...before, id].slice(-VERSUS_MAX);
-  return { ids, dropped: before.find((x) => !ids.includes(x)) ?? null };
+// The saved players who are in this snapshot; the others can't be compared, so they don't take up a place.
+export const versusPresent = (m: Model, raw: string | undefined): string[] => versusIds(raw).filter((id) => m.byId.has(id));
+
+// Put a player in, keeping the order added. When four are already in nothing changes, and full asks who should leave.
+export function addToVersus(ids: string[], id: string): { ids: string[]; full: boolean } {
+  if (ids.includes(id)) return { ids, full: false };
+  return ids.length < VERSUS_MAX ? { ids: [...ids, id], full: false } : { ids, full: true };
 }
+// The new player takes the place of the one who leaves.
+export const replaceInVersus = (ids: string[], leaves: string, joins: string): string[] =>
+  ids.includes(joins) ? ids : ids.map((id) => (id === leaves ? joins : id));
 
 // Up to 8 players whose name matches, leaving out those already compared; players on fantasy teams come first.
 export function versusSuggestions(m: Model, ids: string[], text: string): Player[] {
@@ -105,6 +109,55 @@ function labelsFor(players: Player[]): Map<string, string> {
   const count = (list: string[], x: string) => list.filter((y) => y === x).length;
   const lasts = parts.map((x) => x.last), initials = parts.map((x) => (x.first ? `${x.first[0]}. ${x.last}` : x.last));
   return new Map(parts.map((x, i) => [x.p.id, count(lasts, x.last) === 1 ? x.last : count(initials, initials[i]) === 1 ? initials[i] : x.p.name]));
+}
+
+// The swap strip under the photos (approved versus-swap proposal).
+export const SWAP_POSITIONS = ["QB", "RB", "WR", "TE", "FLEX", "K", "D/ST"] as const;
+export type SwapPosition = (typeof SWAP_POSITIONS)[number];
+export const SWAP_FREE_AGENTS = 5;
+export interface SwapPlayer {
+  id: string;
+  name: string;
+  first: string;
+  last: string;
+  pos: string;
+  nfl: string;
+  colors: { background: string; ink: string };
+  mppg: number | null;
+  // Why he has no MPPG, in full and short enough to sit under a small photo; null when he has one.
+  noMppg: string | null;
+  short: string | null;
+}
+const shortReason = (reason: string) => (reason === "Bye week" ? "Bye" : reason === NO_TEAM ? "No team" : reason === "No Expected PPG" ? "No MPPG" : "Out");
+
+// Players in MPPG order, those without one last.
+function swapPlayers(m: Model, players: Player[]): SwapPlayer[] {
+  const defense = computeDefenseStats(m);
+  return players.map((p): SwapPlayer => {
+    const q = calculateMppg(m, p, m.current, defense), reason = q.value === null ? q.reason : null;
+    return { id: p.id, name: p.name, ...nameParts(p), pos: p.pos, nfl: p.nfl, colors: teamColors(p.nfl), mppg: q.value, noMppg: reason, short: reason === null ? null : shortReason(reason) };
+  }).sort((a, b) => (b.mppg ?? -Infinity) - (a.mppg ?? -Infinity) || cmpId(a.id, b.id));
+}
+
+// The owner's players at one position, then the free agents there with the highest MPPG.
+export function swapStrip(m: Model, team: string, position: SwapPosition): { mine: SwapPlayer[]; free: SwapPlayer[] } {
+  const fits = (p: Player) => (position === "FLEX" ? ["RB", "WR", "TE"].includes(p.pos) : p.pos === position);
+  const pool = m.players.filter(fits);
+  return {
+    mine: team && team !== "0" ? swapPlayers(m, pool.filter((p) => p.owner === team)) : [],
+    // evaluate already worked out everyone's MPPG for this week, so only the ones shown are worked out again.
+    free: swapPlayers(m, pool.filter((p) => p.owner === "0" && p.mppg != null)
+      .sort((a, b) => b.mppg! - a.mppg! || cmpId(a.id, b.id)).slice(0, SWAP_FREE_AGENTS)),
+  };
+}
+
+// The players already in, for the photos while there are too few to compare.
+export const versusWaiting = (m: Model, ids: string[]): SwapPlayer[] => swapPlayers(m, ids.flatMap((id) => m.byId.get(id) ?? []));
+
+// The position the strip opens on: the highest MPPG among those compared, or FLEX when nobody is.
+export function swapStart(m: Model, ids: string[]): SwapPosition {
+  const pos = versusWaiting(m, ids)[0]?.pos;
+  return SWAP_POSITIONS.find((x) => x === pos) ?? "FLEX";
 }
 
 const tier = (rank: number): RoleTier => (rank <= 12 ? "gold" : rank <= 24 ? "silver" : rank <= 36 ? "bronze" : "plain");

@@ -20,7 +20,7 @@ import { setLineup, startCheck } from "../../domain/start-check";
 import { StarterFlag } from "./StartCheck";
 import { useStartCheck } from "./startCheckContext";
 import { playerMatchups } from "../../domain/matchups";
-import { useOpenPlayer } from "./PlayerCard";
+import { useOpenPlayer, useVersus } from "./PlayerCard";
 import { leagueWeekLine } from "../../domain/league";
 import { pinsFor } from "../../domain/lineup-pins";
 import { mppgMethodNote } from "../../domain/mppg";
@@ -225,7 +225,7 @@ export function Week({
       ?.querySelectorAll<HTMLElement>(".gd-bar > i")
       .forEach((el) => replay(el, "m-draw"));
   }, [s, wl]);
-  const openPlayer = useOpenPlayer();
+  const openPlayer = useOpenPlayer(), { openVersus } = useVersus();
   const fundamentalsRaw = useFundamentalsData();
   const fundamentals = useMemo(() => usableFundamentals(fundamentalsRaw, m), [fundamentalsRaw, m]);
   const notice = fundamentalsNotice(fundamentalsRaw, m);
@@ -259,6 +259,7 @@ export function Week({
             <a className="gd-pill" href="#/roster">
               See the depth chart
             </a>
+            <button type="button" className="gd-pill" onClick={() => openVersus()}>Versus</button>
           </div>
         </div>
         <section className="gd-outlook" aria-label="Starting score outlook">

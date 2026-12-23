@@ -23,21 +23,19 @@
   min-height: 44px; padding: 0 18px; border: 2px solid var(--gd-line);
   border-radius: 999px; background: var(--gd-surface); color: var(--gd-ink); font-weight: 600;
 }
-:root[data-gameday] .gd-vs-status { margin: 0; padding: 6px 28px; color: var(--gd-muted); }
 :root[data-gameday] .gd-vs-panels,
 :root[data-gameday] .gd-vs-columns {
   display: grid; grid-template-columns: repeat(var(--vs-count), minmax(0, 1fr));
 }
 :root[data-gameday] .gd-vs-panels { gap: 4px; padding-top: 10px; }
 :root[data-gameday] .gd-vs-panel-wrap { position: relative; min-width: 0; }
-:root[data-gameday] .gd-vs-panel,
-:root[data-gameday] .gd-vs-add {
+:root[data-gameday] .gd-vs-panel {
   position: relative; display: block; width: 100%; height: 310px;
   padding: 0; border: 0; overflow: hidden;
 }
 :root[data-gameday] .gd-vs-panel { text-align: left; color: var(--gd-hero-ink); }
 :root[data-gameday] .gd-vs-panel[data-beat="true"] { transform: translateY(-10px); }
-:root[data-gameday] .gd-vs-panel[data-beat="false"] { filter: saturate(.75) brightness(.86); }
+:root[data-gameday] .gd-vs-panel[data-dim="true"] { filter: saturate(.75) brightness(.86); }
 :root[data-gameday] .gd-vs-dots,
 :root[data-gameday] .gd-vs-shade,
 :root[data-gameday] .gd-vs-frame { position: absolute; inset: 0; pointer-events: none; }
@@ -73,32 +71,43 @@
   position: absolute; right: 0; top: 0; width: 44px; height: 44px; padding: 0;
   border: 0; background: transparent; color: var(--gd-hero-ink); font-size: 26px !important; line-height: 1;
 }
-:root[data-gameday] .gd-vs-add {
-  border: 2px dashed var(--gd-line); background: var(--gd-surface); color: var(--gd-ink); font-weight: 600 !important;
+:root[data-gameday] .gd-vs-empty {
+  box-sizing: border-box; display: grid; place-items: center; height: 310px; padding: 8px; text-align: center;
+  border: 2px dashed var(--gd-line); color: var(--gd-muted); font-size: 14px; font-weight: 600;
 }
-:root[data-gameday] .gd-vs-search {
-  position: relative; z-index: 2; height: 310px; display: flex; flex-direction: column; justify-content: center;
-  padding: 8px; border: 2px dashed var(--gd-line); background: var(--gd-surface);
+:root[data-gameday] .gd-vs-replace {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 7px 13px; border-radius: 999px;
+  background: var(--gd-hero-ink); color: #14171f; font-size: 14px; font-weight: 700;
 }
-:root[data-gameday] .gd-vs-search label { display: grid; gap: 4px; font-weight: 600; }
-:root[data-gameday] .gd-vs-search input {
-  width: 100%; min-width: 0; padding: 7px 8px; border: 2px solid var(--gd-line);
-  border-radius: var(--gd-radius-sm); background: var(--gd-bg); color: var(--gd-ink);
-}
-:root[data-gameday] .gd-vs-search ul {
-  position: absolute; top: 57%; right: 0; width: min(320px, calc(100vw - 28px)); max-height: 260px;
-  overflow-y: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--gd-line);
-  border-radius: 8px; background: var(--gd-surface); box-shadow: 0 6px 20px rgba(0,0,0,.2);
-}
-:root[data-gameday] .gd-vs-search ul[hidden] { display: none; }
-:root[data-gameday] .gd-vs-search [role="option"] {
-  display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px;
-  border: 0; text-align: left; background: transparent; color: var(--gd-ink);
-}
-:root[data-gameday] .gd-vs-search [role="option"]:hover,
-:root[data-gameday] .gd-vs-search [aria-selected="true"] { background: var(--gd-surface-2); }
-:root[data-gameday] .gd-vs-search small,
-:root[data-gameday] .gd-vs-search p { color: var(--gd-muted); }
+:root[data-gameday] .gd-vs-actions button[data-undo="true"] { border-color: var(--gd-selected); background: var(--gd-selected); color: var(--gd-selected-ink); }
+/* Three buttons on This week, so a phone puts the last one on its own line. */
+:root[data-gameday] .gd-week .gd-hero .gd-row { flex-wrap: wrap; }
+:root[data-gameday] .gd-vs-swap { padding: 14px 28px 12px; background: var(--gd-surface-2); }
+:root[data-gameday] .gd-vs-swap-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; min-height: 44px; margin-bottom: 10px; }
+:root[data-gameday] .gd-vs-swap-head > strong { flex: 1 1 200px; font-size: 17px; }
+:root[data-gameday] .gd-vs-cancel { min-height: 40px; padding: 0 16px; border: 2px solid var(--gd-line); border-radius: 999px; background: var(--gd-surface); color: var(--gd-ink); font-weight: 600 !important; }
+:root[data-gameday] .gd-vs-positions { display: flex; flex-wrap: wrap; gap: 4px; }
+:root[data-gameday] .gd-vs-positions button { min-height: 36px; min-width: 40px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--gd-ink); font-size: 14px; font-weight: 700; }
+:root[data-gameday] .gd-vs-positions button[aria-pressed="true"] { background: var(--gd-selected); color: var(--gd-selected-ink); }
+:root[data-gameday] .gd-vs-find { position: relative; z-index: 2; width: 190px; }
+:root[data-gameday] .gd-vs-find input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 12px; border: 2px solid var(--gd-line); border-radius: 999px; background: var(--gd-bg); color: var(--gd-ink); font: inherit; }
+:root[data-gameday] .gd-vs-find ul { position: absolute; top: 44px; right: 0; width: min(320px, calc(100vw - 28px)); max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--gd-line); border-radius: 8px; background: var(--gd-surface); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+:root[data-gameday] .gd-vs-find ul[hidden] { display: none; }
+:root[data-gameday] .gd-vs-find [role="option"] { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 8px; border: 0; text-align: left; background: transparent; color: var(--gd-ink); }
+:root[data-gameday] .gd-vs-find [role="option"]:hover, :root[data-gameday] .gd-vs-find [aria-selected="true"] { background: var(--gd-surface-2); }
+:root[data-gameday] .gd-vs-find small, :root[data-gameday] .gd-vs-find p { color: var(--gd-muted); }
+:root[data-gameday] .gd-vs-chips { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--gd-line) transparent; padding: 4px 0 8px; }
+:root[data-gameday] .gd-vs-chips-title { flex: none; display: flex; align-items: center; width: 48px; padding: 0 6px 0 10px; border-left: 2px solid var(--gd-line); color: var(--gd-muted); font-size: 13px; font-weight: 600; line-height: 1.2; }
+:root[data-gameday] .gd-vs-chip { flex: none; width: 82px; padding: 4px 2px; border: 0; background: transparent; color: var(--gd-ink); text-align: center; }
+:root[data-gameday] .gd-vs-chip[data-out="true"] { opacity: .6; }
+:root[data-gameday] .gd-vs-chip-photo { position: relative; display: grid; width: 56px; height: 56px; margin: 0 auto 4px; border-radius: 999px; }
+:root[data-gameday] .gd-vs-chip-photo .gd-photo { border: 0; }
+:root[data-gameday] .gd-vs-chip[aria-pressed="true"] .gd-vs-chip-photo { box-shadow: 0 0 0 3px var(--gd-selected); }
+:root[data-gameday] .gd-vs-chip[data-joining="true"] .gd-vs-chip-photo { box-shadow: 0 0 0 3px var(--gd-ink); }
+:root[data-gameday] .gd-vs-check { position: absolute; right: -5px; bottom: -3px; width: 12px; height: 12px; padding: 5px; box-sizing: content-box; border-radius: 999px; background: var(--gd-selected); fill: none; stroke: var(--gd-selected-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-gameday] .gd-vs-chip b, :root[data-gameday] .gd-vs-chip small { display: block; font-size: 13px; line-height: 1.25; }
+:root[data-gameday] .gd-vs-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+:root[data-gameday] .gd-vs-chip small { color: var(--gd-muted); font-variant-numeric: tabular-nums; }
 :root[data-gameday] .gd-vs-banner {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px;
   padding: 16px 28px; background: var(--gd-surface);
@@ -239,8 +248,9 @@
 @media (max-width: 640px) {
   :root[data-gameday] .gd-vs-header { padding: 16px 64px 14px 14px; }
   :root[data-gameday] .gd-vs-panel,
-  :root[data-gameday] .gd-vs-add,
-  :root[data-gameday] .gd-vs-search { height: 190px; }
+  :root[data-gameday] .gd-vs-empty { height: 190px; }
+  :root[data-gameday] .gd-vs-swap { padding: 12px 14px 10px; }
+  :root[data-gameday] .gd-vs-find { width: 100%; }
   :root[data-gameday] .gd-vs-team-mark { display: none; }
   :root[data-gameday] .gd-vs-panel-text { left: 6px; right: 4px; bottom: 8px; font-size: 12px; }
   :root[data-gameday] .gd-vs-panel-text strong { font-size: 17px; }
@@ -274,7 +284,7 @@
 :root[data-gameday][data-animation="full"] .gd-vs-line-track { transition: transform .7s cubic-bezier(.3,.7,.2,1); }
 :root[data-gameday][data-animation="full"] .gd-vs-track i { transition: transform .6s cubic-bezier(.3,.7,.2,1); }
 :root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-panel-wrap,
-:root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-add {
+:root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-empty {
   animation: gd-vs-up .7s cubic-bezier(.2,.8,.2,1) calc(var(--vs-i, 0) * 110ms) backwards;
 }
 :root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-run {
@@ -296,3 +306,6 @@
 :root[data-gameday][data-animation="full"] .gd-vs-opening .gd-vs-shine {
   animation: gd-vs-sheen 5s ease-in-out calc(2000ms + var(--vs-i) * 400ms) 1 backwards;
 }
+:root[data-gameday][data-animation="full"] .gd-vs-arrived { animation: m-rise .5s cubic-bezier(.2,.8,.2,1) backwards; }
+:root[data-gameday][data-animation="full"] .gd-vs-chip { transition: transform .2s; }
+:root[data-gameday][data-animation="full"] .gd-vs-chip:hover { transform: translateY(-3px); }

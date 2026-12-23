@@ -5,7 +5,7 @@ import { calculateMppg } from "../src/domain/mppg";
 import { headToHead, type FundamentalsData, type FundamentalsRow } from "../src/domain/fundamentals";
 import { outscoreProbability } from "../src/domain/view/odds";
 import { fundamentalsSchema } from "../src/storage/nflverse-data";
-import { addToVersus, versusBoard, versusIds, versusSuggestions } from "../src/domain/view/versus";
+import { addToVersus, replaceInVersus, swapStart, swapStrip, versusBoard, versusIds, versusPresent, versusSuggestions, versusWaiting } from "../src/domain/view/versus";
 
 const defs = [
   { key: "tshare", group: "Role", label: "Target share, season", format: "pct", ranked: true },
@@ -37,12 +37,59 @@ function byMppg(m: Model, pos: string, n: number): Player[] {
   return list;
 }
 
-it("keeps four players in the order added, and says who a fifth replaces", () => {
-  expect(addToVersus(undefined, "1")).toEqual({ ids: ["1"], dropped: null });
-  expect(addToVersus("1,2,3", "4")).toEqual({ ids: ["1", "2", "3", "4"], dropped: null });
-  expect(addToVersus("1,2,3,4", "5")).toEqual({ ids: ["2", "3", "4", "5"], dropped: "1" });
-  expect(addToVersus("1,2,3,4", "2")).toEqual({ ids: ["1", "2", "3", "4"], dropped: null });
+it("keeps players in the order added, and asks who leaves instead of dropping one", () => {
+  expect(addToVersus([], "1")).toEqual({ ids: ["1"], full: false });
+  expect(addToVersus(["1", "2", "3"], "4")).toEqual({ ids: ["1", "2", "3", "4"], full: false });
+  expect(addToVersus(["1", "2", "3", "4"], "5")).toEqual({ ids: ["1", "2", "3", "4"], full: true });
+  expect(addToVersus(["1", "2", "3", "4"], "2")).toEqual({ ids: ["1", "2", "3", "4"], full: false });
+  expect(replaceInVersus(["1", "2", "3", "4"], "2", "5")).toEqual(["1", "5", "3", "4"]);
+  expect(replaceInVersus(["1", "2"], "1", "2")).toEqual(["1", "2"]);
   expect(versusIds("1,,1,2")).toEqual(["1", "2"]);
+});
+
+it("doesn't let a saved player who is no longer in the snapshot take a place", async () => {
+  const m = await model(), [a, b, c] = byMppg(m, "WR", 3);
+  const ids = versusPresent(m, `gone,${a.id},${b.id},${c.id}`);
+  expect(ids).toEqual([a.id, b.id, c.id]);
+  expect(addToVersus(ids, "new").full).toBe(false);
+  expect(versusPresent(m, "")).toEqual([]);
+});
+
+it("offers the owner's players at a position, then the five best free agents there", async () => {
+  const m = await model(), value = (p: Player) => calculateMppg(m, p).value;
+  for (const p of m.players.filter((x) => x.owner === "2")) p.owner = "0";
+  const out = m.players.find((p) => p.owner === "1" && p.pos === "WR")!;
+  out.out = true;
+  const gone = m.players.filter((p) => p.owner === "0" && p.pos === "WR").sort((a, b) => (value(b) ?? -1) - (value(a) ?? -1))[0];
+  gone.out = true;
+  for (const p of m.players) p.mppg = value(p);
+  for (const position of ["WR", "FLEX", "K"] as const) {
+    const fits = (p: Player) => (position === "FLEX" ? ["RB", "WR", "TE"].includes(p.pos) : p.pos === position);
+    const strip = swapStrip(m, "1", position);
+    expect(strip.mine.map((p) => p.id).sort()).toEqual(m.players.filter((p) => p.owner === "1" && fits(p)).map((p) => p.id).sort());
+    const best = m.players.filter((p) => p.owner === "0" && fits(p)).map(value).filter((v) => v !== null).sort((a, b) => b! - a!).slice(0, 5);
+    expect(best.length).toBeGreaterThan(0);
+    expect(strip.free.map((p) => p.mppg)).toEqual(best);
+    for (const p of [...strip.mine, ...strip.free]) expect(p.mppg).toBe(value(m.byId.get(p.id)!));
+  }
+  // Someone who isn't playing stays on the strip, last, with the reason; a free agent who isn't playing is left out.
+  const { mine, free } = swapStrip(m, "1", "WR");
+  expect(mine[mine.length - 1]).toMatchObject({ id: out.id, mppg: null, noMppg: "Out", short: "Out" });
+  expect(mine[0]).toMatchObject({ noMppg: null, short: null });
+  expect(free.map((p) => p.id)).not.toContain(gone.id);
+  // Without a team of your own, only the free agents.
+  expect(swapStrip(m, "", "WR").mine).toEqual([]);
+});
+
+it("opens the strip on the leader's position, and shows whoever is waiting", async () => {
+  const m = await model(), [wr] = byMppg(m, "WR", 1), [rb] = byMppg(m, "RB", 1);
+  expect(swapStart(m, [])).toBe("FLEX");
+  expect(swapStart(m, [wr.id])).toBe("WR");
+  const lead = versusBoard(m, null, [wr.id, rb.id])!.players[0];
+  expect(swapStart(m, [wr.id, rb.id])).toBe(lead.pos);
+  expect(versusWaiting(m, [wr.id])).toMatchObject([{ id: wr.id, name: wr.name, pos: "WR" }]);
+  m.byId.get(wr.id)!.bye = m.current;
+  expect(versusWaiting(m, [wr.id])[0]).toMatchObject({ mppg: null, noMppg: "Bye week", short: "Bye" });
 });
 
 it("orders by MPPG, measures everyone against the player to beat, and matches the head-to-head", async () => {

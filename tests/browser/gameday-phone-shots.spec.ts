@@ -80,6 +80,9 @@ test.describe("phone 17-screen audit (390x844)", () => {
       const vsButtons = page.locator(".gd-pcard-vs");
       if ((await vsButtons.count()) >= 2) {
         await vsButtons.nth(0).click();
+        await expect(page.getByRole("dialog", { name: "Versus" })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog", { name: "Versus" })).toHaveCount(0);
         await vsButtons.nth(1).click();
         await page.waitForTimeout(300);
         expect(await overflow(page)).toBeLessThanOrEqual(1);

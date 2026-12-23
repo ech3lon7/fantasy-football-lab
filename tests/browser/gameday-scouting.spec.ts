@@ -186,46 +186,105 @@ test("versus compares up to four players", async ({ page }) => {
   await open(page);
   await expect(page.locator(".gd-pcard-name b").nth(2)).toBeVisible();
   const names = await page.locator(".gd-pcard-name b").evaluateAll((els) => els.map((el) => el.textContent ?? ""));
-  await expect(page.getByRole("button", { name: "Versus", exact: true })).toBeDisabled();
-  const dialog = page.getByRole("dialog", { name: "Versus" });
+  const dialog = page.getByRole("dialog", { name: "Versus" }), panels = dialog.locator(".gd-vs-panel");
+  const shown = () => panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")));
+  // Every add opens Versus, the first one too.
   for (const [index, name] of names.slice(0, 3).entries()) {
     await page.locator(".gd-pcard-name").filter({ hasText: name }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Add to versus", exact: true }).click();
-    if (index > 0) await expect(dialog).toBeVisible();
+    await expect(panels).toHaveCount(index + 1);
+    if (index === 0) await expect(dialog.getByText("One more", { exact: true })).toBeVisible();
     if (index < 2) {
-      if (index === 1) await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);
     }
   }
-  const panels = dialog.locator(".gd-vs-panel");
-  await expect(panels).toHaveCount(3);
-  await expect(dialog.getByRole("button", { name: "Add player" })).toBeVisible();
-  const order = await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")));
-  await page.screenshot({ path: "test-results/versus.png" });
+  await expect(dialog.getByText("Tap a player below")).toHaveCount(1);
+  const order = await shown();
   await panels.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(panels.nth(1)).toHaveAttribute("aria-pressed", "true");
-  expect(await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")))).toEqual(order);
+  expect(await shown()).toEqual(order);
   await dialog.getByRole("button", { name: /^Remove / }).first().click();
   await expect(panels).toHaveCount(2);
-  await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(0);
-  const remaining = await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")));
-  const add = dialog.getByRole("button", { name: "Add player" });
-  await add.click();
-  const search = dialog.getByRole("combobox", { name: "Add player" });
+  const remaining = await shown();
+  // Escape empties the search first, and closes Versus only on the next press.
+  const search = dialog.getByRole("combobox", { name: "Find anyone" });
   await search.fill("zz");
+  await expect(dialog.getByText('No one here matches "zz".')).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(search).toHaveCount(0);
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
   await expect(dialog).toBeVisible();
-  await expect(add).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Versus", exact: true }).click();
   await expect(dialog).toBeVisible();
-  expect(await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")))).toEqual(remaining);
+  expect(await shown()).toEqual(remaining);
+});
+
+// Swap from the strip, choose who leaves when four are in, and clear without being locked out.
+test("versus swaps players from the strip, and Clear stays open", async ({ page }) => {
+  await open(page);
+  const dialog = page.getByRole("dialog", { name: "Versus" }), panels = dialog.locator(".gd-vs-panel"), chips = dialog.locator(".gd-vs-chip");
+  const shown = async () => (await panels.evaluateAll((els) => els.map((el) => el.getAttribute("data-vs-panel")!))).sort();
+  const button = page.getByRole("button", { name: "Versus", exact: true });
+  // It opens with nobody saved.
+  await button.click();
+  await expect(dialog.getByText("Pick players", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "FLEX" })).toHaveAttribute("aria-pressed", "true");
+  const playing = dialog.locator('.gd-vs-chip[data-out="false"]');
+  const ids = await playing.evaluateAll((els) => els.slice(0, 5).map((el) => el.getAttribute("data-vs-chip")!));
+  expect(ids).toHaveLength(5);
+  const chip = (id: string) => dialog.locator(`[data-vs-chip="${id}"]`);
+  for (const id of ids.slice(0, 4)) {
+    await chip(id).click();
+    await expect(chip(id)).toHaveAttribute("aria-pressed", "true");
+  }
+  expect(await shown()).toEqual(ids.slice(0, 4).sort());
+  await expect(dialog.getByRole("region", { name: "This week's points" })).toBeVisible();
+  // A fifth asks who leaves. Cancelling and Escape change nothing and keep Versus open.
+  await chip(ids[4]).click();
+  await expect(dialog.getByText(/^Who should .+ replace\?$/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(chip(ids[4])).toBeFocused();
+  await chip(ids[4]).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByText("Tap to swap players in or out")).toBeVisible();
+  expect(await shown()).toEqual(ids.slice(0, 4).sort());
+  await chip(ids[4]).click();
+  const leaves = dialog.locator(`[data-vs-panel="${ids[1]}"]`);
+  await expect(leaves).toHaveAccessibleName(/^Replace /);
+  await leaves.click();
+  const swapped = [ids[0], ids[2], ids[3], ids[4]].sort();
+  expect(await shown()).toEqual(swapped);
+  await expect(dialog.locator(`[data-vs-panel="${ids[4]}"]`)).toBeFocused();
+  // Clear empties it, stays open and can be undone.
+  await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(panels).toHaveCount(0);
+  await expect(dialog.getByText("Tap a player below")).toHaveCount(2);
+  await dialog.getByRole("button", { name: "Undo clear" }).click();
+  expect(await shown()).toEqual(swapped);
+  // Tapping someone who's in takes him out; adding after Clear ends the undo.
+  await chip(ids[0]).click();
+  await expect(panels).toHaveCount(3);
+  await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+  await dialog.getByRole("button", { name: "QB", exact: true }).click();
+  await chips.first().click();
+  await expect(dialog.getByRole("button", { name: "Undo clear" })).toHaveCount(0);
+  await expect(panels).toHaveCount(1);
+  // Cleared and closed, it still opens from This week.
+  await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.goto("./#/overview");
+  await button.click();
+  await expect(dialog.getByText("Pick players", { exact: true })).toBeVisible();
 });
 
 // Gem tracking has its home in Scouting, folded until opened.
