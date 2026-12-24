@@ -40,6 +40,7 @@ import { ThingsToKnow } from "./StartCheck";
 import { shownSlump, SlumpChip } from "./SlumpChip";
 import { NumbersBreakdown } from "./NumbersBreakdown";
 import { useStartCheck } from "./startCheckContext";
+import { usePassAttempts } from "../../ui/attemptsContext";
 import { addSummary } from "../../domain/start-check";
 
 export interface PlayerAdding {
@@ -120,7 +121,8 @@ function CardView({
   const addButton = useRef<HTMLButtonElement>(null);
   const check = useStartCheck(m);
   const [addPanel, setAddPanel] = useState<{ ctx: SwapContext | null; plan: AddPlan } | null>(null);
-  const card = useMemo(() => playerCard(m, id), [m, id]),
+  const attempts = usePassAttempts();
+  const card = useMemo(() => playerCard(m, id, attempts), [m, id, attempts]),
     p = m.byId.get(id),
     at = list ? list.indexOf(id) : -1;
   // Tiers are display only; they rank every player once per snapshot.

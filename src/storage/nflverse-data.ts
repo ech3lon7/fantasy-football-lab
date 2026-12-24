@@ -37,6 +37,8 @@ const usageSchema = z.array(z.object({
   gsis: z.string().nullable(), week: z.number().int(), team: z.string(), opp: z.string(),
   targets: z.number().nullable(), carries: z.number().nullable(),
   receptions: z.number().nullable(), snapPct: z.number().nullable(),
+  // Missing from files published before v2.18.1.
+  attempts: z.number().nullable().optional(),
 }));
 const depthSchema = z.object({
   asOf: timestamp,

@@ -51,10 +51,11 @@ def fixtures():
             {"season": 2026, "week": 20, "game_type": "POST", "team": "CIN", "position": "WR", "status": "ACT", "gsis_id": "g1", "espn_id": "101", "full_name": "First Player"},
         ]),
         "player stats": pl.DataFrame([
-            {"player_id": "g1", "position": "WR", "season": 2026, "week": 11, "season_type": "REG", "team": "CIN", "opponent_team": "CLE", "targets": 7, "carries": 0, "receptions": 5},
-            {"player_id": "g2", "position": "RB", "season": 2026, "week": 11, "season_type": "REG", "team": "CIN", "opponent_team": "CLE", "targets": 0, "carries": 12, "receptions": 0},
-            {"player_id": "g1", "position": "WR", "season": 2026, "week": 20, "season_type": "POST", "team": "CIN", "opponent_team": "CLE", "targets": 8, "carries": 0, "receptions": 5},
-            {"player_id": "g4", "position": "CB", "season": 2026, "week": 11, "season_type": "REG", "team": "CIN", "opponent_team": "CLE", "targets": 0, "carries": 0, "receptions": 0},
+            {"player_id": "g1", "position": "WR", "season": 2026, "week": 11, "season_type": "REG", "team": "CIN", "opponent_team": "CLE", "targets": 7, "carries": 0, "receptions": 5, "attempts": 0},
+            {"player_id": "g2", "position": "RB", "season": 2026, "week": 11, "season_type": "REG", "team": "CIN", "opponent_team": "CLE", "targets": 0, "carries": 12, "receptions": 0, "attempts": 0},
+            {"player_id": "g1", "position": "WR", "season": 2026, "week": 20, "season_type": "POST", "team": "CIN", "opponent_team": "CLE", "targets": 8, "carries": 0, "receptions": 5, "attempts": 0},
+            {"player_id": "g4", "position": "CB", "season": 2026, "week": 11, "season_type": "REG", "team": "CIN", "opponent_team": "CLE", "targets": 0, "carries": 0, "receptions": 0, "attempts": 0},
+            {"player_id": "g3", "position": "QB", "season": 2026, "week": 11, "season_type": "REG", "team": "CIN", "opponent_team": "CLE", "targets": 0, "carries": 4, "receptions": 0, "attempts": 31},
         ]),
         "snap counts": pl.DataFrame([
             {"season": 2026, "game_type": "REG", "week": 11, "pfr_player_id": "p1", "position": "WR", "team": "CIN", "opponent": "CLE", "offense_snaps": 40, "offense_pct": 0.8},
@@ -96,6 +97,7 @@ class FetchTests(TimedTestCase):
         self.assertEqual(result, [
             {"gsis": "g1", "week": 11, "team": "CIN", "opp": "CLE", "targets": 7, "carries": 0, "receptions": 5, "snapPct": 0.8},
             {"gsis": "g2", "week": 11, "team": "CIN", "opp": "CLE", "targets": 0, "carries": 12, "receptions": 0, "snapPct": None},
+            {"gsis": "g3", "week": 11, "team": "CIN", "opp": "CLE", "targets": 0, "carries": 4, "receptions": 0, "snapPct": None, "attempts": 31},
         ])
 
     def test_depth_keeps_only_latest_snapshot_and_fantasy_positions(self):
@@ -138,13 +140,13 @@ class FetchTests(TimedTestCase):
             data = {name: [] for name in fetch.FILES}
             data["players.json"] = ["x" * (fetch.MAX_BYTES - 100)]
             manifest = {"files": {name: {"status": "fresh", "rows": 0, "sourceUTC": RUN} for name in fetch.FILES}}
-            with self.assertRaisesRegex(ValueError, "exceed 2000000 bytes"):
+            with self.assertRaisesRegex(ValueError, "exceed 3000000 bytes"):
                 fetch.write_outputs(directory, data, manifest)
             self.assertLess(Path(directory, "players.json").stat().st_size, fetch.MAX_BYTES)
             self.assertGreater(sum(p.stat().st_size for p in Path(directory).iterdir()), fetch.MAX_BYTES)
             for name in fetch.FILES + ("manifest.json",):
                 self.assertIn(name + ":", output.getvalue())
-        with patch.object(fetch, "build", side_effect=ValueError("nflverse files exceed 2000000 bytes")), contextlib.redirect_stderr(io.StringIO()):
+        with patch.object(fetch, "build", side_effect=ValueError("nflverse files exceed 3000000 bytes")), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(fetch.main(["--season", "2026"]), 1)
 
     def test_download_failure_carries_live_copy_then_missing_when_fallback_fails(self):

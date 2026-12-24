@@ -15,12 +15,13 @@ import polars as pl
 
 POSITIONS = {"QB", "RB", "WR", "TE", "K"}
 FILES = ("players.json", "injuries.json", "rosters.json", "usage.json", "depth.json")
-MAX_BYTES = 2_000_000
+# A full season is about 2.25 MB.
+MAX_BYTES = 3_000_000
 REQUIRED = {
     "player IDs": ("gsis_id", "espn_id", "pfr_id", "name", "position", "team"),
     "injuries": ("season", "game_type", "team", "week", "gsis_id", "position", "full_name", "report_primary_injury", "report_status", "practice_status"),
     "weekly rosters": ("season", "week", "game_type", "team", "position", "status", "gsis_id", "espn_id", "full_name"),
-    "player stats": ("player_id", "position", "season", "week", "season_type", "team", "opponent_team", "targets", "carries", "receptions"),
+    "player stats": ("player_id", "position", "season", "week", "season_type", "team", "opponent_team", "targets", "carries", "receptions", "attempts"),
     "snap counts": ("season", "game_type", "week", "pfr_player_id", "position", "team", "opponent", "offense_snaps", "offense_pct"),
     "depth charts": ("dt", "team", "player_name", "espn_id", "gsis_id", "pos_abb", "pos_rank"),
 }
@@ -131,8 +132,10 @@ def transform_usage(stats, snaps, players, season):
         if identifier(r["pfr_player_id"]) in gsis_by_pfr
     }
     return [
-        {"gsis": identifier(r["player_id"]), "week": int(r["week"]), "team": r["team"], "opp": r["opponent_team"], "targets": number(r["targets"]), "carries": number(r["carries"]), "receptions": number(r["receptions"]), "snapPct": snap_pct.get((identifier(r["player_id"]), int(r["week"])))}
-        for r in regular(stats, season, "season_type").select("player_id", "week", "team", "opponent_team", "targets", "carries", "receptions").iter_rows(named=True)
+        {"gsis": identifier(r["player_id"]), "week": int(r["week"]), "team": r["team"], "opp": r["opponent_team"], "targets": number(r["targets"]), "carries": number(r["carries"]), "receptions": number(r["receptions"]), "snapPct": snap_pct.get((identifier(r["player_id"]), int(r["week"]))),
+         # Only QBs carry pass attempts, to keep the file small.
+         **({"attempts": number(r["attempts"])} if r["position"] == "QB" else {})}
+        for r in regular(stats, season, "season_type").select("player_id", "position", "week", "team", "opponent_team", "targets", "carries", "receptions", "attempts").iter_rows(named=True)
     ]
 
 

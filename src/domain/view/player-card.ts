@@ -5,7 +5,9 @@ import {
   calculateLeagueAverageVolume,
   calculatePlayerTrend,
   expectedTrendPoint,
+  withPassAttempts,
   type ExpectedTrendPoint,
+  type PassAttempts,
   type PlayerTrendSummary,
 } from "../player-trend";
 import { playerSignals, type Model, type Player } from "../valuation";
@@ -96,7 +98,8 @@ function radarAxes(m: Model, p: Player): RadarAxis[] {
 }
 
 // Everything the player card shows, computed from model results; null when the player is not in the snapshot.
-export function playerCard(m: Model, id: string): PlayerCard | null {
+// attempts are the nightly pass attempts, which the workbook lacks; null until they load.
+export function playerCard(m: Model, id: string, attempts: PassAttempts | null = null): PlayerCard | null {
   const p = m.byId.get(id);
   if (!p) return null;
   const owner =
@@ -109,7 +112,7 @@ export function playerCard(m: Model, id: string): PlayerCard | null {
   const defaults = nextRefreshDefaults(m, p);
   const context = nextRefreshContext(m, p);
   const rows = playedHistory(m.dataset).get(p.id) ?? [];
-  const trend = calculatePlayerTrend(rows, p.pos, p.projected), mppg = calculateMppg(m, p);
+  const trend = withPassAttempts(calculatePlayerTrend(rows, p.pos, p.projected), p.pos, attempts?.get(p.id)), mppg = calculateMppg(m, p);
   const labels = playerSignals(p).filter(
     (x) => x && !/^(none|no |—|n\.a\.)/i.test(x),
   );
@@ -174,6 +177,7 @@ export function playerCard(m: Model, id: string): PlayerCard | null {
         m.dataset.tables.ModelHistory,
         m.dataset.tables.ModelPlayers,
         p.pos,
+        attempts,
       ),
     },
     calculation: [

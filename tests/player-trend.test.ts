@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   calculatePlayerTrend,
   expectedTrendPoint,
+  passAttempts,
+  withPassAttempts,
   isGoldenCross,
   isDeathCross,
   DEFAULT_LEAGUE_AVG_VOLUME,
@@ -299,4 +301,50 @@ describe("expectedTrendPoint", () => {
 it("keeps each game's carries, targets and catches, and a missing count apart from zero", () => {
   const [game] = calculatePlayerTrend([{ Week: 1, Points: 9, RushAttempts: 0, Targets: 8, Receptions: null, HistoryStatus: "Valid", Games: 1 }], "WR").series;
   expect(game).toMatchObject({ volume: 8, carries: 0, targets: 8, catches: null });
+});
+
+describe("pass attempts from the nightly file", () => {
+  const game = (Week: number, Points: number) => ({ PlayerID: "1", Week, Points, HistoryStatus: "Valid", Games: 1 });
+  const rising = [game(1, 10), game(2, 10), game(3, 30)];
+  const data = (season: number, usage: object[]) => ({
+    manifest: { season }, usage,
+    players: [{ espn: "1", gsis: "g1", pos: "QB" }, { espn: "2", gsis: "g2", pos: "WR" }],
+  }) as unknown as Parameters<typeof passAttempts>[0];
+
+  it("reads QBs only, keeps 0, and leaves out unknown counts", () => {
+    const read = passAttempts(data(2026, [
+      { gsis: "g1", week: 1, attempts: 0 }, { gsis: "g1", week: 2, attempts: null }, { gsis: "g1", week: 3 },
+      { gsis: "g2", week: 1, attempts: 1 }, { gsis: null, week: 1, attempts: 9 },
+    ]), 2026)!;
+    expect([...read.keys()]).toEqual(["1"]);
+    expect([...read.get("1")!]).toEqual([[1, 0]]);
+    expect(passAttempts(data(2025, [{ gsis: "g1", week: 1, attempts: 30 }]), 2026)).toBeNull();
+    expect(passAttempts(data(2026, [{ gsis: "g1", week: 1 }]), 2026)).toBeNull();
+    expect(passAttempts(null, 2026)).toBeNull();
+  });
+
+  it("says nothing about a QB's volume until his attempts are known, and never changes the averages", () => {
+    const before = calculatePlayerTrend(rising, "QB");
+    expect(before.series.map((g) => g.volume)).toEqual([null, null, null]);
+    expect(before.latest).toMatchObject({ tone: "good", confirmed: false });
+    expect(before.latest!.label).not.toMatch(/Volume/);
+    const high = withPassAttempts(before, "QB", new Map([[1, 20], [3, 25]]));
+    expect(high.series.map((g) => g.volume)).toEqual([20, null, 25]);
+    expect(high.latest).toMatchObject({ tone: "good", confirmed: true });
+    expect(high.latest!.label).toContain("Volume Confirmed");
+    const low = withPassAttempts(before, "QB", new Map([[3, 24]]));
+    expect(low.latest).toMatchObject({ tone: "orange", confirmed: false });
+    expect(low.latest!.label).toContain("Low Volume");
+    for (const after of [high, low]) {
+      expect(after.series.map((g) => [g.points, g.fastMA, g.slowMA])).toEqual(before.series.map((g) => [g.points, g.fastMA, g.slowMA]));
+      expect([after.latest!.spread, after.latest!.goldenCross]).toEqual([before.latest!.spread, before.latest!.goldenCross]);
+    }
+    expect(withPassAttempts(before, "WR", new Map([[3, 40]]))).toBe(before);
+  });
+
+  it("averages the league's QB attempts", () => {
+    const history = [1, 2, 3, 4, 5].map((w) => game(w, 10)), players = [{ PlayerID: "1", Position: "QB" }];
+    expect(calculateLeagueAverageVolume(history, players, "QB")).toBe(DEFAULT_LEAGUE_AVG_VOLUME.QB);
+    expect(calculateLeagueAverageVolume(history, players, "QB", new Map([["1", new Map([[1, 20], [2, 30], [3, 40], [4, 30], [5, 30]])]]))).toBe(30);
+  });
 });

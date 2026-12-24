@@ -8,6 +8,8 @@ import { signalAppearance } from "../domain/signal-appearance";
 import { PlayerName } from "./PlayerName";
 import { PlayerPhoto } from "./PlayerPhoto";
 import { FilterHelp } from "./FilterHelp";
+import { withPassAttempts } from "../domain/player-trend";
+import { usePassAttempts } from "./attemptsContext";
 export const fmt = (x: unknown, digits = 2) =>
   typeof x === "number" && Number.isFinite(x)
     ? x.toLocaleString(undefined, {
@@ -198,6 +200,17 @@ export function DataTable<T>({
     </>
   );
 }
+// The trend badge beside a player's name, with a QB's volume read from his nightly pass attempts.
+function TrendPill({ p }: { p: Player }) {
+  const attempts = usePassAttempts();
+  const latest = p.trend && withPassAttempts(p.trend, p.pos, attempts?.get(p.id)).latest;
+  if (!latest) return null;
+  return (
+    <span className={`stock-trend-pill ${latest.tone}`} title={latest.label} aria-hidden="true">
+      {latest.badge}
+    </span>
+  );
+}
 export const playerColumnName: Column<Player> = {
   key: "name",
   label: "Player",
@@ -213,15 +226,7 @@ export const playerColumnName: Column<Player> = {
       <span className="gd-player-cell-details">
         <span className="gem-player-name-row">
           <b>{p.name}</b>
-          {p.trend?.latest && (
-            <span
-              className={`stock-trend-pill ${p.trend.latest.tone}`}
-              title={p.trend.latest.label}
-              aria-hidden="true"
-            >
-              {p.trend.latest.badge}
-            </span>
-          )}
+          <TrendPill p={p} />
         </span>
         <small>
           <RolePos p={p} /> · {p.nfl}

@@ -37,3 +37,26 @@ for (const width of [1320, 375]) {
     await page.locator(".gd-fm").screenshot({ path: `test-results/player-roles-${width}.png`, animations: "disabled" });
   });
 }
+
+test("the Story chart shows a QB's nightly pass attempts", async ({ page }) => {
+  const time = "2026-12-09T09:00:00Z", fresh = (rows: number) => ({ status: "fresh", rows, sourceUTC: time }), missing = { status: "missing", rows: 0, sourceUTC: null };
+  const files: Record<string, unknown> = {
+    "manifest.json": { version: 1, season: 2026, runUTC: time, nflreadpy: "0.1.5", files: {
+      "players.json": fresh(1), "injuries.json": missing, "rosters.json": missing, "usage.json": fresh(9), "depth.json": missing,
+    } },
+    "players.json": [{ espn: "1", gsis: "g1", pfr: null, name: "1", pos: "QB", team: "MNE" }],
+    "usage.json": [1, 2, 3, 4, 5, 6, 7, 8, 9].map((week) => ({
+      gsis: "g1", week, team: "MNE", opp: "RIV", targets: 0, carries: 0, receptions: 0, snapPct: null, attempts: 31,
+    })),
+  };
+  await page.route("**/nflverse/*", (route) => {
+    const file = files[new URL(route.request().url()).pathname.split("/").at(-1)!];
+    return file ? route.fulfill({ contentType: "application/json", body: JSON.stringify(file) }) : route.fulfill({ status: 404, body: "" });
+  });
+  await seedFormation(page);
+  await page.goto("./#/player/1");
+  const card = page.getByRole("dialog");
+  await card.getByRole("tab", { name: "Story" }).click();
+  await card.locator(".stock-hit-area").first().hover();
+  await expect(card).toContainText("Pass Att:31");
+});

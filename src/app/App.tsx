@@ -127,6 +127,8 @@ import { loadNflverseData, type NflverseData } from "../storage/nflverse-data";
 import { buildAvailability } from "../domain/availability";
 import { playerRoles } from "../domain/player-roles";
 import { RoleContext } from "../ui/roleContext";
+import { PassAttemptsContext } from "../ui/attemptsContext";
+import { passAttempts } from "../domain/player-trend";
 import { Account } from "../features/Account";
 // Report this running bundle's release rather than the workbook or calculation-model version.
 const appRelease = {
@@ -278,6 +280,10 @@ export default function App() {
   }, [nflverseData, w?.dataset?.hash, weeklyNumber]);
   // Roles come from real NFL usage, so a what-if roster never changes them.
   const roleInputs = useMemo(() => ({ roles: realModel ? playerRoles(nflverseData, realModel) : null, m: realModel }), [nflverseData, realModel]);
+  const attempts = useMemo(() => {
+    const context = w?.dataset?.tables.ModelContext[0];
+    return context ? passAttempts(nflverseData, num(context.Season)) : null;
+  }, [nflverseData, w?.dataset?.hash]);
   const forecastNotice = useMemo(() => {
     const context = w?.dataset?.tables.ModelContext[0];
     return context && nflverseReady ? forecastUse(nflverseData, num(context.Season), num(context.CurrentWeek), weeklyNumber).notice : null;
@@ -1839,6 +1845,7 @@ export default function App() {
         <PopoverProvider>
         <FundamentalsContext.Provider value={nflverseData?.fundamentals ?? null}>
         <RoleContext.Provider value={roleInputs}>
+        <PassAttemptsContext.Provider value={attempts}>
         <StartCheckProvider weather={nflverseData?.weather ?? null} team={w?.state.preferredTeam ?? ""} lineupsRaw={w?.state.filters[starterLineupsKey]}>
         {/* The imported workbook, never a what-if roster, is what gets saved. */}
         <MapWeeksProvider m={realModel} owner={w?.owner ?? "local"}>
@@ -1877,6 +1884,7 @@ export default function App() {
         </PlayerCardProvider>
         </MapWeeksProvider>
         </StartCheckProvider>
+        </PassAttemptsContext.Provider>
         </RoleContext.Provider>
         </FundamentalsContext.Provider>
       </PopoverProvider>

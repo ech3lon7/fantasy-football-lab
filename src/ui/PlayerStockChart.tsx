@@ -76,7 +76,7 @@ export function PlayerStockChart({
 
   // Determine volume scaling boundaries (smaller subtle volume bars)
   const maxVolume = Math.max(
-    ...series.map((s) => s.volume),
+    ...series.map((s) => s.volume ?? 0),
     leagueAvg * 1.25,
     targetVolume * 1.15,
     5,
@@ -262,7 +262,7 @@ export function PlayerStockChart({
           {series.map((s, i) => {
             const barWidth = Math.max(plotWidth / (series.length * 3.8), 6);
             const x = getX(i) - barWidth / 2;
-            const barH = getVolumeHeight(s.volume);
+            const barH = getVolumeHeight(s.volume ?? 0);
             const y = padTop + plotHeight - barH;
             return (
               <rect
@@ -429,7 +429,7 @@ export function PlayerStockChart({
                 <span>{activePoint.slowMA.toFixed(1)}</span>
               </div>
               {position === "QB" ? <>
-                <div className="tooltip-stat-row"><span className="tooltip-label">Pass Att:</span><span>{Math.round(activePast.volume)}</span></div>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Pass Att:</span><span>{activePast.volume === null ? "—" : Math.round(activePast.volume)}</span></div>
                 <div className="tooltip-stat-row"><span className="tooltip-label">Carries:</span><span>{activePast.carries ?? "—"}</span></div>
               </> : ["RB", "WR", "TE"].includes(position) ? <>
                 <div className="tooltip-stat-row"><span className="tooltip-label">Carries:</span><span>{activePast.carries ?? "—"}</span></div>

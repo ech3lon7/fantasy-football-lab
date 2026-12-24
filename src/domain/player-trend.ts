@@ -1,3 +1,4 @@
+import type { NflverseData } from "../storage/nflverse-data";
 import { num, type Row } from "./contracts";
 
 // Represents a single week's data point containing actual scoring and dual moving averages
@@ -6,7 +7,8 @@ export interface PlayerTrendPoint {
   points: number;
   fastMA: number;
   slowMA: number;
-  volume: number;
+  // Pass attempts for QBs, carries plus targets for everyone else; null when a QB's attempts are unknown.
+  volume: number | null;
   // The carries, targets and catches behind the volume; null when the workbook has no count.
   carries: number | null;
   targets: number | null;
@@ -61,6 +63,20 @@ export function isDeathCross(
 const countOf = (value: Row[string]): number | null =>
   value === null || value === undefined || value === "" ? null : num(value);
 
+// Words and tone for the gap between the averages. The last game's workload backs up a rise; unknown workload says nothing about it.
+function readMomentum(spread: number, volume: number | null, pos: string) {
+  const baseline = pos === "QB" ? 25 : pos === "RB" ? 10 : 5;
+  const confirmed = volume !== null && volume >= baseline;
+  const gap = `${spread >= 0 ? "+" : ""}${spread.toFixed(2)} MA`, short = `${spread >= 0 ? "+" : ""}${spread.toFixed(1)} MA`;
+  const read = (status: TrendStatus, tone: TrendTone, label: string, badge: string) => ({ status, confirmed, tone, label, badge });
+  if (spread <= -1.5) return read("bearish", "bad", `Bearish (${gap})`, `📉 ${short}`);
+  if (spread < 1.5) return read("neutral", "neutral", `Consolidating (${gap})`, `⚖️ ${short}`);
+  if (volume === null) return read("bullish", "good", `Bullish (${gap})`, `📈 ${short}`);
+  return confirmed
+    ? read("bullish", "good", `Bullish (${gap}) · Volume Confirmed`, `📈 ${short}`)
+    : read("bullish", "orange", `Efficiency Spike (${gap} · Low Volume)`, `⚡ ${short}`);
+}
+
 // Calculates dual weighted moving averages (2-game Fast WMA vs 5-game Slow WMA) and trend momentum
 export function calculatePlayerTrend(
   history: Row[],
@@ -93,7 +109,7 @@ export function calculatePlayerTrend(
     // Measure opportunities: pass attempts for QBs; carries plus targets for skill positions
     const volume =
       pos === "QB"
-        ? num(row.PassAttempts)
+        ? countOf(row.PassAttempts)
         : num(row.RushAttempts) + num(row.Targets);
 
     // Fast 2-game WMA: weights [1, 2] giving 66.7% weight to the latest game
@@ -156,7 +172,7 @@ export function calculatePlayerTrend(
       points: Math.round(points * 100) / 100,
       fastMA: Math.round(fastMA * 100) / 100,
       slowMA: Math.round(slowMA * 100) / 100,
-      volume: Math.round(volume * 100) / 100,
+      volume: volume === null ? null : Math.round(volume * 100) / 100,
       carries: countOf(row.RushAttempts),
       targets: countOf(row.Targets),
       catches: countOf(row.Receptions),
@@ -167,33 +183,7 @@ export function calculatePlayerTrend(
   const latestPoint = series[series.length - 1];
   const spread = Math.round((latestPoint.fastMA - latestPoint.slowMA) * 100) / 100;
 
-  // Determine baseline volume benchmark by position to confirm true breakout roles vs flukes
-  const volumeBaseline =
-    pos === "QB" ? 25 : pos === "RB" ? 10 : pos === "WR" || pos === "TE" ? 5 : 5;
-  const isVolumeConfirmed = latestPoint.volume >= volumeBaseline;
-
-  let status: TrendStatus = "neutral";
-  let tone: TrendTone = "neutral";
-  let label = `Consolidating (${spread >= 0 ? "+" : ""}${spread.toFixed(2)} MA)`;
-  let badge = `⚖️ ${spread >= 0 ? "+" : ""}${spread.toFixed(1)} MA`;
-
-  if (spread >= 1.5) {
-    status = "bullish";
-    if (isVolumeConfirmed) {
-      tone = "good";
-      label = `Bullish (+${spread.toFixed(2)} MA) · Volume Confirmed`;
-      badge = `📈 +${spread.toFixed(1)} MA`;
-    } else {
-      tone = "orange";
-      label = `Efficiency Spike (+${spread.toFixed(2)} MA · Low Volume)`;
-      badge = `⚡ +${spread.toFixed(1)} MA`;
-    }
-  } else if (spread <= -1.5) {
-    status = "bearish";
-    tone = "bad";
-    label = `Bearish (${spread.toFixed(2)} MA)`;
-    badge = `📉 ${spread.toFixed(1)} MA`;
-  }
+  const momentum = readMomentum(spread, latestPoint.volume, pos);
 
   // Detect newly formed bullish MA crossover (golden cross):
   // Fast MA was <= Slow MA in the prior game and crossed above (> Slow MA) in the latest game
@@ -217,15 +207,34 @@ export function calculatePlayerTrend(
       fastMA: latestPoint.fastMA,
       slowMA: latestPoint.slowMA,
       spread,
-      status,
-      confirmed: isVolumeConfirmed,
-      tone,
-      label,
-      badge,
+      ...momentum,
       goldenCross,
       deathCross,
     },
   };
+}
+
+// Every QB's pass attempts by ESPN player ID and week.
+export type PassAttempts = ReadonlyMap<string, ReadonlyMap<number, number>>;
+
+// From the nightly usage file, because the workbook has no attempts. Null when that file can't be used for this season.
+export function passAttempts(data: NflverseData | null, season: number): PassAttempts | null {
+  if (!data?.players || !data.usage || data.manifest.season !== season) return null;
+  const idOf = new Map(data.players.filter((p) => p.gsis && p.pos === "QB").map((p) => [p.gsis, p.espn]));
+  const all = new Map<string, Map<number, number>>();
+  for (const u of data.usage) {
+    const id = u.gsis ? idOf.get(u.gsis) : undefined;
+    if (!id || u.attempts === null || u.attempts === undefined) continue;
+    all.set(id, (all.get(id) ?? new Map<number, number>()).set(u.week, u.attempts));
+  }
+  return all.size ? all : null;
+}
+
+// A QB's trend with his pass attempts filled in where the workbook has none. Points, averages and crosses never change.
+export function withPassAttempts(trend: PlayerTrendSummary, pos: string, games: ReadonlyMap<number, number> | undefined): PlayerTrendSummary {
+  if (pos !== "QB" || !games || !trend.latest) return trend;
+  const series = trend.series.map((g) => ({ ...g, volume: g.volume ?? games.get(g.week) ?? null }));
+  return { series, latest: { ...trend.latest, ...readMomentum(trend.latest.spread, series[series.length - 1].volume, pos) } };
 }
 
 // Adds the coming week to a player's trend as if he scored his forecast. Null when there is no forecast, no completed game, or that week is
@@ -264,6 +273,7 @@ export function calculateLeagueAverageVolume(
   history: Row[],
   players: Row[],
   pos: string,
+  attempts: PassAttempts | null = null,
 ): number {
   const positionPlayers = new Set(
     players
@@ -283,7 +293,7 @@ export function calculateLeagueAverageVolume(
     ) {
       const vol =
         pos === "QB"
-          ? num(h.PassAttempts)
+          ? countOf(h.PassAttempts) ?? attempts?.get(String(h.PlayerID))?.get(num(h.Week)) ?? 0
           : num(h.RushAttempts) + num(h.Targets);
       if (vol > 0) {
         total += vol;
