@@ -1,116 +1,92 @@
-import { useId, useMemo, useState } from "react";
-import { fundamentalsFor } from "../../domain/fundamentals";
+import { useMemo } from "react";
 import type { Model } from "../../domain/valuation";
-import { breakdown, type Breakdown, type BreakdownLine, type BreakdownTile } from "../../domain/view/breakdown";
+import { breakdown, type Breakdown, type BreakdownGroup, type BreakdownStat } from "../../domain/view/breakdown";
+import { staggerIndex } from "../../ui/motion";
 import { useStartCheck } from "./startCheckContext";
+import { RankBar } from "./RankBar";
 
-const position = (n: number) => Math.max(0, Math.min(1, n));
-const dotLeft = (n: number) => `calc(${n * 100}% + ${7 - 14 * n}px)`;
 const tone = (points: string) => points.startsWith("+") ? "plus" : points.startsWith("−") ? "minus" : "even";
 
-function RankBar({ line }: { line: BreakdownLine }) {
-  const now = position(line.now!), season = line.season === null ? null : position(line.season);
-  const left = season === null ? now : Math.min(now, season), right = season === null ? now : Math.max(now, season);
+function Stat({ stat, i }: { stat: BreakdownStat; i: number }) {
   return (
-    <div className="gd-nb-bar" aria-hidden="true">
-      <div className="gd-nb-bar-track"><span /><span /><span /></div>
-      {season !== null && <>
-        <span className="gd-nb-bar-link" style={{ left: dotLeft(left), width: `calc(${(right - left) * 100}% - ${(right - left) * 14}px)` }} />
-        <span className="gd-nb-dot gd-nb-dot-season" style={{ left: dotLeft(season) }} />
-      </>}
-      <span className="gd-nb-dot gd-nb-dot-now" style={{ left: dotLeft(now) }} />
-    </div>
-  );
-}
-
-function RankKey({ pos, season }: { pos: string; season: boolean }) {
-  return (
-    <div className="gd-nb-key">
-      <span>Worst {pos}</span>
-      {season && <span className="gd-nb-key-legend">
-        Season<i className="gd-nb-key-season" aria-hidden="true" /><i className="gd-nb-key-link" aria-hidden="true" /><i className="gd-nb-key-now" aria-hidden="true" />Last 3
-      </span>}
-      <span>Best {pos}</span>
-    </div>
-  );
-}
-
-function Line({ line }: { line: BreakdownLine }) {
-  return (
-    <div className="gd-nb-line">
-      <div className="gd-nb-line-head">
-        <div className="gd-nb-line-label">
-          <strong>{line.label}</strong>{" "}
-          {line.value && <span className="gd-nb-value">{line.value}</span>}
-          {line.detail && <div className="gd-nb-detail">{line.detail}</div>}
+    <div className="gd-nb-row m-fade" style={{ "--i": staggerIndex(i) } as React.CSSProperties}>
+      <div className="gd-nb-row-visible" aria-hidden="true">
+        <div className="gd-nb-row-label">
+          <strong>{stat.label}</strong>
+          {stat.value && <span>{stat.value}</span>}
         </div>
-        <div className="gd-nb-line-numbers">
-          {line.rank && <span className="gd-nb-rank">{line.rank}</span>}
-          <strong className="gd-nb-points" data-tone={tone(line.points)}>{line.points}</strong>
+        {stat.rank && <RankBar tone={stat.rank.tone} dot={stat.rank.dot} before={stat.rank.before} line={stat.rank.line} marks={stat.rank.marks} />}
+        <div className="gd-nb-row-place">
+          {stat.rank ? <><strong>{stat.rank.place}</strong><span>of {stat.rank.of}</span></> : <span className="gd-nb-reason">{stat.reason}</span>}
         </div>
       </div>
-      {line.now !== null && <RankBar line={line} />}
+      <span className="visually-hidden">{stat.spoken}</span>
     </div>
   );
 }
 
-function TilePanel({ tile, pos, id }: { tile: BreakdownTile; pos: string; id: string }) {
-  const hasBar = tile.lines.some((line) => line.now !== null);
-  const hasSeason = tile.lines.some((line) => line.now !== null && line.season !== null);
-  const split = Math.ceil(tile.lines.length / 2);
-  const columns = tile.lines.length > 1 ? [tile.lines.slice(0, split), tile.lines.slice(split)] : [tile.lines];
+function Group({ group, offset }: { group: BreakdownGroup; offset: number }) {
   return (
-    <div className="gd-nb-panel" id={id}>
-      <h4 className="gd-nb-panel-title">{tile.name}</h4>
-      {tile.lines.length === 0 ? <p className="gd-nb-empty">{tile.reason}</p> :
-        <div className="gd-nb-columns">
-          {columns.map((lines, i) => <div className="gd-nb-column" key={i}>
-            {hasBar && <div className="gd-nb-column-key"><RankKey pos={pos} season={hasSeason} /></div>}
-            {lines.map((line) => <Line key={line.key} line={line} />)}
-          </div>)}
-        </div>}
-      {tile.note && <p className="gd-nb-note">A high rank can cost points when another stat already counts the same thing.</p>}
+    <div className="gd-nb-group">
+      <div className="gd-nb-group-heading">
+        <h4>{group.name}</h4>
+        <strong data-tone={tone(group.points)}>{group.points}</strong>
+      </div>
+      {group.stats.map((stat, i) => <Stat key={stat.key} stat={stat} i={offset + i} />)}
+      {group.changes.map((change, i) => (
+        <div key={change.key} className="gd-nb-row gd-nb-change m-fade" style={{ "--i": staggerIndex(offset + group.stats.length + i) } as React.CSSProperties}>
+          <div className="gd-nb-row-visible" aria-hidden="true">
+            <span className="gd-nb-arrow">{change.up ? "▲" : "▼"}</span>
+            <div className="gd-nb-change-label"><strong>{change.label}</strong>{change.detail && <span>{change.detail}</span>}</div>
+            <strong className="gd-nb-change-points" data-tone={tone(change.points)}>{change.points}</strong>
+          </div>
+          <span className="visually-hidden">{change.spoken}</span>
+        </div>
+      ))}
+      {!group.stats.length && !group.changes.length && <p className="gd-nb-empty">{group.empty}</p>}
     </div>
   );
 }
 
-function Tiles({ result }: { result: Breakdown }) {
-  const [open, setOpen] = useState<string | null>("Role");
-  const panelId = useId();
-  const selected = result.tiles.find((tile) => tile.name === open);
+function Groups({ result }: { result: Breakdown }) {
+  let next = 0;
+  const rows = result.groups.map((group) => {
+    const offset = next;
+    next += group.stats.length + group.changes.length;
+    return { group, offset };
+  });
+  const first = rows[0], last = rows[rows.length - 1], middle = rows.slice(1, -1);
+  return <div className="gd-nb-groups">
+    {first && <Group group={first.group} offset={first.offset} />}
+    <div className="gd-nb-middle-groups">{middle.map(({ group, offset }) => <Group key={group.name} group={group} offset={offset} />)}</div>
+    {last && <Group group={last.group} offset={last.offset} />}
+  </div>;
+}
+
+function Content({ result }: { result: Breakdown }) {
   return <>
-    <div className="gd-nb-tiles">
-      {result.tiles.map((tile) => <button
-        key={tile.name} type="button" className="gd-nb-tile" data-word={tile.word}
-        aria-expanded={open === tile.name} aria-controls={open === tile.name ? panelId : undefined}
-        onClick={() => setOpen(open === tile.name ? null : tile.name)}
-      >
-        <span className="gd-nb-tile-name">{tile.name}</span>
-        <span className="gd-nb-tile-score"><span>{tile.word}</span><span>{tile.points}</span></span>
-        <span className="gd-nb-tile-reason">{tile.reason}</span>
-      </button>)}
+    <div className="gd-nb-heading">
+      <h3 className="gd-nb-title">Fundamentals this week</h3>
+      {result.total !== null && <strong className="gd-nb-total">{result.total.toFixed(1)}</strong>}
     </div>
-    {selected && <TilePanel tile={selected} pos={result.pos} id={panelId} />}
+    {result.total === null ? <p className="gd-nb-message">He isn't expected to play this week, so there's no score to break down.</p> : <>
+      <p className="gd-nb-average">{result.average} {result.key}</p>
+      {result.hasBoth && <div className="gd-nb-key"><span><i className="gd-nb-key-season" aria-hidden="true" />Season</span><span><i className="gd-nb-key-now" aria-hidden="true" />Last 3 games, when both are shown</span></div>}
+      <Groups result={result} />
+    </>}
   </>;
 }
 
 export function NumbersBreakdown({ m, id }: { m: Model; id: string }) {
   const { data, notice } = useStartCheck(m);
-  const player = m.byId.get(id), row = data.fundamentals ? fundamentalsFor(data.fundamentals, id) : null;
-  const result = useMemo(() => data.fundamentals && row ? breakdown(data.fundamentals, row) : null, [data.fundamentals, row]);
+  const player = m.byId.get(id);
+  const result = useMemo(() => data.fundamentals ? breakdown(m, data.fundamentals, id) : null, [m, data.fundamentals, id]);
   if (!player || !["QB", "RB", "WR", "TE"].includes(player.pos)) return null;
   return (
     <section className="gd-nb-section" aria-label="Fundamentals this week">
-      <div className="gd-nb-heading">
-        <div>
-          <h3 className="gd-nb-title">Fundamentals this week</h3>
-          {!notice && result && result.total !== null && <p className="gd-nb-average">An average {result.pos} scores {result.average.toFixed(1)}</p>}
-        </div>
-        {!notice && result && result.total !== null && <strong className="gd-nb-total">{result.total.toFixed(1)}</strong>}
-      </div>
-      {notice ? <p className="gd-nb-message">{notice}</p> : !result ? <p className="gd-nb-message">No fundamentals for him this week.</p>
-        : result.total === null ? <p className="gd-nb-message">He isn't expected to play this week, so there's no score to break down.</p>
-        : <Tiles key={id} result={result} />}
+      {notice ? <><div className="gd-nb-heading"><h3 className="gd-nb-title">Fundamentals this week</h3></div><p className="gd-nb-message">{notice}</p></>
+        : !result ? <><div className="gd-nb-heading"><h3 className="gd-nb-title">Fundamentals this week</h3></div><p className="gd-nb-message">No fundamentals for him this week.</p></>
+          : <Content result={result} />}
     </section>
   );
 }

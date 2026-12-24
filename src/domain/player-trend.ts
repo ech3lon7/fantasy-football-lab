@@ -7,6 +7,18 @@ export interface PlayerTrendPoint {
   fastMA: number;
   slowMA: number;
   volume: number;
+  // The carries, targets and catches behind the volume; null when the workbook has no count.
+  carries: number | null;
+  targets: number | null;
+  catches: number | null;
+}
+
+// The coming week: his forecast points, and where both moving averages would land if he scored exactly that
+export interface ExpectedTrendPoint {
+  week: number;
+  points: number;
+  fastMA: number;
+  slowMA: number;
 }
 
 // Directional state of the player trend relative to moving average baseline
@@ -45,6 +57,9 @@ export function isDeathCross(
 ): boolean {
   return trend?.latest?.deathCross ?? false;
 }
+
+const countOf = (value: Row[string]): number | null =>
+  value === null || value === undefined || value === "" ? null : num(value);
 
 // Calculates dual weighted moving averages (2-game Fast WMA vs 5-game Slow WMA) and trend momentum
 export function calculatePlayerTrend(
@@ -142,6 +157,9 @@ export function calculatePlayerTrend(
       fastMA: Math.round(fastMA * 100) / 100,
       slowMA: Math.round(slowMA * 100) / 100,
       volume: Math.round(volume * 100) / 100,
+      carries: countOf(row.RushAttempts),
+      targets: countOf(row.Targets),
+      catches: countOf(row.Receptions),
     });
   }
 
@@ -208,6 +226,27 @@ export function calculatePlayerTrend(
       deathCross,
     },
   };
+}
+
+// Adds the coming week to a player's trend as if he scored his forecast. Null when there is no forecast, no completed game, or that week is
+// already played. It never changes the trend itself, so the badge and the tags still use completed games only.
+export function expectedTrendPoint(
+  history: Row[],
+  pos: string,
+  projectedPPG: number | null | undefined,
+  week: number,
+  points: number | null,
+): ExpectedTrendPoint | null {
+  if (points === null || !Number.isFinite(points)) return null;
+  const last = calculatePlayerTrend(history, pos, projectedPPG).latest;
+  if (!last || last.week >= week) return null;
+  const { series } = calculatePlayerTrend(
+    [...history, { Week: week, Points: points, Games: 1, HistoryStatus: "Valid" }],
+    pos,
+    projectedPPG,
+  );
+  const { fastMA, slowMA, points: expected } = series[series.length - 1];
+  return { week, points: expected, fastMA, slowMA };
 }
 
 // Standard positional league average weekly opportunities

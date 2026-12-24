@@ -29,19 +29,22 @@ test("roster badges and the scouting table keep the earlier columns", async ({
   await expect(headers.filter({ hasText: "Draft ADP edge" })).toHaveCount(1);
 });
 
-// Parity rows 28 and 30: the card keeps every evaluation stat, the workload and market evidence, scores and imported fields.
-test("player card keeps the detailed evidence disclosures", async ({
+// The Story chart distinguishes weekly carries, targets and catches, and shows the MPPG expected week.
+test("the Story chart lists carries, targets and catches", async ({
   page,
 }) => {
   await open(page, "#/player/2");
   const card = page.getByRole("dialog");
-  await card.getByRole("tab", { name: "Numbers" }).click();
-  await card.getByText("All numbers", { exact: true }).click();
-  for (const name of ["Game by game", "Notes", "Raw workbook fields"])
-    await expect(card.getByText(name, { exact: true })).toBeVisible();
-  await card.getByText("Game by game", { exact: true }).click();
-  await expect(card.locator("table").first()).toBeVisible();
-  await expect(card.getByText("Targets a game, last 3").first()).toBeVisible();
+  await card.getByRole("tab", { name: "Story" }).click();
+  const hits = card.locator(".stock-hit-area");
+  await hits.first().hover();
+  const popup = card.locator(".stock-tooltip-popover");
+  await expect(popup).toContainText("Carries:");
+  await expect(popup).toContainText("Targets:");
+  await expect(popup).toContainText("Catches:");
+  await hits.last().hover();
+  await expect(popup).toContainText("expected");
+  await expect(popup).toContainText("Fast MA would be:");
 });
 
 // Parity rows 35 to 37: the deal-grade bar, the weekly gain table and the optimized future lineups disclosure.

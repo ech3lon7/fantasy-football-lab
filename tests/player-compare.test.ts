@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from "vitest";
-import { fixture, swapFinderFixture } from "./fixtures";
+import { swapFinderFixture } from "./fixtures";
 import { evaluate, type Model, type Player } from "../src/domain/valuation";
-import { allNumbers, playerCompare } from "../src/domain/view/player-compare";
+import { playerCompare } from "../src/domain/view/player-compare";
 
 let base: Model;
 beforeAll(async () => { const d = await swapFinderFixture(20); base = evaluate(d, d.settings); });
@@ -71,27 +71,4 @@ it("names the workload for what it counts and leaves it out for kickers and defe
   const label = (pos: string) => playerCompare(league([{ id: 1, pos }, { id: 2, pos }]), "1")!.rows.find((r) => r.key === "work")?.label;
   expect([label("QB"), label("RB"), label("WR"), label("TE"), label("K"), label("D/ST")])
     .toEqual(["Runs a game", "Carries and targets a game", "Targets a game", "Targets a game", undefined, undefined]);
-});
-
-it("shows a missed week as missing, never as zero, and marks only weeks above his average", async () => {
-  const d = await fixture([12, 18, 24]), m = evaluate(d, d.settings);
-  const c = playerCompare(m, "1")!;
-  expect(c.weeks).toEqual([
-    { week: 1, points: 12, above: false }, { week: 2, points: 18, above: false }, { week: 3, points: 24, above: true },
-    { week: 4, points: null, above: false }, { week: 5, points: null, above: false },
-  ]);
-  expect(c.weeksSpoken).toContain("week 4, did not play");
-});
-
-it("lists every number once and gives each missing one a reason instead of a zero", async () => {
-  const d = await fixture([]), m = evaluate(d, d.settings), empty = allNumbers(m, "1")!;
-  const shown = empty.groups.flatMap((g) => g.items), labels = [...shown, ...empty.unavailable].map((x) => x.label);
-  expect(new Set(labels).size).toBe(labels.length);
-  expect(shown.every((x) => x.display !== null)).toBe(true);
-  expect(empty.unavailable.every((x) => x.display === null && x.reason !== "")).toBe(true);
-  // No games is a real zero; no average is missing.
-  expect(shown.find((x) => x.label === "Games played")?.display).toBe("0");
-  expect(empty.unavailable.some((x) => x.label === "Season PPG")).toBe(true);
-  const full = await fixture([12, 18, 24]);
-  expect(allNumbers(evaluate(full, full.settings), "1")!.groups[0].items[0]).toMatchObject({ label: "Season PPG", provenance: "fact", display: "18.00" });
 });

@@ -23,7 +23,6 @@ import type { Model } from "../../domain/valuation";
 import { Chip } from "../../ui/primitives";
 import { Radar } from "./Radar";
 import { PlayerCompare } from "./PlayerCompare";
-import { AllNumbers } from "./AllNumbers";
 import { VersusView } from "./Versus";
 import { addToVersus, versusPresent } from "../../domain/view/versus";
 import { mppgMethodNote } from "../../domain/mppg";
@@ -435,6 +434,7 @@ function CardView({
                   </span>
                   <PlayerStockChart
                     trend={card.chart.trend}
+                    expected={card.chart.expected}
                     playerName={h.name}
                     position={h.pos}
                     leagueAvgVolume={card.chart.leagueAvgVolume}
@@ -451,9 +451,8 @@ function CardView({
         )}
         {tab === "numbers" && (
           <>
-            <NumbersBreakdown m={m} id={id} />
             <PlayerCompare m={m} id={id} />
-            <AllNumbers key={id} m={m} p={p} />
+            <NumbersBreakdown m={m} id={id} />
           </>
         )}
         {tab === "why" && <LabelWhy p={p} m={m} />}

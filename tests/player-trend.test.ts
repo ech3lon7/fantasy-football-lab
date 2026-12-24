@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   calculatePlayerTrend,
+  expectedTrendPoint,
   isGoldenCross,
   isDeathCross,
   DEFAULT_LEAGUE_AVG_VOLUME,
@@ -274,4 +275,28 @@ describe("calculatePlayerTrend", () => {
       expect(TARGET_VOLUME_BENCHMARKS["QB"]).toEqual({ value: 35, label: "35 Pass Att." });
     });
   });
+});
+
+describe("expectedTrendPoint", () => {
+  const history: Row[] = [12, 4.9, 25.6, 25.4, 8.4].map((Points, i) => ({ Week: i + 11, Points, Targets: 6, HistoryStatus: "Valid", Games: 1 }));
+
+  it("carries both moving averages forward as if he scored his forecast, and leaves the trend alone", () => {
+    const before = calculatePlayerTrend(history, "WR", 10);
+    // Fast: (8.4 + 2 × 15.6) / 3. Slow: (4.9 + 2 × 25.6 + 3 × 25.4 + 4 × 8.4 + 5 × 15.6) / 15.
+    expect(expectedTrendPoint(history, "WR", 10, 16, 15.6)).toEqual({ week: 16, points: 15.6, fastMA: 13.2, slowMA: 16.26 });
+    expect(calculatePlayerTrend(history, "WR", 10)).toEqual(before);
+    // A real forecast of 0 is still a point; a missing one is not.
+    expect(expectedTrendPoint(history, "WR", 10, 16, 0)?.points).toBe(0);
+  });
+
+  it("adds nothing without a forecast or a completed game, or when the week is already played", () => {
+    expect(expectedTrendPoint(history, "WR", 10, 16, null)).toBeNull();
+    expect(expectedTrendPoint([], "WR", 10, 16, 15.6)).toBeNull();
+    expect(expectedTrendPoint(history, "WR", 10, 15, 15.6)).toBeNull();
+  });
+});
+
+it("keeps each game's carries, targets and catches, and a missing count apart from zero", () => {
+  const [game] = calculatePlayerTrend([{ Week: 1, Points: 9, RushAttempts: 0, Targets: 8, Receptions: null, HistoryStatus: "Valid", Games: 1 }], "WR").series;
+  expect(game).toMatchObject({ volume: 8, carries: 0, targets: 8, catches: null });
 });

@@ -2,6 +2,7 @@ import { useLayoutEffect, useState, useId, useRef } from "react";
 import {
   DEFAULT_LEAGUE_AVG_VOLUME,
   getTargetVolumeBenchmark,
+  type ExpectedTrendPoint,
   type PlayerTrendSummary,
   type PlayerTrendPoint,
 } from "../domain/player-trend";
@@ -10,18 +11,20 @@ import { replay } from "./motion";
 // Renders an interactive, responsive stock-style chart showing Fast MA, Slow MA, and hollow volume bars
 export function PlayerStockChart({
   trend,
+  expected,
   playerName,
   position,
   leagueAvgVolume,
   height = 220,
 }: {
   trend: PlayerTrendSummary;
+  expected: ExpectedTrendPoint | null;
   playerName: string;
   position: string;
   leagueAvgVolume?: number;
   height?: number;
 }) {
-  const [activePoint, setActivePoint] = useState<PlayerTrendPoint | null>(null);
+  const [activePoint, setActivePoint] = useState<PlayerTrendPoint | ExpectedTrendPoint | null>(null);
   const chartId = useId();
   const svg = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
@@ -40,6 +43,7 @@ export function PlayerStockChart({
 
   const series = trend.series;
   const latest = trend.latest;
+  const activeExpected = expected !== null && activePoint?.week === expected.week;
 
   // Chart layout dimensions and padding
   const svgWidth = 600;
@@ -54,6 +58,7 @@ export function PlayerStockChart({
   // Determine scaling boundaries for fantasy points (Y axis)
   const maxPoints = Math.max(
     ...series.map((s) => Math.max(s.points, s.fastMA, s.slowMA)),
+    ...(expected ? [expected.points, expected.fastMA, expected.slowMA] : []),
     15,
   );
   const yMax = Math.ceil(maxPoints / 5) * 5;
@@ -97,9 +102,10 @@ export function PlayerStockChart({
   }
 
   // Coordinate mapping functions
+  const xCount = series.length + (expected ? 1 : 0);
   const getX = (index: number) => {
-    if (series.length === 1) return padLeft + plotWidth / 2;
-    return padLeft + (index / (series.length - 1)) * plotWidth;
+    if (xCount === 1) return padLeft + plotWidth / 2;
+    return padLeft + (index / (xCount - 1)) * plotWidth;
   };
 
   const getY = (val: number) => {
@@ -163,6 +169,7 @@ export function PlayerStockChart({
               {targetBenchmark.label}
             </span>
           )}
+          {expected && <span className="legend-item" style={{ color: "var(--gd-model)" }}><span className="legend-swatch" style={{ width: 8, height: 8, flex: "none", border: "2px solid var(--gd-model)", borderRadius: "50%", background: "transparent" }} />Expected (MPPG)</span>}
         </div>
         {latest && (
           <div className={`stock-status-badge ${latest.tone}`}>
@@ -291,6 +298,20 @@ export function PlayerStockChart({
           {/* Fast MA primary responsive momentum curve */}
           <path d={fastMaPath} className="stock-fast-ma-line" />
 
+          {expected && (() => {
+            const x1 = getX(series.length - 1), x2 = getX(series.length), last = series[series.length - 1];
+            const pointLabelY = Math.max(12, Math.min(getY(expected.points), getY(expected.fastMA), getY(expected.slowMA)) - 11);
+            return <>
+              <path d={`M ${x1} ${getY(last.slowMA)} L ${x2} ${getY(expected.slowMA)}`} className="stock-expected-slow-line" fill="none" stroke="var(--gd-model)" strokeWidth="2" strokeDasharray="8 6" strokeLinecap="round" />
+              <path d={`M ${x1} ${getY(last.fastMA)} L ${x2} ${getY(expected.fastMA)}`} className="stock-expected-fast-line" fill="none" stroke="var(--gd-model)" strokeWidth="3" strokeLinecap="round" />
+              <path d={`M ${x1} ${getY(last.points)} L ${x2} ${getY(expected.points)}`} className="stock-expected-points-line" fill="none" stroke="var(--gd-model)" strokeWidth="1.8" strokeDasharray="2 5" strokeLinecap="round" />
+              <circle cx={x2} cy={getY(expected.slowMA)} r="3.5" fill="var(--gd-surface)" stroke="var(--gd-model)" strokeWidth="2" />
+              <circle cx={x2} cy={getY(expected.fastMA)} r="3.5" fill="var(--gd-surface)" stroke="var(--gd-model)" strokeWidth="2" />
+              <circle cx={x2} cy={getY(expected.points)} r="5" fill="var(--gd-surface)" stroke="var(--gd-model)" strokeWidth="2" />
+              <text x={x2} y={pointLabelY} fill="var(--gd-model)" fontSize="12" fontWeight="700" textAnchor="middle">{expected.points.toFixed(1)}</text>
+            </>;
+          })()}
+
           {/* X-axis week indicators along bottom baseline */}
           {series.map((s, i) => (
             <text
@@ -303,14 +324,16 @@ export function PlayerStockChart({
               W{s.week}
             </text>
           ))}
+          {expected && <text x={getX(series.length)} y={svgHeight - 10} className="stock-week-label" style={{ fill: "var(--gd-model)" }} textAnchor="middle">W{expected.week}</text>}
 
           {/* Interactive hover crosshair and nodes */}
           {activePoint && (
             <g className="stock-interactive-overlay">
               {(() => {
                 const idx = series.findIndex((p) => p.week === activePoint.week);
-                if (idx < 0) return null;
-                const x = getX(idx);
+                const point = activeExpected ? expected : series[idx];
+                if (!point) return null;
+                const x = getX(activeExpected ? series.length : idx);
                 return (
                   <>
                     <line
@@ -322,13 +345,13 @@ export function PlayerStockChart({
                     />
                     <circle
                       cx={x}
-                      cy={getY(activePoint.fastMA)}
+                      cy={getY(point.fastMA)}
                       r={5}
                       className="stock-focus-node fast"
                     />
                     <circle
                       cx={x}
-                      cy={getY(activePoint.slowMA)}
+                      cy={getY(point.slowMA)}
                       r={4}
                       className="stock-focus-node slow"
                     />
@@ -361,13 +384,19 @@ export function PlayerStockChart({
               />
             );
           })}
+          {expected && (() => {
+            const yMinPt = Math.min(getY(expected.points), getY(expected.fastMA), getY(expected.slowMA)) - 16;
+            const yMaxPt = Math.max(getY(expected.points), getY(expected.fastMA), getY(expected.slowMA)) + 16;
+            return <rect key={`hit-${expected.week}`} x={getX(series.length) - 18} y={Math.max(padTop, yMinPt)} width={36} height={Math.max(36, yMaxPt - yMinPt)} rx={18} fill="transparent" onMouseEnter={() => setActivePoint(expected)} onMouseLeave={() => setActivePoint(null)} onTouchStart={() => setActivePoint(expected)} className="stock-hit-area" />;
+          })()}
         </svg>
 
         {/* Floating tooltip inspection card anchored dynamically to the hovered data point */}
         {activePoint && (() => {
           const activeIndex = series.findIndex((p) => p.week === activePoint.week);
-          if (activeIndex < 0) return null;
-          const x = getX(activeIndex);
+          if (!activeExpected && activeIndex < 0) return null;
+          const activePast = activePoint as PlayerTrendPoint;
+          const x = getX(activeExpected ? series.length : activeIndex);
           const targetY = Math.min(getY(activePoint.points), getY(activePoint.fastMA));
           const isNearTop = targetY < 80;
           const isNearLeft = x < svgWidth * 0.25;
@@ -381,7 +410,12 @@ export function PlayerStockChart({
           };
           return (
             <div className="stock-tooltip-popover" style={tooltipStyle}>
-              <div className="tooltip-week-title">Week {activePoint.week}</div>
+              <div className="tooltip-week-title">Week {activePoint.week}{activeExpected ? ", expected" : ""}</div>
+              {activeExpected ? <>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Points (MPPG):</span><strong>{activePoint.points.toFixed(1)}</strong></div>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Fast MA would be:</span><span>{activePoint.fastMA.toFixed(1)}</span></div>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Slow MA would be:</span><span>{activePoint.slowMA.toFixed(1)}</span></div>
+              </> : <>
               <div className="tooltip-stat-row">
                 <span className="tooltip-label">Points:</span>
                 <strong>{activePoint.points.toFixed(1)}</strong>
@@ -394,14 +428,20 @@ export function PlayerStockChart({
                 <span className="tooltip-label">Slow MA (5G):</span>
                 <span>{activePoint.slowMA.toFixed(1)}</span>
               </div>
-              <div className="tooltip-stat-row">
-                <span className="tooltip-label">{position === "QB" ? "Pass Att:" : "Touches:"}</span>
-                <span>{Math.round(activePoint.volume)}</span>
-              </div>
+              {position === "QB" ? <>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Pass Att:</span><span>{Math.round(activePast.volume)}</span></div>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Carries:</span><span>{activePast.carries ?? "—"}</span></div>
+              </> : ["RB", "WR", "TE"].includes(position) ? <>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Carries:</span><span>{activePast.carries ?? "—"}</span></div>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Targets:</span><span>{activePast.targets ?? "—"}</span></div>
+                <div className="tooltip-stat-row"><span className="tooltip-label">Catches:</span><span>{activePast.catches ?? "—"}</span></div>
+              </> : null}
+              </>}
             </div>
           );
         })()}
       </div>
+      {expected && <span className="visually-hidden">Week {expected.week}, expected: {expected.points.toFixed(1)} points, Fast MA {expected.fastMA.toFixed(1)}, Slow MA {expected.slowMA.toFixed(1)}.</span>}
     </div>
   );
 }

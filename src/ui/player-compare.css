@@ -1,5 +1,5 @@
-/* The Numbers tab's "How he compares" panel and "All numbers" drawer (approved numbers-compare board). */
-:root[data-gameday] .gd-cmp { container: gd-cmp / inline-size; margin-top: 24px; color: var(--gd-ink); }
+/* The Numbers tab's "How he compares" panel. */
+:root[data-gameday] .gd-cmp { container: gd-cmp / inline-size; color: var(--gd-ink); }
 :root[data-gameday] .gd-cmp * { box-sizing: border-box; }
 :root[data-gameday] .gd-cmp h3 {
   margin: 0 0 12px;
@@ -20,15 +20,6 @@
 }
 :root[data-gameday] .gd-cmp-headline { font-family: var(--gd-font-display); font-size: 28px; line-height: 30px; font-weight: 700; }
 :root[data-gameday] .gd-cmp-detail { color: var(--gd-muted); font-size: 14px; }
-:root[data-gameday] .gd-cmp-weeks { width: 300px; }
-:root[data-gameday] .gd-cmp-bars { position: relative; display: flex; align-items: flex-end; gap: 4px; height: 64px; }
-:root[data-gameday] .gd-cmp-bars > i,
-:root[data-gameday] .gd-cmp-none { flex: 1 1 0; min-width: 0; }
-:root[data-gameday] .gd-cmp-bars > i { border-radius: 2px 2px 0 0; background: var(--gd-muted); }
-:root[data-gameday] .gd-cmp-bars > i[data-above="true"] { background: var(--gd-grade-6); }
-:root[data-gameday] .gd-cmp-none { color: var(--gd-muted); font-size: 12px; text-align: center; }
-:root[data-gameday] .gd-cmp-average { position: absolute; left: 0; right: 0; height: 2px; background: var(--gd-selected); }
-:root[data-gameday] .gd-cmp-axis { display: flex; justify-content: space-between; color: var(--gd-muted); font-size: 12px; }
 :root[data-gameday] .gd-cmp-row {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 96px;
@@ -87,33 +78,3 @@
   :root[data-gameday] .gd-cmp-value { grid-column: 2; }
   :root[data-gameday] .gd-cmp-bar { grid-column: 1 / -1; grid-row: 2; }
 }
-
-:root[data-gameday] .gd-an,
-:root[data-gameday] .gd-an details {
-  border: 2px solid var(--gd-line);
-  border-radius: var(--gd-radius);
-  background: var(--gd-surface);
-  padding: 10px 14px;
-}
-:root[data-gameday] .gd-an { margin-top: 14px; }
-:root[data-gameday] .gd-an details { margin-top: 8px; }
-:root[data-gameday] .gd-an summary { cursor: pointer; font-weight: 700; }
-:root[data-gameday] .gd-an-key { color: var(--gd-muted); font-size: 13px; }
-:root[data-gameday] .gd-an-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 6px 20px;
-  margin: 8px 0;
-}
-:root[data-gameday] .gd-an-grid > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
-  border-bottom: 1px solid var(--gd-line);
-}
-:root[data-gameday] .gd-an-grid dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: break-word; }
-:root[data-gameday] .gd-an-grid dd.gd-an-missing { color: var(--gd-muted); font-weight: 400; }
-:root[data-gameday] .gd-an-fact { color: var(--gd-fact); }
-:root[data-gameday] .gd-an-espn { color: var(--gd-espn); }
-:root[data-gameday] .gd-an-model { color: var(--gd-model); }

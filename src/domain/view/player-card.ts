@@ -4,6 +4,8 @@ import { playedHistory } from "../opportunity";
 import {
   calculateLeagueAverageVolume,
   calculatePlayerTrend,
+  expectedTrendPoint,
+  type ExpectedTrendPoint,
   type PlayerTrendSummary,
 } from "../player-trend";
 import { playerSignals, type Model, type Player } from "../valuation";
@@ -59,7 +61,8 @@ export interface PlayerCard {
   matchups: PlayerWeeklyMatchup[];
   story: string[];
   radar: RadarAxis[];
-  chart: { trend: PlayerTrendSummary; leagueAvgVolume: number };
+  // expected is the coming week on the chart, from his MPPG; null on a bye, when he is out or when ESPN projects 0.
+  chart: { trend: PlayerTrendSummary; expected: ExpectedTrendPoint | null; leagueAvgVolume: number };
   calculation: CalcStep[];
   status: string;
 }
@@ -106,7 +109,7 @@ export function playerCard(m: Model, id: string): PlayerCard | null {
   const defaults = nextRefreshDefaults(m, p);
   const context = nextRefreshContext(m, p);
   const rows = playedHistory(m.dataset).get(p.id) ?? [];
-  const trend = calculatePlayerTrend(rows, p.pos, p.projected);
+  const trend = calculatePlayerTrend(rows, p.pos, p.projected), mppg = calculateMppg(m, p);
   const labels = playerSignals(p).filter(
     (x) => x && !/^(none|no |—|n\.a\.)/i.test(x),
   );
@@ -159,13 +162,14 @@ export function playerCard(m: Model, id: string): PlayerCard | null {
           : "",
       recent: f(p.recent),
       surplus: f(p.index, 0),
-      mppg: calculateMppg(m, p),
+      mppg,
     },
     matchups: playerMatchups(m, p),
     story,
     radar: radarAxes(m, p),
     chart: {
       trend,
+      expected: expectedTrendPoint(rows, p.pos, p.projected, m.current, mppg.espnZero ? null : mppg.value),
       leagueAvgVolume: calculateLeagueAverageVolume(
         m.dataset.tables.ModelHistory,
         m.dataset.tables.ModelPlayers,
