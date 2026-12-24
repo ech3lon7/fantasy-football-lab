@@ -82,6 +82,12 @@ it("replays a class around a layout read on the same element", () => {
 it("MOTION_SLOW equals the --m-slow token in motion.css", () => {
   const css = readFileSync(join(process.cwd(), "src/ui/motion.css"), "utf8");
   const token = /--m-slow:\s*([0-9.]+);/.exec(css);
-  expect(token?.[1]).toBe("1.8");
+  expect(token?.[1]).toBe("1");
   expect(Number(token?.[1])).toBe(MOTION_SLOW);
+});
+
+it("no screen plays slower the first time it opens", () => {
+  const css = readFileSync(join(process.cwd(), "src/ui/motion.css"), "utf8");
+  expect(css).not.toContain("data-first");
+  expect(css.match(/--m-speed:\s*[^;]+;/g)).toEqual(["--m-speed: 1;"]);
 });

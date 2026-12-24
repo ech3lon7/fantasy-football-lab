@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-// Full-mode motion runs this many times slower; it must equal --m-slow in motion.css.
-export const MOTION_SLOW = 1.8;
+// Full-mode motion is multiplied by this (1 = normal speed); it must equal --m-slow in motion.css.
+export const MOTION_SLOW = 1;
 
 export function firstOpen(screen: string): boolean {
   try {

@@ -7,7 +7,7 @@
   --m-swipe-out: 180ms;
   --m-flip: 280ms;
   --m-step: 36ms;
-  --m-slow: 1.8;
+  --m-slow: 1;
 }
 
 @keyframes m-pop { 0% { opacity: 0; transform: scale(.6); } 70% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: scale(1); } }
@@ -21,7 +21,6 @@
 @keyframes m-out { to { opacity: 0; transform: scale(.9); } }
 @keyframes m-flash { from { background-color: rgba(255, 212, 0, .35); } to { background-color: transparent; } }
 
-:root[data-gameday][data-animation="full"] [data-first="1"] { --m-speed: 2.6; }
 :root[data-gameday][data-animation="full"] :is(.m-pop, .gd-res-row) {
   animation: m-pop calc(var(--m-pop) * var(--m-speed) * var(--m-slow)) cubic-bezier(.2,.8,.2,1) backwards;
   animation-delay: calc(var(--i, 0) * var(--m-step) * var(--m-speed) * var(--m-slow));
@@ -66,7 +65,6 @@
 :root[data-gameday][data-animation="full"] .m-screen {
   animation: m-rise calc(var(--m-swipe-in) * var(--m-speed) * var(--m-slow)) cubic-bezier(.2,.8,.2,1) backwards;
 }
-:root[data-gameday][data-animation="full"] .m-screen[data-first="1"] { animation-duration: calc(var(--m-swipe-in) * 1.5 * var(--m-slow)); }
 :root[data-gameday][data-animation="full"] .m-leaving {
   position: absolute !important; inset: 0 auto auto 0; width: 100%; pointer-events: none;
   animation: m-sink var(--m-leave, calc(var(--m-swipe-out) * var(--m-slow))) ease-in forwards;
@@ -75,9 +73,6 @@
 :root[data-gameday][data-animation="reduced"] .m-screen { animation: m-fade-only 150ms ease-out backwards; }
 :root[data-gameday][data-animation="full"] .m-tab { animation: m-rise calc(var(--m-swipe-in) * .7 * var(--m-speed) * var(--m-slow)) cubic-bezier(.2,.8,.2,1) backwards; }
 :root[data-gameday][data-animation="full"] .m-scenario { animation: m-rise calc(var(--m-swipe-in) * var(--m-speed) * var(--m-slow)) cubic-bezier(.2,.8,.2,1) backwards; }
-:root[data-gameday][data-animation="full"] [data-first="1"] .m-tab { animation-duration: calc(var(--m-swipe-in) * .7 * 1.5 * var(--m-slow)); }
-:root[data-gameday][data-animation="full"] [data-first="1"] .m-scenario,
-:root[data-gameday][data-animation="full"] [data-first="1"] .m-swipe-in-r { animation-duration: calc(var(--m-swipe-in) * 1.5 * var(--m-slow)); }
 :root[data-gameday][data-animation="full"] :is(.m-tab, .m-scenario).m-leaving { animation-name: m-sink; animation-duration: var(--m-leave); animation-timing-function: ease-in; animation-fill-mode: forwards; }
 :root[data-gameday][data-animation="reduced"] :is(.m-tab, .m-scenario) { animation: m-fade-only 150ms ease-out backwards; }
 :root[data-gameday][data-animation="reduced"] :is(.m-swipe-in-r, .m-draw-y) { animation: m-fade-only 150ms ease-out backwards; animation-delay: 0ms; }

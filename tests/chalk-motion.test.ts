@@ -156,18 +156,18 @@ describe("the runner", () => {
   });
 });
 
-it("a Full tween reaches its target at 450 ms, not before", () => {
+it("a Full tween reaches its target at 250 ms, not before", () => {
   let next: FrameRequestCallback | undefined;
   const update = vi.fn();
   vi.spyOn(performance, "now").mockReturnValue(0);
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { next = callback; return 1; });
   try {
     tween(0, 1_000_000_000, "full", update);
+    next!(125);
+    expect(update.mock.lastCall![0]).toBeLessThan(1_000_000_000);
+    next!(249);
+    expect(update.mock.lastCall![0]).toBeLessThan(1_000_000_000);
     next!(250);
-    expect(update.mock.lastCall![0]).toBeLessThan(1_000_000_000);
-    next!(449);
-    expect(update.mock.lastCall![0]).toBeLessThan(1_000_000_000);
-    next!(450);
     expect(update).toHaveBeenLastCalledWith(1_000_000_000);
   } finally {
     vi.restoreAllMocks();

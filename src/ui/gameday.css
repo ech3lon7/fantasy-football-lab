@@ -1,7 +1,7 @@
 /* Gameday Plus component styles. Tokens only; every rule is scoped to the preview root. */
 /* Indicate a background trade search; animation is limited to full-motion mode. */
 :root[data-gameday] .gd-search-running { display: inline-block; width: 8px; height: 8px; margin-left: 5px; border-radius: 50%; background: var(--gd-edit); }
-:root[data-gameday][data-animation="full"] .gd-search-running { animation: gd-search-pulse calc(1.8s * var(--m-slow)) ease-in-out infinite; }
+:root[data-gameday][data-animation="full"] .gd-search-running { animation: gd-search-pulse 3.24s ease-in-out infinite; }
 @keyframes gd-search-pulse { 50% { opacity: 0.45; } }
 /* Every transition is gated on the effective animation level: Reduced keeps short fades only, Off removes all. */
 :root[data-gameday][data-animation="off"],
@@ -3162,7 +3162,7 @@
   display: inline;
 }
 :root[data-gameday][data-animation="full"] .gd-ticker-run {
-  animation: gd-marq calc(38s * var(--m-slow)) linear infinite;
+  animation: gd-marq 68.4s linear infinite;
 }
 :root[data-gameday][data-animation="full"] .gd-ticker:hover .gd-ticker-run {
   animation-play-state: paused;
@@ -5246,7 +5246,7 @@
     var(--gd-surface-2)
   );
   background-size: 200% 100%;
-  animation: gd-shim calc(1.1s * var(--m-slow)) linear infinite;
+  animation: gd-shim 1.98s linear infinite;
 }
 
 /* Recalculation: affected numbers dim and shimmer. */
