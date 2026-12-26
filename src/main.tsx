@@ -12,6 +12,7 @@ import "./ui/fundamentals.css";
 import "./ui/start-check.css";
 import "./ui/numbers-breakdown.css";
 import "./ui/player-compare.css";
+import "./ui/next-gen.css";
 import "./ui/scouting-map.css";
 import "./ui/versus.css";
 import "./ui/player-hero.css";

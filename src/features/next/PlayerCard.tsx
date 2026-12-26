@@ -23,6 +23,7 @@ import type { Model } from "../../domain/valuation";
 import { Chip } from "../../ui/primitives";
 import { Radar } from "./Radar";
 import { PlayerCompare } from "./PlayerCompare";
+import { NextGenLine } from "./NextGenLine";
 import { VersusView } from "./Versus";
 import { addToVersus, versusPresent } from "../../domain/view/versus";
 import { mppgMethodNote } from "../../domain/mppg";
@@ -358,6 +359,7 @@ function CardView({
       >
         {tab === "story" && (
           <>
+            <NextGenLine m={m} id={id} />
             <section
               className="gd-card-matchups gd-story-panel"
               style={{ marginBottom: "18px" }}

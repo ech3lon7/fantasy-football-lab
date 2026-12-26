@@ -128,6 +128,8 @@ import { buildAvailability } from "../domain/availability";
 import { playerRoles } from "../domain/player-roles";
 import { RoleContext } from "../ui/roleContext";
 import { PassAttemptsContext } from "../ui/attemptsContext";
+import { NextGenContext } from "../ui/nextGenContext";
+import { nextGenStats } from "../domain/view/next-gen";
 import { passAttempts } from "../domain/player-trend";
 import { Account } from "../features/Account";
 // Report this running bundle's release rather than the workbook or calculation-model version.
@@ -283,6 +285,10 @@ export default function App() {
   const attempts = useMemo(() => {
     const context = w?.dataset?.tables.ModelContext[0];
     return context ? passAttempts(nflverseData, num(context.Season)) : null;
+  }, [nflverseData, w?.dataset?.hash]);
+  const nextGen = useMemo(() => {
+    const context = w?.dataset?.tables.ModelContext[0];
+    return context ? nextGenStats(nflverseData, num(context.Season)) : null;
   }, [nflverseData, w?.dataset?.hash]);
   const forecastNotice = useMemo(() => {
     const context = w?.dataset?.tables.ModelContext[0];
@@ -1846,6 +1852,7 @@ export default function App() {
         <FundamentalsContext.Provider value={nflverseData?.fundamentals ?? null}>
         <RoleContext.Provider value={roleInputs}>
         <PassAttemptsContext.Provider value={attempts}>
+        <NextGenContext.Provider value={nextGen}>
         <StartCheckProvider weather={nflverseData?.weather ?? null} team={w?.state.preferredTeam ?? ""} lineupsRaw={w?.state.filters[starterLineupsKey]}>
         {/* The imported workbook, never a what-if roster, is what gets saved. */}
         <MapWeeksProvider m={realModel} owner={w?.owner ?? "local"}>
@@ -1884,6 +1891,7 @@ export default function App() {
         </PlayerCardProvider>
         </MapWeeksProvider>
         </StartCheckProvider>
+        </NextGenContext.Provider>
         </PassAttemptsContext.Provider>
         </RoleContext.Provider>
         </FundamentalsContext.Provider>

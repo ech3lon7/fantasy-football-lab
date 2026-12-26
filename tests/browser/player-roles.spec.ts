@@ -60,3 +60,42 @@ test("the Story chart shows a QB's nightly pass attempts", async ({ page }) => {
   await card.locator(".stock-hit-area").first().hover();
   await expect(card).toContainText("Pass Att:31");
 });
+
+test("the Story tab opens with his Next Gen Stats line", async ({ page }) => {
+  const time = "2026-12-09T09:00:00Z", fresh = (rows: number) => ({ status: "fresh", rows, sourceUTC: time }), missing = { status: "missing", rows: 0, sourceUTC: null };
+  const backs = { "2": 1.1, "3": 0.5, "10": 0.2, "13": -0.1, "18": -0.2, "20": -0.4 };
+  const files: Record<string, unknown> = {
+    "manifest.json": { version: 1, season: 2026, runUTC: time, nflreadpy: "0.1.5", files: {
+      "players.json": fresh(6), "injuries.json": missing, "rosters.json": missing, "usage.json": missing, "depth.json": missing, "nextgen.json": fresh(6),
+    } },
+    "players.json": Object.keys(backs).map((id) => ({ espn: id, gsis: `g${id}`, pfr: null, name: id, pos: "RB", team: "MNE" })),
+    "nextgen.json": { version: 1, season: 2026, week: 9, runUTC: time, credit: "NFL Next Gen Stats, from nflverse", receiving: [], passing: [],
+      rushing: Object.entries(backs).map(([id, ryoe]) => ({ gsis: `g${id}`, ypc: 4 + ryoe, ryoe })) },
+  };
+  await page.route("**/nflverse/*", (route) => {
+    const file = files[new URL(route.request().url()).pathname.split("/").at(-1)!];
+    return file ? route.fulfill({ contentType: "application/json", body: JSON.stringify(file) }) : route.fulfill({ status: 404, body: "" });
+  });
+  await seedFormation(page);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("./#/player/2");
+    const card = page.getByRole("dialog");
+    await card.getByRole("tab", { name: "Story" }).click();
+    const line = card.getByRole("tabpanel").locator(":scope > :first-child");
+    await expect(line).toHaveAttribute("aria-label", "Next Gen Stats");
+    await expect(line).toHaveAttribute("data-tone", "good");
+    await expect(line).toContainText("1.1 yards a carry over expected");
+    await expect(line).toContainText("1st of 6 RBs on teams in your league.");
+    const fits = await line.evaluate((element) => element.scrollWidth <= element.clientWidth);
+    expect(fits).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(card).toHaveCount(0);
+  }
+  // A player with no numbers has no line.
+  await page.goto("./#/player/1");
+  const card = page.getByRole("dialog");
+  await card.getByRole("tab", { name: "Story" }).click();
+  await expect(card.getByRole("region", { name: "Rest of season matchups" })).toBeVisible();
+  await expect(card.getByRole("region", { name: "Next Gen Stats" })).toHaveCount(0);
+});

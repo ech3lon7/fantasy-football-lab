@@ -20,6 +20,7 @@ const manifestSchema = z.object({
     "forecast.json": entrySchema.optional(),
     "fundamentals.json": entrySchema.optional(),
     "weather.json": entrySchema.optional(),
+    "nextgen.json": entrySchema.optional(),
   }),
 });
 const playersSchema = z.array(z.object({
@@ -113,6 +114,14 @@ export const weatherSchema = z.object({
   })),
 });
 
+// Season totals from Next Gen Stats, for the player card's one-line brief. No forecast reads them.
+export const nextGenSchema = z.object({
+  version: z.literal(1), season: z.number().int(), week: z.number().int().nullable(), runUTC: timestamp, credit: z.string(),
+  receiving: z.array(z.object({ gsis: z.string(), depth: z.number().nullable(), xyac: z.number().nullable(), yacx: z.number().nullable() })),
+  rushing: z.array(z.object({ gsis: z.string(), ypc: z.number().nullable(), ryoe: z.number().nullable() })),
+  passing: z.array(z.object({ gsis: z.string(), depth: z.number().nullable(), cpoe: z.number().nullable(), ttt: z.number().nullable() })),
+});
+
 export interface NflverseData {
   manifest: z.infer<typeof manifestSchema>;
   players: z.infer<typeof playersSchema> | null;
@@ -125,6 +134,8 @@ export interface NflverseData {
   fundamentals?: z.infer<typeof fundamentalsSchema> | null;
   // Kickoff times and weather for the week; undefined and null as for fundamentals.
   weather?: z.infer<typeof weatherSchema> | null;
+  // Next Gen Stats season totals; undefined and null as for fundamentals.
+  nextGen?: z.infer<typeof nextGenSchema> | null;
 }
 
 export async function loadNflverseData(): Promise<NflverseData | null> {
@@ -141,19 +152,20 @@ export async function loadNflverseData(): Promise<NflverseData | null> {
   }
   const manifest = await read("manifest.json", manifestSchema);
   if (!manifest) return null;
-  const file = <T>(name: Exclude<keyof NflverseData["manifest"]["files"], "forecast.json" | "fundamentals.json" | "weather.json">, schema: z.ZodType<T>) =>
+  const file = <T>(name: Exclude<keyof NflverseData["manifest"]["files"], "forecast.json" | "fundamentals.json" | "weather.json" | "nextgen.json">, schema: z.ZodType<T>) =>
     manifest.files[name].status === "missing" ? Promise.resolve(null) : read(name, schema);
   // Optional files: undefined when the manifest does not list them, null when missing or unreadable.
-  const optional = <T>(name: "fundamentals.json" | "weather.json", schema: z.ZodType<T>): Promise<T | null | undefined> => {
+  const optional = <T>(name: "fundamentals.json" | "weather.json" | "nextgen.json", schema: z.ZodType<T>): Promise<T | null | undefined> => {
     const listed = manifest.files[name];
     return !listed ? Promise.resolve(undefined) : listed.status === "missing" ? Promise.resolve(null) : read(name, schema);
   };
-  const [players, injuries, rosters, usage, depth, forecast, fundamentals, weather] = await Promise.all([
+  const [players, injuries, rosters, usage, depth, forecast, fundamentals, weather, nextGen] = await Promise.all([
     file("players.json", playersSchema), file("injuries.json", injuriesSchema),
     file("rosters.json", rostersSchema), file("usage.json", usageSchema), file("depth.json", depthSchema),
     manifest.files["forecast.json"] && manifest.files["forecast.json"].status !== "missing"
       ? read("forecast.json", forecastSchema) : Promise.resolve(null),
     optional("fundamentals.json", fundamentalsSchema), optional("weather.json", weatherSchema),
+    optional("nextgen.json", nextGenSchema),
   ]);
-  return { manifest, players, injuries, rosters, usage, depth, forecast, ...(fundamentals === undefined ? {} : { fundamentals }), ...(weather === undefined ? {} : { weather }) };
+  return { manifest, players, injuries, rosters, usage, depth, forecast, ...(fundamentals === undefined ? {} : { fundamentals }), ...(weather === undefined ? {} : { weather }), ...(nextGen === undefined ? {} : { nextGen }) };
 }

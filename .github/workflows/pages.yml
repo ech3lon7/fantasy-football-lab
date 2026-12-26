@@ -54,7 +54,7 @@ jobs:
       # The Python tests block the run: a failing test means broken code.
       - name: Test nflverse scripts
         timeout-minutes: 5
-        run: python -m unittest scripts/nflverse/test_fetch.py scripts/nflverse/test_forecast.py scripts/nflverse/test_fundamentals.py scripts/nflverse/test_start_check.py
+        run: python -m unittest scripts/nflverse/test_fetch.py scripts/nflverse/test_forecast.py scripts/nflverse/test_fundamentals.py scripts/nflverse/test_start_check.py scripts/nflverse/test_nextgen.py
       # In P1 the forecast is shadow only, so its failure must not stop the nightly data deploy.
       - name: Build forecast
         timeout-minutes: 10
@@ -70,6 +70,11 @@ jobs:
         timeout-minutes: 5
         continue-on-error: true
         run: python -m scripts.nflverse.weather --season "$SEASON" --out public/nflverse ${LIVE_URL:+--live-url "$LIVE_URL"}
+      # Next Gen Stats for the player card's one-line brief. Display only, so a failure must not stop the nightly data deploy.
+      - name: Build Next Gen Stats
+        timeout-minutes: 5
+        continue-on-error: true
+        run: python -m scripts.nflverse.nextgen --season "$SEASON" --out public/nflverse ${LIVE_URL:+--live-url "$LIVE_URL"}
       # Keep each run's forecast for shadow scoring (public data only).
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
