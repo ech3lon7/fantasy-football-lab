@@ -146,11 +146,11 @@ it("loads the fundamentals file only when the manifest lists it", async () => {
 it("reads the Next Gen Stats file when it is listed and keeps missing numbers missing", async () => {
   const data = files(), manifest = data["manifest.json"] as NflverseData["manifest"];
   manifest.files["nextgen.json"] = { status: "fresh", rows: 1, sourceUTC: time };
-  const nextGen = { version: 1, season: 2026, week: 16, runUTC: time, credit: "NFL Next Gen Stats, from nflverse",
-    receiving: [{ gsis: "g1", depth: 0, xyac: null, yacx: -0.5 }], rushing: [], passing: [] };
+  const nextGen = { version: 2, season: 2026, week: 16, runUTC: time, credit: "NFL Next Gen Stats, from nflverse",
+    receiving: [{ gsis: "g1", week: 15, targets: 6, catches: 0, depth: 9.5, sep: 3, yacx: null }], rushing: [], passing: [] };
   data["nextgen.json"] = nextGen;
   serve(data);
   expect((await loadNflverseData())?.nextGen).toEqual(nextGen);
-  data["nextgen.json"] = { version: 2 };
+  data["nextgen.json"] = { version: 1, season: 2026, week: 16, runUTC: time, credit: "", receiving: [], rushing: [], passing: [] };
   expect((await loadNflverseData())?.nextGen).toBeNull();
 });

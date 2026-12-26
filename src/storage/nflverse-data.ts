@@ -114,12 +114,12 @@ export const weatherSchema = z.object({
   })),
 });
 
-// Season totals from Next Gen Stats, for the player card's one-line brief. No forecast reads them.
+// Each tracked game from Next Gen Stats, for the reasons on the player card. No forecast reads them.
 export const nextGenSchema = z.object({
-  version: z.literal(1), season: z.number().int(), week: z.number().int().nullable(), runUTC: timestamp, credit: z.string(),
-  receiving: z.array(z.object({ gsis: z.string(), depth: z.number().nullable(), xyac: z.number().nullable(), yacx: z.number().nullable() })),
-  rushing: z.array(z.object({ gsis: z.string(), ypc: z.number().nullable(), ryoe: z.number().nullable() })),
-  passing: z.array(z.object({ gsis: z.string(), depth: z.number().nullable(), cpoe: z.number().nullable(), ttt: z.number().nullable() })),
+  version: z.literal(2), season: z.number().int(), week: z.number().int().nullable(), runUTC: timestamp, credit: z.string(),
+  receiving: z.array(z.object({ gsis: z.string(), week: z.number().int(), targets: z.number().nullable(), catches: z.number().nullable(), depth: z.number().nullable(), sep: z.number().nullable(), yacx: z.number().nullable() })),
+  rushing: z.array(z.object({ gsis: z.string(), week: z.number().int(), att: z.number().nullable(), ryoe: z.number().nullable(), exp: z.number().nullable() })),
+  passing: z.array(z.object({ gsis: z.string(), week: z.number().int(), att: z.number().nullable(), cpoe: z.number().nullable(), comp: z.number().nullable(), air: z.number().nullable() })),
 });
 
 export interface NflverseData {
@@ -134,7 +134,7 @@ export interface NflverseData {
   fundamentals?: z.infer<typeof fundamentalsSchema> | null;
   // Kickoff times and weather for the week; undefined and null as for fundamentals.
   weather?: z.infer<typeof weatherSchema> | null;
-  // Next Gen Stats season totals; undefined and null as for fundamentals.
+  // Next Gen Stats by game; undefined and null as for fundamentals.
   nextGen?: z.infer<typeof nextGenSchema> | null;
 }
 

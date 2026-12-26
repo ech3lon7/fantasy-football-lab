@@ -1,51 +1,54 @@
-:root[data-gameday] .ngs-line {
-  container-type: inline-size;
-  --ngs-judged: var(--gd-fact);
-}
-:root[data-gameday] .ngs-line[data-tone="middle"] { --ngs-judged: #8a5a12; }
-:root[data-gameday] .ngs-line[data-tone="low"] { --ngs-judged: #b5483a; }
-:root[data-gameday][data-theme="dark"] .ngs-line[data-tone="middle"] { --ngs-judged: #e0b872; }
-:root[data-gameday][data-theme="dark"] .ngs-line[data-tone="low"] { --ngs-judged: #ff9b8f; }
-
-:root[data-gameday] .ngs-row {
+:root[data-gameday] .ngs-line { container-type: inline-size; }
+:root[data-gameday] .ngs-box {
+  position: relative;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  min-height: 42px;
-  padding: 7px 10px;
-  gap: 10px;
+  padding: 7px 10px 0;
   border: 2px solid var(--gd-ink);
   border-radius: var(--gd-radius);
   background: var(--gd-surface);
   color: var(--gd-ink);
 }
+:root[data-gameday] .ngs-label {
+  font-family: var(--gd-font-display);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--gd-muted);
+  white-space: nowrap;
+}
+:root[data-gameday] .ngs-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 5px 0;
+  gap: 10px;
+  --ngs-judged: var(--gd-fact);
+}
+:root[data-gameday] .ngs-row + .ngs-row { border-top: 1px solid var(--gd-line); }
+:root[data-gameday] .ngs-row[data-tone="under"] { --ngs-judged: #b5483a; }
+:root[data-gameday][data-theme="dark"] .ngs-row[data-tone="under"] { --ngs-judged: #ff9b8f; }
 :root[data-gameday] .ngs-drawing { width: 66px; height: 22px; flex: none; overflow: visible; }
-:root[data-gameday] .ngs-text { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
-:root[data-gameday] .ngs-label { display: none; }
-@container (min-width: 560px) {
-  :root[data-gameday] .ngs-row { min-height: 46px; padding: 7px 14px; gap: 12px; }
+:root[data-gameday] .ngs-text { min-width: 0; font-size: 15px; line-height: 19px; font-weight: 600; }
+:root[data-gameday] .ngs-text b { font-weight: 700; }
+:root[data-gameday] .ngs-change { font-weight: 400; color: var(--gd-muted); white-space: nowrap; }
+@container (min-width: 900px) {
+  :root[data-gameday] .ngs-box { padding: 0 14px; }
+  :root[data-gameday] .ngs-label { position: absolute; top: 13px; right: 14px; }
+  :root[data-gameday] .ngs-row { min-height: 42px; padding: 7px 0; gap: 12px; }
+  :root[data-gameday] .ngs-row:nth-child(2) { padding-right: 215px; }
   :root[data-gameday] .ngs-drawing { width: 84px; height: 28px; }
-  :root[data-gameday] .ngs-text { font-size: 16px; }
-  :root[data-gameday] .ngs-label {
-    display: block;
-    flex: none;
-    margin-left: auto;
-    font-family: var(--gd-font-display);
-    font-size: 13px;
-    line-height: 16px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .08em;
-    color: var(--gd-muted);
-  }
+  :root[data-gameday] .ngs-text { font-size: 16px; line-height: 20px; }
 }
 :root[data-gameday] .ngs-blue { fill: var(--gd-espn); }
 :root[data-gameday] .ngs-ink, :root[data-gameday] .ngs-ball { fill: var(--gd-ink); }
 :root[data-gameday] .ngs-mark { fill: var(--gd-muted); }
 :root[data-gameday] .ngs-tip { fill: var(--ngs-judged); }
 :root[data-gameday] .ngs-ring { fill: var(--gd-surface); stroke: var(--gd-ink); stroke-width: 3; }
-:root[data-gameday] .ngs-pass-ring { stroke: var(--ngs-judged); }
-:root[data-gameday] .ngs-arc { fill: none; stroke: var(--gd-ink); stroke-width: 3; }
+:root[data-gameday] .ngs-throw-ring { stroke: var(--ngs-judged); }
+:root[data-gameday] .ngs-arc { fill: none; stroke: var(--gd-ink); stroke-width: 2.5; }
 
 @keyframes ngs-ring {
   0% { opacity: 0; transform: scale(.4); }
@@ -56,28 +59,23 @@
   from { stroke-dasharray: 1 2; stroke-dashoffset: 1; }
   to { stroke-dasharray: 1 2; stroke-dashoffset: 0; }
 }
-@keyframes ngs-catch {
-  0% { transform: translate(6px, 14px); opacity: 1; }
-  42%, 53% { transform: translate(var(--ngs-line-x), 14px); opacity: 1; }
-  71% { transform: translate(var(--ngs-run-x), 14px); opacity: 1; }
-  90% { transform: translate(var(--ngs-end-x), 14px); opacity: 1; }
-  100% { transform: translate(var(--ngs-end-x), 14px); opacity: 0; }
-}
-@keyframes ngs-over {
-  0% { transform: translate(6px, 14px); opacity: 1; }
-  52% { transform: translate(var(--ngs-line-x), 14px); opacity: 1; }
-  90% { transform: translate(var(--ngs-end-x), 14px); opacity: 1; }
-  100% { transform: translate(var(--ngs-end-x), 14px); opacity: 0; }
-}
-@keyframes ngs-under {
-  0% { transform: translate(6px, 14px); opacity: 1; }
-  79% { transform: translate(var(--ngs-line-x), 14px); opacity: 1; }
-  100% { transform: translate(var(--ngs-line-x), 14px); opacity: 0; }
-}
-@keyframes ngs-pass {
+@keyframes ngs-throw {
   0% { offset-distance: 0%; opacity: 1; }
   95% { offset-distance: 100%; opacity: 1; }
   100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes ngs-run {
+  0% { transform: translate(6px, 14px); opacity: 1; }
+  55% { transform: translate(var(--ngs-near-x), 14px); opacity: 1; }
+  90% { transform: translate(var(--ngs-end-x), 14px); opacity: 1; }
+  100% { transform: translate(var(--ngs-end-x), 14px); opacity: 0; }
+}
+@keyframes ngs-after {
+  0% { transform: translate(6px, 14px); opacity: 1; }
+  21%, 32% { transform: translate(20px, 14px); opacity: 1; }
+  58% { transform: translate(var(--ngs-near-x), 14px); opacity: 1; }
+  90% { transform: translate(var(--ngs-end-x), 14px); opacity: 1; }
+  100% { transform: translate(var(--ngs-end-x), 14px); opacity: 0; }
 }
 
 :root[data-gameday][data-animation="full"] .ngs-line :is(.ngs-draw, .ngs-dot, .ngs-ring, .ngs-arc, .ngs-ball) {
@@ -100,7 +98,6 @@
   transform-origin: center;
 }
 :root[data-gameday][data-animation="full"] .ngs-line .ngs-arc { animation-name: ngs-arc; }
-:root[data-gameday][data-animation="full"] .ngs-line .ngs-catch-ball { animation-name: ngs-catch; }
-:root[data-gameday][data-animation="full"] .ngs-line .ngs-over-ball { animation-name: ngs-over; }
-:root[data-gameday][data-animation="full"] .ngs-line .ngs-under-ball { animation-name: ngs-under; }
-:root[data-gameday][data-animation="full"] .ngs-line .ngs-pass-ball { animation-name: ngs-pass; }
+:root[data-gameday][data-animation="full"] .ngs-line .ngs-throw-ball { animation-name: ngs-throw; }
+:root[data-gameday][data-animation="full"] .ngs-line .ngs-run-ball { animation-name: ngs-run; }
+:root[data-gameday][data-animation="full"] .ngs-line .ngs-after-ball { animation-name: ngs-after; }

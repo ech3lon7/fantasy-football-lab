@@ -21,9 +21,9 @@ def frame(stat, rows):
 
 
 FRAMES = {
-    "receiving": [("g1", 0, "REG", (14.2712, 4.2, 1.27)), ("g1", 15, "REG", (9.0, 3.0, 0.0)), ("g2", 0, "REG", (0.0, None, -0.5)), ("g3", 0, "POST", (5.0, 5.0, 5.0))],
-    "rushing": [("g4", 0, "REG", (4.95, 1.07))],
-    "passing": [("g5", 0, "REG", (8.5, float("nan"), 3.3)), ("g5", 16, "REG", (8.0, 1.0, 3.0))],
+    "receiving": [("g1", 0, "REG", (90.0, 60.0, 12.0, 3.0, 1.0)), ("g1", 15, "REG", (9.0, 6.0, 14.2712, 2.5, 0.0)), ("g1", 14, "REG", (7.0, 0.0, 9.0, 3.1, None)), ("g3", 19, "POST", (5.0, 5.0, 5.0, 5.0, 5.0))],
+    "rushing": [("g4", 12, "REG", (15.0, 1.07, 61.24))],
+    "passing": [("g5", 0, "REG", (400.0, 2.0, 260.0, 6.0)), ("g5", 16, "REG", (31.0, float("nan"), 20.0, 5.5))],
 }
 
 
@@ -41,16 +41,17 @@ class NextGenTest(unittest.TestCase):
             entry = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["files"][ng.OUTPUT]
             return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None, entry, error
 
-    def test_keeps_regular_season_totals_and_missing_values(self):
+    def test_keeps_regular_season_games_and_missing_values(self):
         data, entry, error = self.build(lambda stat: frame(stat, FRAMES[stat]))
         self.assertIsNone(error)
         self.assertEqual(entry, {"status": "fresh", "rows": 4, "sourceUTC": "2026-12-25T09:00:00Z"})
         self.assertEqual((data["season"], data["week"]), (2026, 16))
-        self.assertEqual(data["receiving"], [{"gsis": "g1", "depth": 14.271, "xyac": 4.2, "yacx": 1.27}, {"gsis": "g2", "depth": 0.0, "xyac": None, "yacx": -0.5}])
-        self.assertEqual(data["rushing"], [{"gsis": "g4", "ypc": 4.95, "ryoe": 1.07}])
-        self.assertEqual(data["passing"], [{"gsis": "g5", "depth": 8.5, "cpoe": None, "ttt": 3.3}])
+        self.assertEqual(data["version"], 2)
+        self.assertEqual(data["receiving"], [{"gsis": "g1", "week": 14, "targets": 7.0, "catches": 0.0, "depth": 9.0, "sep": 3.1, "yacx": None}, {"gsis": "g1", "week": 15, "targets": 9.0, "catches": 6.0, "depth": 14.271, "sep": 2.5, "yacx": 0.0}])
+        self.assertEqual(data["rushing"], [{"gsis": "g4", "week": 12, "att": 15.0, "ryoe": 1.07, "exp": 61.24}])
+        self.assertEqual(data["passing"], [{"gsis": "g5", "week": 16, "att": 31.0, "cpoe": None, "comp": 20.0, "air": 5.5}])
 
-    def test_before_the_first_totals_the_file_is_empty(self):
+    def test_before_the_first_game_the_file_is_empty(self):
         data, entry, error = self.build(lambda stat: frame(stat, []))
         self.assertIsNone(error)
         self.assertEqual((entry["status"], entry["rows"], data["week"], data["receiving"]), ("fresh", 0, None, []))
@@ -65,7 +66,7 @@ class NextGenTest(unittest.TestCase):
         self.assertEqual(self.build(offline)[:2], (None, {"status": "missing", "rows": 0, "sourceUTC": None}))
 
     def test_a_missing_column_is_an_error(self):
-        data, entry, error = self.build(lambda stat: frame(stat, FRAMES[stat]).drop(ng.STATS[stat]["depth"] if "depth" in ng.STATS[stat] else ng.STATS[stat]["ypc"]))
+        data, entry, error = self.build(lambda stat: frame(stat, FRAMES[stat]).drop(list(ng.STATS[stat].values())[0]))
         self.assertIsInstance(error, fetch.ShapeError)
         self.assertEqual((data, entry["status"]), (None, "missing"))
 

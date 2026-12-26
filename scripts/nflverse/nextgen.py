@@ -1,4 +1,4 @@
-"""Build the season's Next Gen Stats for the player card's one-line brief. Display only: no forecast reads this file."""
+"""Build the season's Next Gen Stats by game, for the reasons on the player card. Display only: no forecast reads this file."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -13,25 +13,25 @@ from scripts.nflverse import fetch
 OUTPUT = "nextgen.json"
 CREDIT = "NFL Next Gen Stats, from nflverse"
 STATS = {
-    "receiving": {"depth": "avg_intended_air_yards", "xyac": "avg_expected_yac", "yacx": "avg_yac_above_expectation"},
-    "rushing": {"ypc": "avg_rush_yards", "ryoe": "rush_yards_over_expected_per_att"},
-    "passing": {"depth": "avg_intended_air_yards", "cpoe": "completion_percentage_above_expectation", "ttt": "avg_time_to_throw"},
+    "receiving": {"targets": "targets", "catches": "receptions", "depth": "avg_intended_air_yards", "sep": "avg_separation", "yacx": "avg_yac_above_expectation"},
+    "rushing": {"att": "rush_attempts", "ryoe": "rush_yards_over_expected_per_att", "exp": "expected_rush_yards"},
+    "passing": {"att": "attempts", "cpoe": "completion_percentage_above_expectation", "comp": "completions", "air": "avg_completed_air_yards"},
 }
 KEYS = ["season", "season_type", "week", "player_gsis_id"]
 
 
-def season_rows(frame, stat, season):
-    """Each player's regular-season totals (week 0), and the last week they include. A missing value stays null."""
+def game_rows(frame, stat, season):
+    """Each player's tracked regular-season games, and the last week. Week 0 holds season totals and is left out. A missing value stays null."""
     for column in KEYS + list(STATS[stat].values()):
         if column not in frame.columns:
             raise fetch.ShapeError(f"Next Gen Stats {stat} is missing required column {column}.")
-    frame = frame.filter((pl.col("season") == season) & (pl.col("season_type") == "REG"))
-    totals = frame.filter((pl.col("week") == 0) & pl.col("player_gsis_id").is_not_null()).unique("player_gsis_id", keep="first").sort("player_gsis_id")
+    keep = (pl.col("season") == season) & (pl.col("season_type") == "REG") & (pl.col("week") > 0) & pl.col("player_gsis_id").is_not_null()
+    games = frame.filter(keep).unique(["player_gsis_id", "week"], keep="first").sort("player_gsis_id", "week")
     rows = []
-    for r in totals.iter_rows(named=True):
+    for r in games.iter_rows(named=True):
         values = {key: fetch.number(r[column]) for key, column in STATS[stat].items()}
-        rows.append({"gsis": r["player_gsis_id"], **{key: None if value is None else round(value, 3) for key, value in values.items()}})
-    return rows, frame["week"].max() or None
+        rows.append({"gsis": r["player_gsis_id"], "week": r["week"], **{key: None if value is None else round(value, 3) for key, value in values.items()}})
+    return rows, games["week"].max()
 
 
 def run(season, out, live_url=None, load=None, download=fetch.download_json, now=None):
@@ -51,9 +51,9 @@ def run(season, out, live_url=None, load=None, download=fetch.download_json, now
                 frame = (load or (lambda kind: nfl.load_nextgen_stats([season], stat_type=kind)))(stat)
             except Exception as error:
                 raise fetch.SourceError(str(error)) from error
-            data[stat], week = season_rows(frame, stat, season)
+            data[stat], week = game_rows(frame, stat, season)
             weeks.append(week or 0)
-        payload = {"version": 1, "season": season, "week": max(weeks) or None, "runUTC": fetch.iso(now), "credit": CREDIT, **data}
+        payload = {"version": 2, "season": season, "week": max(weeks) or None, "runUTC": fetch.iso(now), "credit": CREDIT, **data}
         entry = {"status": "fresh", "rows": sum(len(rows) for rows in data.values()), "sourceUTC": fetch.iso(now)}
     except Exception as error:
         failure = error

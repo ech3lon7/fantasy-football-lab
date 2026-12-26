@@ -61,16 +61,16 @@ test("the Story chart shows a QB's nightly pass attempts", async ({ page }) => {
   await expect(card).toContainText("Pass Att:31");
 });
 
-test("the Story tab opens with his Next Gen Stats line", async ({ page }) => {
+test("the Story tab opens with the Next Gen Stats reasons", async ({ page }) => {
   const time = "2026-12-09T09:00:00Z", fresh = (rows: number) => ({ status: "fresh", rows, sourceUTC: time }), missing = { status: "missing", rows: 0, sourceUTC: null };
-  const backs = { "2": 1.1, "3": 0.5, "10": 0.2, "13": -0.1, "18": -0.2, "20": -0.4 };
+  // Okafor, a Steady receiver, catches more than expected and adds yards all season.
   const files: Record<string, unknown> = {
     "manifest.json": { version: 1, season: 2026, runUTC: time, nflreadpy: "0.1.5", files: {
-      "players.json": fresh(6), "injuries.json": missing, "rosters.json": missing, "usage.json": missing, "depth.json": missing, "nextgen.json": fresh(6),
+      "players.json": fresh(1), "injuries.json": missing, "rosters.json": missing, "usage.json": missing, "depth.json": missing, "nextgen.json": fresh(9),
     } },
-    "players.json": Object.keys(backs).map((id) => ({ espn: id, gsis: `g${id}`, pfr: null, name: id, pos: "RB", team: "MNE" })),
-    "nextgen.json": { version: 1, season: 2026, week: 9, runUTC: time, credit: "NFL Next Gen Stats, from nflverse", receiving: [], passing: [],
-      rushing: Object.entries(backs).map(([id, ryoe]) => ({ gsis: `g${id}`, ypc: 4 + ryoe, ryoe })) },
+    "players.json": [{ espn: "4", gsis: "g4", pfr: null, name: "Dante Okafor", pos: "WR", team: "MNE" }],
+    "nextgen.json": { version: 2, season: 2026, week: 9, runUTC: time, credit: "NFL Next Gen Stats, from nflverse", rushing: [], passing: [],
+      receiving: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((week) => ({ gsis: "g4", week, targets: 10, catches: 8, depth: 8, sep: 3, yacx: 1 })) },
   };
   await page.route("**/nflverse/*", (route) => {
     const file = files[new URL(route.request().url()).pathname.split("/").at(-1)!];
@@ -79,14 +79,16 @@ test("the Story tab opens with his Next Gen Stats line", async ({ page }) => {
   await seedFormation(page);
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("./#/player/2");
+    await page.goto("./#/player/4");
     const card = page.getByRole("dialog");
     await card.getByRole("tab", { name: "Story" }).click();
     const line = card.getByRole("tabpanel").locator(":scope > :first-child");
     await expect(line).toHaveAttribute("aria-label", "Next Gen Stats");
-    await expect(line).toHaveAttribute("data-tone", "good");
-    await expect(line).toContainText("1.1 yards a carry over expected");
-    await expect(line).toContainText("1st of 6 RBs on teams in your league.");
+    await expect(line).toContainText("Next Gen Stats · Last 3 games");
+    await expect(line.locator("[data-tone]")).toHaveText([
+      "Catching: 12.6 more catches per 100 targets than expected, 12.6 more all season",
+      "After the catch: 8 extra yards a game, 8 extra all season",
+    ]);
     const fits = await line.evaluate((element) => element.scrollWidth <= element.clientWidth);
     expect(fits).toBe(true);
     await page.keyboard.press("Escape");
